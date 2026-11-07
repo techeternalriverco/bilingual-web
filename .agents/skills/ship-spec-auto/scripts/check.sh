@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Check that a Spec can ship, and print "<spec>\t<target>\t<brief>": the Spec's
+# and its Brief's paths from the repo root and the ship branch. Internal to
+# ship-spec-auto: launch.sh runs it before creating anything.
+# Usage: check.sh <spec-path> <brief-path>   (relative to the repo root, or absolute)
+set -euo pipefail
+
+die() {
+  printf 'ship-spec-auto check: %s\n' "$*" >&2
+  exit 1
+}
+
+# The repo this skill is installed in: <repo>/.agents/skills/ship-spec-auto/scripts.
+repo="$(cd "$(dirname "$0")/../../../.." && pwd)"
+
+# Print a path relative to the repo root, resolving it against the root first.
+rel() {
+  local p="$1" dir
+  case "$p" in /*) ;; *) p="$repo/$p" ;; esac
+  dir="$(cd "$(dirname "$p")" 2>/dev/null && pwd)" || die "no such directory: $(dirname "$p")"
+  p="$dir/$(basename "$p")"
+  printf '%s\n' "${p#"$repo"/}"
+}
+
+[ -n "${1:-}" ] && [ -n "${2:-}" ] || die "usage: check.sh <spec-path> <brief-path>"
+spec="$(rel "$1")"
+brief="$(rel "$2")"
+case "$spec" in specs/*|*/specs/*) ;; *) die "spec must live under a specs/ directory: $spec" ;; esac
+case "$brief" in briefs/*) ;; *) die "brief must live under briefs/: $brief" ;; esac
+
+# Per-repo settings live in .agents/ship-spec.conf, outside the skill, so every
+# repo's copy stays identical. It is read as key=value, never sourced.
+conf="$repo/.agents/ship-spec.conf"
+[ -f "$conf" ] || die "no $conf; set target= there"
+target="$(sed -nE 's/^target=([A-Za-z0-9._\/-]+)[[:space:]]*$/\1/p' "$conf" | head -n1)"
+[ -n "$target" ] || die "no target= in $conf"
+git -C "$repo" show-ref --verify --quiet "refs/heads/$target" || die "ship branch '$target' does not exist"
+[ "$(git -C "$repo" branch --show-current)" = "$target" ] || die "main checkout must be on '$target'"
+
+git -C "$repo" cat-file -e "HEAD:$spec" 2>/dev/null || die "spec is not committed on $target: $spec"
+[ -z "$(git -C "$repo" status --porcelain -- "$spec")" ] || die "spec has uncommitted changes: $spec"
+[ "$(git -C "$repo" show "HEAD:$spec" | head -n1)" = "Status: ready_for_planning" ] || die "spec status must be ready_for_planning"
+git -C "$repo" cat-file -e "HEAD:$brief" 2>/dev/null || die "brief is not committed on $target: $brief"
+
+printf '%s\t%s\t%s\n' "$spec" "$target" "$brief"

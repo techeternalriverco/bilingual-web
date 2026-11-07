@@ -1,0 +1,5 @@
+interface:
+  display_name: "Ship Queued Briefs"
+  short_description: "Deliver this repo's queued Briefs one at a time with ship-brief"
+policy:
+  allow_implicit_invocation: false

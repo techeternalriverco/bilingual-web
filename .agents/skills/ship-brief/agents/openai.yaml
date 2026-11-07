@@ -1,0 +1,5 @@
+interface:
+  display_name: "Ship Brief"
+  short_description: "Turn a confirmed Brief into Specs, ship them, verify, and push"
+policy:
+  allow_implicit_invocation: false
