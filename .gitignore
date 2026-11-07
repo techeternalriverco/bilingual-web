@@ -1,0 +1,15 @@
+# macOS
+.DS_Store
+
+# Node
+node_modules/
+.vitest/
+
+# Temporary files
+/tmp/
+
+# ship-spec pipeline state
+/.pipeline/
+
+# Local agent logs, e.g. tool-failures.jsonl from ~/.claude/hooks/log-tool-failure.sh
+/.logs/

@@ -1,0 +1,2 @@
+# Backlog files are append-only, so concurrent appends merge by keeping both sides.
+**/backlog/backlog.jsonl merge=union
