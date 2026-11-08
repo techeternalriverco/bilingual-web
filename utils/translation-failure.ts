@@ -1,5 +1,5 @@
 /** Every way a batch can fail. See docs/behavior.md, Errors. */
-export const FAILURE_TYPES = [
+const FAILURE_TYPES = [
   'invalidKey',
   'insufficientCredits',
   'rateLimited',
@@ -7,10 +7,12 @@ export const FAILURE_TYPES = [
   'network',
   'badResponse',
 ] as const;
-export type FailureType = (typeof FAILURE_TYPES)[number];
+type FailureType = (typeof FAILURE_TYPES)[number];
+/** Failure types that carry no extra fields. */
+type PlainFailureType = Exclude<FailureType, 'http'>;
 
 /** A batch failure as it travels from the background to the content script. */
-export type Failure = { type: Exclude<FailureType, 'http'> } | { type: 'http'; status: number };
+export type Failure = { type: PlainFailureType } | { type: 'http'; status: number };
 
 /** The error every failed batch rejects with. */
 export class TranslationFailure extends Error {
@@ -43,5 +45,5 @@ export function parseFailure(value: unknown): Failure {
       ? { type: 'http', status: candidate.status }
       : { type: 'network' };
   }
-  return { type: type as Exclude<FailureType, 'http'> };
+  return { type: type as PlainFailureType };
 }

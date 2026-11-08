@@ -129,7 +129,7 @@ The options page offers a fixed list, each shown as its name followed by its cod
 | `rateLimited` | HTTP 429 | "Rate limited by OpenRouter." |
 | `http` | any other non-2xx status | "OpenRouter error (HTTP <status>)." |
 | `network` | `fetch` rejects, or the request is still pending after 60 s (aborted) | "Network error." |
-| `badResponse` | malformed output: no message content, a body that is not JSON, or not a JSON array of strings of the right length | "Unexpected response from the model." |
+| `badResponse` | malformed output: no message content, a body that is not JSON, not a JSON array of strings of the right length, or a paragraph missing from a successful reply | "Unexpected response from the model." |
 
 #### Retry
 
