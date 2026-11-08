@@ -1,0 +1,108 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { collectParagraphs } from './paragraph-collector';
+
+function collectedTexts(): string[] {
+  return collectParagraphs(document.body).map((p) => p.text);
+}
+
+beforeEach(() => {
+  document.body.innerHTML = '';
+});
+
+describe('paragraph collector', () => {
+  it.each([
+    'p',
+    'li',
+    'h1',
+    'h2',
+    'h3',
+    'h4',
+    'h5',
+    'h6',
+    'blockquote',
+    'dd',
+    'dt',
+    'td',
+    'th',
+    'figcaption',
+    'div',
+  ])('collects a %s with own text', (tag) => {
+    const html = `<${tag}>Some text.</${tag}>`;
+    document.body.innerHTML = ['li'].includes(tag)
+      ? `<ul>${html}</ul>`
+      : ['td', 'th'].includes(tag)
+        ? `<table><tbody><tr>${html}</tr></tbody></table>`
+        : ['dd', 'dt'].includes(tag)
+          ? `<dl>${html}</dl>`
+          : html;
+
+    const [paragraph] = collectParagraphs(document.body);
+
+    expect(paragraph?.element.tagName.toLowerCase()).toBe(tag);
+    expect(paragraph?.text).toBe('Some text.');
+  });
+
+  it('skips an element whose own text is only whitespace', () => {
+    document.body.innerHTML = '<p>  \n\t </p><div> <p>Inner.</p> </div>';
+
+    expect(collectedTexts()).toEqual(['Inner.']);
+  });
+
+  it('splits nested blocks so the outer element keeps only its own text', () => {
+    document.body.innerHTML =
+      '<div>Intro with <a href="#">a link</a>, <em>emphasis</em> and <span>a span</span>.<p>Nested paragraph.</p>Tail.</div>';
+
+    const paragraphs = collectParagraphs(document.body);
+
+    expect(paragraphs.map((p) => [p.element.tagName, p.text])).toEqual([
+      ['DIV', 'Intro with a link, emphasis and a span. Tail.'],
+      ['P', 'Nested paragraph.'],
+    ]);
+  });
+
+  it.each([
+    ['code', '<code><div>Excluded.</div></code>'],
+    ['pre', '<pre><p>Excluded.</p></pre>'],
+    ['script', '<script>var excluded = "<p>Excluded.</p>";</script>'],
+    ['style', '<style>p::after { content: "Excluded."; }</style>'],
+    ['.notranslate', '<div class="notranslate"><p>Excluded.</p></div>'],
+    ['[translate="no"]', '<div translate="no"><p>Excluded.</p></div>'],
+    ['input', '<p><input value="Excluded."></p>'],
+    ['textarea', '<div><textarea>Excluded.</textarea></div>'],
+    ['select', '<div><select><option>Excluded.</option></select></div>'],
+    ['[contenteditable]', '<div contenteditable><p>Excluded.</p></div>'],
+    ['[contenteditable="true"]', '<div contenteditable="true"><p>Excluded.</p></div>'],
+    ['[contenteditable=""]', '<div contenteditable=""><p>Excluded.</p></div>'],
+    ['[contenteditable="plaintext-only"]', '<div contenteditable="plaintext-only">Excluded.</div>'],
+  ])('never collects text inside %s', (_, html) => {
+    document.body.innerHTML = `<p>Kept.</p>${html}`;
+
+    expect(collectedTexts()).toEqual(['Kept.']);
+  });
+
+  it('never collects an element that itself matches an exclusion', () => {
+    document.body.innerHTML = '<p class="notranslate">Excluded.</p><p translate="no">Excluded.</p>';
+
+    expect(collectedTexts()).toEqual([]);
+  });
+
+  it('leaves inline excluded text out of the surrounding paragraph', () => {
+    document.body.innerHTML = '<p>Call <code>main()</code> to start.</p>';
+
+    expect(collectedTexts()).toEqual(['Call to start.']);
+  });
+
+  it('collects content inside contenteditable="false"', () => {
+    document.body.innerHTML = '<div contenteditable="false"><p>Kept.</p></div>';
+
+    expect(collectedTexts()).toEqual(['Kept.']);
+  });
+
+  it("never collects the extension's own translation elements", () => {
+    document.body.innerHTML =
+      '<p>Original.<span data-bilingual-web-translation="" style="display: block;">譯文。</span></p>' +
+      '<div data-bilingual-web-translation=""><p>譯文。</p></div>';
+
+    expect(collectedTexts()).toEqual(['Original.']);
+  });
+});

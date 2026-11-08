@@ -59,6 +59,13 @@ The options page offers a fixed list, each shown as its name followed by its cod
 - Key gate: the toggle checks `hasApiKey` first. With no key it does nothing and sends no request.
 - Toggling translates every collected paragraph at once.
 
+### Paragraphs
+
+- The whole of `document.body` is considered; there is no main-content detection. `<head>` is never walked.
+- A paragraph is an element from the fixed tag list `p, li, h1, h2, h3, h4, h5, h6, blockquote, dd, dt, td, th, figcaption, div` whose own text is non-empty after trimming. The list is fixed, not computed `display`.
+- Own text is the element's text nodes and inline descendants (`a`, `em`, `span`, …), excluding nested block-tag children and excluded contexts. Whitespace is collapsed. A nested block is its own paragraph, so an outer element's translation covers only its own text.
+- Excluded: anything inside `code`, `pre`, `script`, `style`, `.notranslate`, `[translate="no"]`, `input`, `textarea`, `select`, `[contenteditable]` (any value except `false`), and the extension's own inserted nodes. An element that itself matches is not collected, and excluded inline text (for example inline `code`) is left out of the surrounding paragraph's source text.
+
 ### Insertion and restore
 
 - Each translation is appended as the paragraph's last child: a `span` with `display: block` and the attribute `data-bilingual-web-translation`, so it renders under the original text and stays valid inside `li`, `td`, and headings.

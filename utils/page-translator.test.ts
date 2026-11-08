@@ -59,6 +59,51 @@ describe('page translator', () => {
     expect(document.body.innerHTML).toBe(snapshot);
   });
 
+  it('translates every block and restores a nested page byte-for-byte', async () => {
+    document.body.innerHTML = [
+      '<h1>Heading</h1>',
+      '<div class="wrap">Lead text <b>bold</b>.<p>Nested <a href="#">link</a>.</p></div>',
+      '<ul><li>Item one</li><li>Item <em>two</em><ul><li>Sub item</li></ul></li></ul>',
+      '<table><tbody><tr><th>Head cell</th><td>Data cell</td></tr></tbody></table>',
+      '<pre><code>const x = 1;</code></pre>',
+    ].join('\n');
+    const snapshot = document.body.innerHTML;
+    const { translator, translate } = setup();
+
+    await translator.toggle();
+    await vi.waitFor(() => expect(translations()).toHaveLength(8));
+
+    const sent = translate.mock.calls.flatMap(([request]) => request.paragraphs.map((p) => p.text));
+    expect(sent).toEqual([
+      'Heading',
+      'Lead text bold.',
+      'Nested link.',
+      'Item one',
+      'Item two',
+      'Sub item',
+      'Head cell',
+      'Data cell',
+    ]);
+    expect(document.querySelector('li li')?.lastElementChild).toHaveTextContent('[zh] Sub item');
+
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(snapshot);
+  });
+
+  it('never translates its own translations across toggles', async () => {
+    document.body.innerHTML = '<p>Hello.</p><div>World.</div>';
+    const { translator, translate } = setup();
+
+    await translator.toggle();
+    await vi.waitFor(() => expect(translations()).toHaveLength(2));
+    await translator.toggle();
+    await translator.toggle();
+    await vi.waitFor(() => expect(translations()).toHaveLength(2));
+
+    const sent = translate.mock.calls.flatMap(([request]) => request.paragraphs.map((p) => p.text));
+    expect(sent).toEqual(['Hello.', 'World.', 'Hello.', 'World.']);
+  });
+
   it('inserts nothing when a translation arrives after restore', async () => {
     document.body.innerHTML = '<p>Hello.</p>';
     const snapshot = document.body.innerHTML;

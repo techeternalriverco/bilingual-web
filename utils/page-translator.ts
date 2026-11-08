@@ -1,7 +1,7 @@
+import { collectParagraphs, TRANSLATION_ATTRIBUTE } from './paragraph-collector';
 import { hasApiKey, type Settings } from './settings';
 
-/** Marks every element the extension inserts into a page. */
-export const TRANSLATION_ATTRIBUTE = 'data-bilingual-web-translation';
+export { TRANSLATION_ATTRIBUTE };
 
 export type PageState = 'original' | 'translated';
 
@@ -49,17 +49,17 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
   }
 
   async function translate(currentRun: number) {
-    const elements = [...document.body.querySelectorAll('p')];
+    const paragraphs = collectParagraphs(document.body);
     // Ids live only in this Map, never in the DOM, so restore leaves the markup unchanged.
-    const byId = new Map(elements.map((element, index) => [String(index), element]));
+    const byId = new Map(paragraphs.map((paragraph, index) => [String(index), paragraph]));
     const translations = await deps.translate({
       title: document.title,
-      paragraphs: [...byId].map(([id, element]) => ({ id, text: element.textContent ?? '' })),
+      paragraphs: [...byId].map(([id, paragraph]) => ({ id, text: paragraph.text })),
     });
     if (currentRun !== run) return;
-    for (const [id, element] of byId) {
+    for (const [id, paragraph] of byId) {
       const text = translations[id];
-      if (text !== undefined) insertTranslation(element, text);
+      if (text !== undefined) insertTranslation(paragraph.element, text);
     }
   }
 
