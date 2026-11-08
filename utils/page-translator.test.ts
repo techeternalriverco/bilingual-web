@@ -293,13 +293,13 @@ describe('viewport gating', () => {
     expect(sent).toEqual(['Visible.']);
   });
 
-  it('watches the viewport with a 200px vertical root margin', async () => {
+  it('reads ahead one viewport height below and 200px above', async () => {
     document.body.innerHTML = '<p>Hello.</p>';
     const { translator } = setup();
 
     await translator.toggle();
 
-    expect(currentObserver()?.rootMargin).toBe('200px 0px');
+    expect(currentObserver()?.rootMargin).toBe('200px 0px 100% 0px');
   });
 
   it('sends paragraphs that become visible together in one batch after 100 ms', async () => {

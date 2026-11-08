@@ -49,8 +49,8 @@ export interface PageTranslator {
   readonly ready: Promise<void>;
 }
 
-/** Text just below the fold is requested before it scrolls into view. */
-export const VIEWPORT_ROOT_MARGIN = '200px 0px';
+/** Read ahead one viewport height below and 200 px above the visible area. */
+export const VIEWPORT_ROOT_MARGIN = '200px 0px 100% 0px';
 
 /** Each hover modifier's `KeyboardEvent.key`, and whether a pointer event has it held. */
 const MODIFIERS: Record<HoverModifier, { key: string; isHeld: (event: MouseEvent) => boolean }> = {
