@@ -166,6 +166,122 @@ describe('viewport gating', () => {
   });
 });
 
+describe('dynamic content', () => {
+  /** Waits until MutationObserver callbacks for earlier DOM changes have run. */
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  function append(html: string): Element {
+    const wrapper = document.createElement('section');
+    wrapper.innerHTML = html;
+    document.body.append(wrapper);
+    return wrapper;
+  }
+
+  it('registers paragraphs appended after translation starts and sends them once visible', async () => {
+    document.body.innerHTML = '<p>Initial.</p>';
+    const { translator, translate } = setup();
+
+    await translator.toggle();
+    const added = append('<p>Loaded later.</p>').querySelector('p')!;
+    await settle();
+    expect(currentObserver()?.observed.has(added)).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(translate).not.toHaveBeenCalled();
+
+    intersect(added);
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    expect(translate.mock.calls[0]?.[0].paragraphs.map((p) => p.text)).toEqual(['Loaded later.']);
+  });
+
+  it('registers an appended element that is itself a paragraph', async () => {
+    document.body.innerHTML = '<ul><li>First item.</li></ul>';
+    const { translator, translate } = setup();
+
+    await translator.toggle();
+    const item = document.createElement('li');
+    item.textContent = 'Next item.';
+    document.querySelector('ul')!.append(item);
+    await settle();
+    intersect(item);
+
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    expect(translate.mock.calls[0]?.[0].paragraphs.map((p) => p.text)).toEqual(['Next item.']);
+  });
+
+  it('applies the exclusions and target-language skip to appended content', async () => {
+    document.body.innerHTML = '';
+    const { translator, translate } = setup();
+
+    await translator.toggle();
+    const section = append(
+      [
+        '<p>Translate me.</p>',
+        '<pre><code>const x = 1;</code></pre>',
+        '<div class="notranslate"><p>Brand name.</p></div>',
+        '<div translate="no"><p>Keep.</p></div>',
+        '<div contenteditable><p>Draft.</p></div>',
+        '<textarea>Typed.</textarea>',
+        '<input value="Typed.">',
+        '<p>已經是中文。</p>',
+      ].join(''),
+    );
+    await settle();
+    intersect(...section.querySelectorAll('*'));
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 150));
+
+    const sent = translate.mock.calls.flatMap(([r]) => r.paragraphs.map((p) => p.text));
+    expect(sent).toEqual(['Translate me.']);
+  });
+
+  it('ignores content appended after restore', async () => {
+    document.body.innerHTML = '<p>Initial.</p>';
+    const { translator, translate } = setup();
+
+    await translator.toggle();
+    const observer = currentObserver()!;
+    await translator.toggle();
+    const added = append('<p>After restore.</p>').querySelector('p')!;
+    await settle();
+    observer.report([added]);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+
+    expect(observer.observed.has(added)).toBe(false);
+    expect(translate).not.toHaveBeenCalled();
+  });
+
+  it('does not collect its own inserted translations', async () => {
+    document.body.innerHTML = '<p>One.</p><p>Two.</p>';
+    const { translator, translate } = setup();
+
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(2));
+    await settle();
+    scrollAllIntoView();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+
+    expect(currentObserver()?.observed.size).toBe(0);
+    expect(translate).toHaveBeenCalledTimes(1);
+    expect(translations()).toHaveLength(2);
+  });
+
+  it('restores appended content byte-for-byte minus the translations', async () => {
+    document.body.innerHTML = '<p>Initial.</p>';
+    const { translator } = setup();
+
+    await translator.toggle();
+    append('<p>Loaded <em>later</em>.</p>');
+    const snapshot = document.body.innerHTML;
+    await settle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(2));
+
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(snapshot);
+  });
+});
+
 describe('page translator', () => {
   it('inserts one translation as the last child of each paragraph', async () => {
     document.body.innerHTML = '<p>Hello <em>world</em>.</p><p>Second.</p>';

@@ -66,6 +66,13 @@ The options page offers a fixed list, each shown as its name followed by its cod
 - Paragraphs that become visible close together share a request: pending paragraphs are flushed 100 ms after the last one arrives, or immediately once they fill a batch (see Batches and concurrency).
 - Restore stops watching the viewport and drops paragraphs still waiting to be flushed; a later translate watches every paragraph again.
 
+### Dynamic content
+
+- While the page is translated, a `MutationObserver` on `document.body` picks up content added later (infinite scroll, SPA navigation). It is not active while the page shows the original.
+- Added subtrees go through the same paragraph rules (tag list, own text, exclusions) and the same viewport gating and target-language skip as the initial page. A paragraph already watched is not watched twice.
+- The extension's own inserted translation nodes are never collected, so inserting a translation does not retrigger collection.
+- Restore stops the `MutationObserver` together with the viewport observer, so content added after restore is ignored.
+
 ### Batches and concurrency
 
 - Paragraphs to translate are grouped, in the order they become visible, into batches of at most 20 paragraphs and at most 2,000 characters of source text. A single paragraph longer than 2,000 characters is sent alone.

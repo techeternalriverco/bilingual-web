@@ -1,6 +1,11 @@
 import { createDebouncedBatcher } from './batcher';
 import { isInTargetLanguage, type LanguageDetector } from './language-check';
-import { collectParagraphs, TRANSLATION_ATTRIBUTE } from './paragraph-collector';
+import {
+  collectParagraphs,
+  collectParagraphsIncludingRoot,
+  TRANSLATION_ATTRIBUTE,
+  type Paragraph,
+} from './paragraph-collector';
 import { hasApiKey, type Settings } from './settings';
 import type { SourceParagraph, TranslateRequest, TranslateResponse } from './translation-service';
 
@@ -83,18 +88,30 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       });
     });
 
-    function register(root: Element) {
-      for (const paragraph of collectParagraphs(root)) {
+    function register(paragraphs: Paragraph[]) {
+      for (const paragraph of paragraphs) {
         if (texts.has(paragraph.element)) continue;
         texts.set(paragraph.element, paragraph.text);
         observer.observe(paragraph.element);
       }
     }
 
-    register(document.body);
+    register(collectParagraphs(document.body));
+
+    // Content added later (infinite scroll, SPA navigation) is collected by the same rules.
+    const mutations = new MutationObserver((records) => {
+      if (!isCurrent()) return;
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node instanceof Element) register(collectParagraphsIncludingRoot(node));
+        }
+      }
+    });
+    mutations.observe(document.body, { childList: true, subtree: true });
 
     return {
       stop() {
+        mutations.disconnect();
         observer.disconnect();
         batcher.cancel();
       },
