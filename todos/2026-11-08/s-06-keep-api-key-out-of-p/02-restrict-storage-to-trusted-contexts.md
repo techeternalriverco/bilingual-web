@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 02: Restrict extension storage to trusted contexts on every background start
 
 **What to build:** Every time the background service worker starts, it restricts `chrome.storage.local` to the extension's trusted contexts (background, popup, options), so a content script calling `chrome.storage.local.get` fails or gets nothing. Translation keeps working because, after Ticket 01, the content script reads nothing from storage.

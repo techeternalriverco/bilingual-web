@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 01: The content script gets page settings from the background, never the API key
 
 **What to build:** Open pages keep working exactly as before (toggle, hover, site rules on load, key gate, live display/style changes), but the content script no longer reads `chrome.storage` and never holds the API key. It receives **page settings** from the background: every setting except `apiKey`, plus a `hasApiKey` flag. Settings changes saved in the popup or options page (display mode, style, hover switch and modifier, site rules, target language, model, key set or cleared) are pushed by the background to every open tab at once.

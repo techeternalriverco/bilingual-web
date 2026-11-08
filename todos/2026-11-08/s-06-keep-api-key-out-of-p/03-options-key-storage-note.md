@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 03: Options page note about where the key lives and the OpenRouter credit limit
 
 **What to build:** Under the API key field on the options page, the user sees: "Your key is stored only in this browser on this computer. Set a credit limit on this key at OpenRouter so a leaked key can't spend much." followed by a link "Manage your OpenRouter keys" to `https://openrouter.ai/settings/keys`, opening in a new tab (`target="_blank"`, `rel="noopener noreferrer"`). The copy lives in the messages module with the rest of the UI text, in English.
