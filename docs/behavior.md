@@ -38,6 +38,7 @@ The options page offers a fixed list, each shown as its name followed by its cod
 
 ## API key gate
 
+- The options page saves the key with surrounding whitespace trimmed.
 - An API key counts as set only when it is non-empty after trimming whitespace (`hasApiKey`).
 - While no key is set, the popup shows "Set your OpenRouter API key to start translating." with an "Open settings" link to the options page, and offers no translate action.
 - Every translate path checks `hasApiKey` before sending any request; no request is sent without a key.
@@ -50,4 +51,4 @@ The options page offers a fixed list, each shown as its name followed by its cod
 
 ## UI text
 
-All extension UI text is English and lives in `utils/messages.ts`.
+All extension UI text is English and lives in `utils/messages.ts`, including the extension name and description in the manifest and the page titles.

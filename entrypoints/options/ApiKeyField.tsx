@@ -8,7 +8,9 @@ export function ApiKeyField({ savedKey }: { savedKey: string }) {
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
-    await saveSettings({ apiKey: draft.trim() });
+    const apiKey = draft.trim();
+    await saveSettings({ apiKey });
+    setDraft(apiKey);
     setSaved(true);
   }
 

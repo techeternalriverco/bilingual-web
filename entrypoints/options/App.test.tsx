@@ -20,5 +20,18 @@ describe('options page', () => {
       render(<App />);
       expect(await screen.findByDisplayValue('sk-or-123')).toBeInTheDocument();
     });
+
+    it('saves the key with surrounding whitespace trimmed', async () => {
+      const user = userEvent.setup();
+      render(<App />);
+
+      const field = await screen.findByLabelText('OpenRouter API key');
+      await user.type(field, '  sk-or-123  ');
+      await user.click(screen.getByRole('button', { name: 'Save key' }));
+
+      await screen.findByText('Saved.');
+      expect((await getSettings()).apiKey).toBe('sk-or-123');
+      expect(field).toHaveValue('sk-or-123');
+    });
   });
 });

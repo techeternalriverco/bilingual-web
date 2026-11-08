@@ -2,6 +2,8 @@ import type { TargetLanguage } from './languages';
 
 /** All extension UI text. Later Specs add their strings here. */
 export const messages = {
+  extensionName: 'bilingual-web',
+  extensionDescription: 'Bilingual webpage translation, powered by your own OpenRouter key.',
   settingsLink: 'Settings',
   noApiKeyPrompt: 'Set your OpenRouter API key to start translating.',
   openSettingsLink: 'Open settings',

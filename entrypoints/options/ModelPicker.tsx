@@ -70,7 +70,7 @@ export function ModelPicker({ savedModel }: { savedModel: string }) {
         id="model"
         role="combobox"
         aria-expanded={open}
-        aria-controls="model-options"
+        aria-controls={open ? 'model-options' : undefined}
         aria-autocomplete="list"
         aria-activedescendant={open && activeIndex >= 0 ? optionId(activeIndex) : undefined}
         autoComplete="off"
@@ -94,9 +94,9 @@ export function ModelPicker({ savedModel }: { savedModel: string }) {
               id={optionId(index)}
               role="option"
               aria-selected={index === activeIndex}
-              data-saved={model.id === savedModel || undefined}
               // Keep focus in the input so its blur does not close the list before the click.
               onMouseDown={(event) => event.preventDefault()}
+              onMouseEnter={() => setActiveIndex(index)}
               onClick={() => void choose(model)}
             >
               {model.name === model.id ? model.id : `${model.name} (${model.id})`}
