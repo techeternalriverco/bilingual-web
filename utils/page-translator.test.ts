@@ -522,6 +522,134 @@ describe('page translator', () => {
     expect(document.body.innerHTML).toBe(snapshot);
   });
 
+  describe('retry', () => {
+    /** An OpenRouter reply that "translates" every sent paragraph to `[zh] <text>`. */
+    function echoCompletion(_url: string, init?: RequestInit): Promise<Response> {
+      const body = JSON.parse(String(init?.body)) as { messages: { content: string }[] };
+      const user = body.messages.at(-1)?.content ?? '';
+      const items = JSON.parse(user.slice(user.indexOf('['))) as { text: string }[];
+      const content = JSON.stringify(items.map((item) => `[zh] ${item.text}`));
+      return Promise.resolve(
+        new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200 }),
+      );
+    }
+
+    /** Translates `html` with every request failing as 401, then fixes `fetch` to echo. */
+    async function failThenFix(html: string) {
+      const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+        new Response('', { status: 401 }),
+      );
+      vi.stubGlobal('fetch', fetchMock);
+      document.body.innerHTML = html;
+      const { translator } = setup({ translate: realService() });
+      await translator.toggle();
+      scrollAllIntoView();
+      await vi.waitFor(() => expect(errors()).toHaveLength(document.querySelectorAll('p').length));
+      fetchMock.mockReset();
+      fetchMock.mockImplementation(echoCompletion);
+      return { translator, fetchMock };
+    }
+
+    function sentTexts(fetchMock: Mock<(url: string, init?: RequestInit) => Promise<Response>>) {
+      return fetchMock.mock.calls.map(([, init]) => {
+        const body = JSON.parse(String(init?.body)) as { messages: { content: string }[] };
+        const user = body.messages.at(-1)?.content ?? '';
+        return (JSON.parse(user.slice(user.indexOf('['))) as { text: string }[]).map((i) => i.text);
+      });
+    }
+
+    function retryButton(paragraph: Element): HTMLButtonElement {
+      return paragraph.querySelector(`[${ERROR_ATTRIBUTE}] button`) as HTMLButtonElement;
+    }
+
+    it('re-sends only the paragraph whose Retry was pressed and shows its translation', async () => {
+      const { fetchMock } = await failThenFix('<p>One.</p><p>Two.</p><p>Three.</p>');
+      const [, two] = [...document.querySelectorAll('p')];
+
+      retryButton(two!).click();
+      await vi.waitFor(() => expect(translations()).toHaveLength(1));
+
+      expect(sentTexts(fetchMock)).toEqual([['Two.']]);
+      expect(two!.querySelectorAll(`[${TRANSLATION_ATTRIBUTE}]`)).toHaveLength(1);
+      expect(two!.querySelector(`[${ERROR_ATTRIBUTE}]`)).toBeNull();
+      expect(two!.lastElementChild).toHaveTextContent('[zh] Two.');
+      expect(errors()).toHaveLength(2);
+    });
+
+    it('replaces the error with a fresh one on a second failure, and Retry works again', async () => {
+      const { fetchMock } = await failThenFix('<p>One.</p>');
+      const paragraph = document.querySelector('p')!;
+      fetchMock.mockImplementationOnce(async () => new Response('', { status: 429 }));
+
+      retryButton(paragraph).click();
+      await vi.waitFor(() => expect(errors()[0]).toHaveTextContent('Rate limited by OpenRouter.'));
+      expect(errors()).toHaveLength(1);
+      expect(retryButton(paragraph).disabled).toBe(false);
+
+      retryButton(paragraph).click();
+      await vi.waitFor(() => expect(translations()).toHaveLength(1));
+      expect(errors()).toHaveLength(0);
+      expect(sentTexts(fetchMock)).toEqual([['One.'], ['One.']]);
+    });
+
+    it('sends paragraphs retried within 100 ms in one request', async () => {
+      const { fetchMock } = await failThenFix('<p>One.</p><p>Two.</p><p>Three.</p>');
+      const [one, , three] = [...document.querySelectorAll('p')];
+
+      retryButton(one!).click();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      retryButton(three!).click();
+      await vi.waitFor(() => expect(translations()).toHaveLength(2));
+
+      expect(sentTexts(fetchMock)).toEqual([['One.', 'Three.']]);
+    });
+
+    it('ignores a second press while the retry is pending', async () => {
+      const { fetchMock } = await failThenFix('<p>One.</p>');
+      const paragraph = document.querySelector('p')!;
+
+      retryButton(paragraph).click();
+      retryButton(paragraph).click();
+      await vi.waitFor(() => expect(translations()).toHaveLength(1));
+      await new Promise((resolve) => setTimeout(resolve, 150));
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('inserts nothing when a retry answers after restore', async () => {
+      const snapshot = '<p>One.</p>';
+      const { translator, fetchMock } = await failThenFix(snapshot);
+      let respond: () => void = () => {};
+      fetchMock.mockImplementation(
+        (url, init) =>
+          new Promise<Response>((resolve) => (respond = () => resolve(echoCompletion(url, init)))),
+      );
+
+      retryButton(document.querySelector('p')!).click();
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      await translator.toggle();
+      respond();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(document.body.innerHTML).toBe(snapshot);
+    });
+
+    it('keeps the Retry click from host listeners and from a surrounding link', async () => {
+      await failThenFix('<a href="#navigated"><p>Linked.</p></a>');
+      const hostListener = vi.fn();
+      document.body.addEventListener('click', hostListener);
+
+      const event = new MouseEvent('click', { bubbles: true, cancelable: true });
+      retryButton(document.querySelector('p')!).dispatchEvent(event);
+      await vi.waitFor(() => expect(translations()).toHaveLength(1));
+
+      expect(hostListener).not.toHaveBeenCalled();
+      expect(event.defaultPrevented).toBe(true);
+      expect(location.hash).not.toBe('#navigated');
+      document.body.removeEventListener('click', hostListener);
+    });
+  });
+
   describe('inline errors', () => {
     it.each([
       ['HTTP 401', () => Promise.resolve(new Response('', { status: 401 })), 'Invalid OpenRouter API key.'],

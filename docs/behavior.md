@@ -119,6 +119,14 @@ The options page offers a fixed list, each shown as its name followed by its cod
 - Each paragraph of the failed batch gets, as its last child, an inline error in place of its translation: a `span` with `display: block` and the attribute `data-bilingual-web-error`, holding the message and a "Retry" button. Like translations, error elements are never collected as paragraphs and their text is never sent.
 - An error for a translation run that was already restored is dropped. A failed batch writes nothing to the cache.
 
+#### Retry
+
+- Pressing Retry re-sends only that paragraph. It goes through the same batcher as viewport-gated paragraphs, so paragraphs retried within the 100 ms debounce share one request. Paragraphs that already succeeded are never re-sent.
+- While the retry is pending, the error stays and its button is disabled, so a second press sends nothing.
+- On success the error element is replaced by the translation; on failure it is replaced by a fresh error with the new failure's message and a working Retry.
+- Retry belongs to the current translation run: a retry that answers after restore inserts nothing.
+- The click is handled by the extension alone: it does not propagate to host page listeners, and a Retry inside a host link does not navigate.
+
 | Type | Cause | Message |
 |---|---|---|
 | `invalidKey` | HTTP 401 or 403 | "Invalid OpenRouter API key." |

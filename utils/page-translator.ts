@@ -52,7 +52,8 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     inserted.add(element);
   }
 
-  function insertError(paragraph: Element, failure: Failure) {
+  /** Appends an inline error with a Retry button that calls `onRetry`. Returns the error element. */
+  function insertError(paragraph: Element, failure: Failure, onRetry: () => void): Element {
     const element = document.createElement('span');
     element.setAttribute(ERROR_ATTRIBUTE, '');
     element.style.display = 'block';
@@ -61,9 +62,24 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = messages.retry;
+    button.addEventListener('click', (event) => {
+      // The click is the extension's alone: it neither reaches host listeners nor follows a
+      // surrounding link.
+      event.preventDefault();
+      event.stopPropagation();
+      if (button.disabled) return;
+      button.disabled = true;
+      onRetry();
+    });
     element.append(text, ' ', button);
     paragraph.append(element);
     inserted.add(element);
+    return element;
+  }
+
+  function removeInserted(element: Element) {
+    element.remove();
+    inserted.delete(element);
   }
 
   /** Starts a translation run: paragraphs are sent only once they enter the viewport. */
@@ -94,13 +110,60 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       const text = texts.get(element) ?? '';
       if (await isInTargetLanguage(deps.detector, text, targetLanguage)) return;
       if (!isCurrent()) return;
+      send(element, text);
+    }
+
+    // The inline error each paragraph currently shows, replaced by its next result.
+    const shownErrors = new Map<Element, Element>();
+
+    function send(element: Element, text: string) {
       const id = String(nextId++);
       elements.set(id, element);
       batcher.add({ id, text });
     }
 
+    /** Re-sends one failed paragraph through the batcher; its error stays until the result. */
+    function retry(element: Element) {
+      if (!isCurrent()) return;
+      send(element, texts.get(element) ?? '');
+    }
+
+    function clearError(element: Element) {
+      const error = shownErrors.get(element);
+      if (!error) return;
+      removeInserted(error);
+      shownErrors.delete(element);
+    }
+
+    async function translateBatch(batch: SourceParagraph[]) {
+      let translations: TranslateResponse;
+      try {
+        translations = await deps.translate({ title: document.title, paragraphs: batch });
+      } catch (error) {
+        if (!isCurrent()) return;
+        // A failed batch shows an inline error on its own paragraphs only.
+        const failure: Failure =
+          error instanceof TranslationFailure ? error.toFailure() : { type: 'network' };
+        for (const { id } of batch) {
+          const element = elements.get(id);
+          if (!element) continue;
+          clearError(element);
+          shownErrors.set(element, insertError(element, failure, () => retry(element)));
+        }
+        return;
+      }
+      if (!isCurrent()) return;
+      for (const { id } of batch) {
+        const text = translations[id];
+        const element = elements.get(id);
+        if (text === undefined || !element) continue;
+        clearError(element);
+        insertTranslation(element, text);
+      }
+    }
+
     const batcher = createDebouncedBatcher<SourceParagraph>((batch) => {
-      void translateBatch(isCurrent, batch, elements);
+      void translateBatch(batch);
     });
 
     function register(paragraphs: Paragraph[]) {
@@ -131,33 +194,6 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
         batcher.cancel();
       },
     };
-  }
-
-  async function translateBatch(
-    isCurrent: () => boolean,
-    batch: SourceParagraph[],
-    elements: Map<string, Element>,
-  ) {
-    let translations: TranslateResponse;
-    try {
-      translations = await deps.translate({ title: document.title, paragraphs: batch });
-    } catch (error) {
-      if (!isCurrent()) return;
-      // A failed batch shows an inline error on its own paragraphs only.
-      const failure: Failure =
-        error instanceof TranslationFailure ? error.toFailure() : { type: 'network' };
-      for (const { id } of batch) {
-        const element = elements.get(id);
-        if (element) insertError(element, failure);
-      }
-      return;
-    }
-    if (!isCurrent()) return;
-    for (const { id } of batch) {
-      const text = translations[id];
-      const element = elements.get(id);
-      if (text !== undefined && element) insertTranslation(element, text);
-    }
   }
 
   function restore() {
