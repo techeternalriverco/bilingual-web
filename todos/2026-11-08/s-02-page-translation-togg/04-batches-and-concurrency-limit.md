@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 04: Batch paragraphs per request and cap requests in flight at 4
 
 **What to build:** Toggling a long page now splits paragraphs into several OpenRouter requests instead of one, and never runs more than 4 at once. The Batcher groups pending paragraphs into batches of at most 20 paragraphs and at most 2,000 characters of source text; a single paragraph longer than 2,000 characters is sent alone. The background Translation service runs at most 4 OpenRouter requests at once across all tabs through one shared concurrency limiter; queued batches start as earlier ones settle. A failed batch leaves only its own paragraphs untranslated.

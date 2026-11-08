@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 01: Alt+A translates the page's paragraphs and restores the original
 
 **What to build:** The tracer bullet through every layer. On any `http`/`https` page with a key saved, pressing `Alt+A` sends a toggle to the active tab's content script. The content script collects `p` paragraphs in `document.body`, sends their text to the background service worker over runtime messaging, and the background Translation service calls OpenRouter's chat completions endpoint with the saved key and model. Each translation is appended as the paragraph's last child in a block-display element carrying an extension-owned attribute. Pressing `Alt+A` again removes every inserted element and the page's `innerHTML` is byte-for-byte what it was before. With no key, the toggle does nothing and sends nothing. This Ticket deliberately uses a minimal collector (`p` only) and sends all collected paragraphs as one batch; Tickets 02 to 04 widen collection, add the language skip, and add batch and concurrency limits.

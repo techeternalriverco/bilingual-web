@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 03: Skip paragraphs already in the target language
 
 **What to build:** Toggling no longer sends paragraphs that are already in the target language, so the user never pays to translate Chinese into Chinese. Before a paragraph is queued, a Language check asks an injectable detector for its language. The default detector uses `chrome.i18n.detectLanguage`. A paragraph is skipped when the detected language matches the target: primary language subtags compare equal (`en-US` matches `en`), except Chinese, where zh-TW matches `zh-TW`/`zh-Hant` and zh-CN matches `zh`/`zh-CN`/`zh-Hans`. When detection is unreliable, the paragraph is translated. The source language is never picked by the user.

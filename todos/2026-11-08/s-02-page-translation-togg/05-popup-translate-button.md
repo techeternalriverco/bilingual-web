@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 05: Popup translate/restore button that shows the page's state
 
 **What to build:** With a key saved, the popup shows a button that sends the same toggle as `Alt+A` to the active tab. On open it asks the active tab's content script for its state and labels itself "Translate page" when the page shows the original, or "Show original" when it is translated; after a click the label follows the new state. When no content script answers (`chrome://` pages, the Web Store, tabs opened before the extension loaded), the button is disabled and the popup shows "Not available on this page." With no key, the existing no-key prompt stays and no translate button is rendered.

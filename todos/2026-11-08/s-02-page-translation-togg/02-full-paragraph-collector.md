@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 02: Translate every paragraph block and leave code, forms, and opt-outs alone
 
 **What to build:** Toggling now translates the whole page, not just `p`. The Paragraph collector walks `document.body` and returns every element from the fixed block tag list `p, li, h1, h2, h3, h4, h5, h6, blockquote, dd, dt, td, th, figcaption, div` whose own text (text nodes and inline descendants, excluding nested block-tag children) is non-empty after trimming. It never collects anything inside `code`, `pre`, `script`, `style`, `.notranslate`, `[translate="no"]`, `input`, `textarea`, `select`, `[contenteditable]` (any value except `false`), or the extension's own inserted nodes. A nested paragraph's outer element is translated for its own text only. The tag list is fixed (not computed `display`) so jsdom tests stay deterministic. No main-content detection.
