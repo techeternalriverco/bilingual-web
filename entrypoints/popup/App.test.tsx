@@ -89,6 +89,31 @@ describe('popup', () => {
       expect(await screen.findByRole('button', { name: 'Translate page' })).toBeEnabled();
     });
 
+    it('is disabled while a toggle is pending, so a second click sends nothing', async () => {
+      await saveSettings({ apiKey: 'sk-or-123' });
+      await openPage('original');
+      let reply: (value: { state: PageState }) => void = () => {};
+      const sendMessage = vi
+        .spyOn(fakeBrowser.tabs, 'sendMessage')
+        .mockImplementation((async (_tabId: number, message: { type: string }) =>
+          message.type === 'togglePage'
+            ? new Promise((resolve) => (reply = resolve))
+            : { state: 'original' }) as never);
+      render(<App />);
+      const button = await screen.findByRole('button', { name: 'Translate page' });
+
+      await userEvent.click(button);
+      expect(button).toBeDisabled();
+      await userEvent.click(button);
+      reply({ state: 'translated' });
+
+      expect(await screen.findByRole('button', { name: 'Show original' })).toBeEnabled();
+      const toggles = sendMessage.mock.calls.filter(
+        ([, message]) => (message as { type: string }).type === 'togglePage',
+      );
+      expect(toggles).toHaveLength(1);
+    });
+
     it('is disabled with a note when no content script answers', async () => {
       await saveSettings({ apiKey: 'sk-or-123' });
       await fakeBrowser.windows.create({ focused: true });

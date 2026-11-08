@@ -1,8 +1,21 @@
 import { createConcurrencyLimiter } from './concurrency-limiter';
-import { chatCompletion } from './openrouter-translate';
-import type { TranslateRequest, TranslateResponse } from './page-translator';
+import { chatCompletion } from './openrouter-chat';
 import { hasApiKey, type Settings } from './settings';
 import { buildTranslationPrompt, parseTranslations } from './translation-prompt';
+
+export interface SourceParagraph {
+  id: string;
+  text: string;
+}
+
+/** One batch sent from a content script to the background Translation service. */
+export interface TranslateRequest {
+  title: string;
+  paragraphs: SourceParagraph[];
+}
+
+/** Translations keyed by paragraph id. */
+export type TranslateResponse = Record<string, string>;
 
 export interface TranslationService {
   /** Translates one batch. Rejects when the batch fails; no partial result is returned. */

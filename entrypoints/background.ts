@@ -1,6 +1,6 @@
 import { browser } from 'wxt/browser';
 import { TOGGLE_COMMAND } from '@/utils/commands';
-import { listenForTranslateRequests, toggleActiveTab } from '@/utils/runtime-messages';
+import { listenForTranslateRequests, toggleActiveTab } from '@/utils/messaging';
 import { getSettings } from '@/utils/settings';
 import { createTranslationService } from '@/utils/translation-service';
 

@@ -2,24 +2,9 @@ import { toBatches } from './batcher';
 import { isInTargetLanguage, type LanguageDetector } from './language-check';
 import { collectParagraphs, TRANSLATION_ATTRIBUTE } from './paragraph-collector';
 import { hasApiKey, type Settings } from './settings';
-
-export { TRANSLATION_ATTRIBUTE };
+import type { SourceParagraph, TranslateRequest, TranslateResponse } from './translation-service';
 
 export type PageState = 'original' | 'translated';
-
-export interface SourceParagraph {
-  id: string;
-  text: string;
-}
-
-/** One batch sent to the background Translation service. */
-export interface TranslateRequest {
-  title: string;
-  paragraphs: SourceParagraph[];
-}
-
-/** Translations keyed by paragraph id. */
-export type TranslateResponse = Record<string, string>;
 
 export interface PageTranslatorDeps {
   document: Document;

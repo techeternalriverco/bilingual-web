@@ -48,7 +48,7 @@ The options page offers a fixed list, each shown as its name followed by its cod
 
 - The popup and options pages use React. The content script is plain TypeScript and adds no UI framework to host pages.
 - Permissions: `storage` and the host permission `https://openrouter.ai/*`.
-- The content script runs on `http://*/*` and `https://*/*` at `document_idle`. Content scripts never call OpenRouter; the background service worker sends every request.
+- The content script runs on `http://*/*` and `https://*/*` at `document_idle`, so Chrome's install prompt warns that the extension can read and change data on all websites. Content scripts never call OpenRouter; the background service worker sends every request.
 
 ## Page translation
 

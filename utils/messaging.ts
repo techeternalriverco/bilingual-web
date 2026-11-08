@@ -1,5 +1,6 @@
 import { browser } from 'wxt/browser';
-import type { PageState, PageTranslator, TranslateRequest, TranslateResponse } from './page-translator';
+import type { PageState, PageTranslator } from './page-translator';
+import type { TranslateRequest, TranslateResponse } from './translation-service';
 
 /** Content script → background: translate one batch. */
 interface TranslateMessage {
@@ -46,6 +47,7 @@ export async function requestTranslation(request: TranslateRequest): Promise<Tra
 export function listenForPageMessages(translator: PageTranslator): void {
   browser.runtime.onMessage.addListener((message: PageMessage, _sender, sendResponse) => {
     if (message?.type === 'getPageState') {
+      // Answered synchronously; returning true is harmless and keeps both branches alike.
       sendResponse({ state: translator.getState() } satisfies PageStateReply);
       return true;
     }

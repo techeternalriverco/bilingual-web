@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createPageTranslator, TRANSLATION_ATTRIBUTE, type TranslateRequest } from './page-translator';
+import { createPageTranslator } from './page-translator';
+import { TRANSLATION_ATTRIBUTE } from './paragraph-collector';
+import type { TranslateRequest } from './translation-service';
 import type { LanguageDetector } from './language-check';
 import { DEFAULT_SETTINGS, type Settings } from './settings';
 

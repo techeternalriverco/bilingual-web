@@ -1,6 +1,6 @@
 import { TARGET_LANGUAGES, type TargetLanguage } from './languages';
 import { messages } from './messages';
-import type { ChatMessage } from './openrouter-translate';
+import type { ChatMessage } from './openrouter-chat';
 
 function languageLabel(code: string): string {
   const name = (TARGET_LANGUAGES as readonly string[]).includes(code)

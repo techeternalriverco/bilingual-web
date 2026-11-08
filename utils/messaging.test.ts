@@ -6,7 +6,7 @@ import {
   listenForTranslateRequests,
   requestTranslation,
   toggleActiveTab,
-} from './runtime-messages';
+} from './messaging';
 import type { PageState, PageTranslator } from './page-translator';
 
 /** Opens `url` as the active tab of a focused window. */
