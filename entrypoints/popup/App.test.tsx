@@ -27,6 +27,29 @@ async function openPage(initial: PageState, siteRule: SiteRuleChoice = 'default'
 }
 
 describe('popup', () => {
+  it('orders keyboard controls from the primary action through settings', async () => {
+    await saveSettings({ apiKey: 'sk-or-123' });
+    await openPage('original');
+    render(<App />);
+
+    await screen.findByRole('combobox', { name: /This site:/ });
+    const controls = [...screen.getByRole('main').querySelectorAll('button, select, a')];
+    expect(controls).toEqual([
+      screen.getByRole('button', { name: 'Translate page' }),
+      screen.getByRole('combobox', { name: 'Display mode' }),
+      screen.getByRole('combobox', { name: 'Translation style' }),
+      screen.getByRole('combobox', { name: /This site:/ }),
+      screen.getByRole('link', { name: 'Settings' }),
+    ]);
+    const user = userEvent.setup();
+    for (const control of controls) {
+      await user.tab();
+      expect(control).toHaveFocus();
+    }
+    expect(screen.getByRole('main')).toHaveClass('popup');
+    expect(controls[0]).toHaveClass('primary-button');
+  });
+
   it('always shows a Settings link to the options page', async () => {
     await saveSettings({ apiKey: 'sk-or-123' });
     render(<App />);
@@ -41,7 +64,7 @@ describe('popup', () => {
 
       expect(
         await screen.findByText('Set your OpenRouter API key to start translating.'),
-      ).toBeInTheDocument();
+      ).toHaveClass('notice');
       expect(screen.getByRole('link', { name: 'Open settings' })).toHaveAttribute(
         'href',
         optionsUrl,
@@ -146,7 +169,7 @@ describe('popup', () => {
       vi.spyOn(browser.scripting, 'executeScript').mockRejectedValue(new Error('Cannot access this page'));
       render(<App />);
 
-      expect(await screen.findByText('Not available on this page.')).toBeInTheDocument();
+      expect(await screen.findByText('Not available on this page.')).toHaveClass('notice');
       expect(screen.getByRole('button', { name: 'Translate page' })).toBeDisabled();
       expect(send).toHaveBeenCalledTimes(1);
     });
@@ -253,7 +276,7 @@ describe('popup', () => {
       await openPage('original', 'never');
       render(<App />);
 
-      expect(await screen.findByText('Translation is off for this site.')).toBeInTheDocument();
+      expect(await screen.findByText('Translation is off for this site.')).toHaveClass('notice');
       expect(screen.getByRole('button', { name: 'Translate page' })).toBeDisabled();
     });
 

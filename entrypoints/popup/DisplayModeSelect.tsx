@@ -4,7 +4,7 @@ import { DISPLAY_MODES, type DisplayMode, saveSettings } from '@/utils/settings'
 /** Bilingual or translation-only; the open page restyles live from the saved setting. */
 export function DisplayModeSelect({ savedMode }: { savedMode: DisplayMode }) {
   return (
-    <div>
+    <div className="setting-row">
       <label htmlFor="display-mode">{messages.displayModeLabel}</label>
       <select
         id="display-mode"

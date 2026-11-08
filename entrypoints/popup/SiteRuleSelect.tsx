@@ -10,7 +10,7 @@ export function SiteRuleSelect({
   savedRule: SiteRuleChoice;
 }) {
   return (
-    <div>
+    <div className="setting-row">
       <label htmlFor="site-rule">
         <span>{messages.thisSiteLabel}</span> <strong>{hostname}</strong>
       </label>

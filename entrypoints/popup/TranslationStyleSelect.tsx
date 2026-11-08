@@ -4,7 +4,7 @@ import { saveSettings, TRANSLATION_STYLES, type TranslationStyle } from '@/utils
 /** None, grey text, or dashed underline; the open page restyles live from the saved setting. */
 export function TranslationStyleSelect({ savedStyle }: { savedStyle: TranslationStyle }) {
   return (
-    <div>
+    <div className="setting-row">
       <label htmlFor="translation-style">{messages.translationStyleLabel}</label>
       <select
         id="translation-style"

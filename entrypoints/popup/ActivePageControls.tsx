@@ -1,26 +1,28 @@
 import { useEffect, useState } from 'react';
 import { getActiveTabPage, type PageStatus } from '@/utils/messaging';
 import { siteRuleFor, type Settings } from '@/utils/settings';
+import { DisplayModeSelect } from './DisplayModeSelect';
+import { TranslationStyleSelect } from './TranslationStyleSelect';
 import { SiteRuleSelect } from './SiteRuleSelect';
 import { TranslateButton } from './TranslateButton';
 
-/** The controls for the active tab's page, shown once its content script answers (or does not). */
-export function ActivePageControls({ siteRules }: { siteRules: Settings['siteRules'] }) {
+/** The primary page action followed by the popup's saved settings. */
+export function ActivePageControls({ settings }: { settings: Settings }) {
   const [page, setPage] = useState<PageStatus | 'unavailable'>();
 
   useEffect(() => {
     getActiveTabPage().then((status) => setPage(status ?? 'unavailable'));
   }, []);
 
-  if (!page) return null;
-
   return (
     <>
-      <TranslateButton page={page} />
-      {page !== 'unavailable' && (
+      {page && <TranslateButton page={page} />}
+      <DisplayModeSelect savedMode={settings.displayMode} />
+      <TranslationStyleSelect savedStyle={settings.translationStyle} />
+      {page && page !== 'unavailable' && (
         <SiteRuleSelect
           hostname={page.hostname}
-          savedRule={siteRuleFor({ siteRules }, page.hostname)}
+          savedRule={siteRuleFor(settings, page.hostname)}
         />
       )}
     </>

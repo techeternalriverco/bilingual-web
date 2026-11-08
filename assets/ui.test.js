@@ -18,6 +18,13 @@ function contrast(a, b) {
 }
 
 describe('shared UI stylesheet', () => {
+  it('gives the popup a compact layout using its shared stylesheet entry point', () => {
+    expect(css).toMatch(/\.popup\s*\{[^}]*width:\s*320px/);
+    expect(css).toMatch(/\.popup \.primary-button\s*\{[^}]*width:\s*100%/);
+    expect(readFileSync('entrypoints/popup/main.tsx', 'utf8'))
+      .toContain("import '@/assets/ui.css'");
+  });
+
   it('follows the system scheme and exposes keyboard focus for every control', () => {
     expect(css).toContain('color-scheme: light dark');
     expect(css).toContain('@media (prefers-color-scheme: dark)');
@@ -41,7 +48,7 @@ describe('shared UI stylesheet', () => {
       ['text', 'page'], ['text', 'card'], ['help', 'card'], ['link', 'card'],
       ['primary-text', 'accent'], ['secondary-text', 'secondary'],
       ['saved', 'card'], ['error', 'card'], ['placeholder', 'input'],
-      ['option-text', 'option-highlight'],
+      ['option-text', 'option-highlight'], ['notice-text', 'notice-background'],
     ];
     const controlPairs = [
       ['accent', 'card'], ['switch-off', 'card'], ['switch-on', 'card'],

@@ -1,4 +1,4 @@
-Status: ready_for_agent
+Status: completed
 # 01: Popup uses the shared light/dark stylesheet with the translate button as its primary action
 
 **What to build:** Opening the popup shows the same look as the redesigned options page, in the system font, following the system light or dark mode, at a fixed compact width. Top to bottom: without a key, the no-key message styled as a notice with its "Open settings" link (and nothing else but the settings link); with a key, the translate/restore button as the full-width primary action, with the "Not available on this page." or "Translation is off for this site." note styled as a notice directly under it; then compact labelled rows for Display mode, Translation style, and the site rule ("This site:" and the hostname); then the "Settings" link at the bottom. Every control keeps its accessible name and shows the shared focus ring. What each control saves, the toggle, injection, and the site-rule semantics are unchanged.
@@ -11,12 +11,12 @@ Follow the Spec's **Stylesheet**, **Layout**, **Controls**, **Text**, and **Beha
 
 **Blocked by:** None (can start immediately).
 
-- [ ] With a key set and a page that answers, the translate/restore button is the first interactive element in the popup, still reads "Translate page"/"Show original", and sends the same `togglePage` toggle.
-- [ ] Every existing control and message is present in its state: the no-key notice with its "Open settings" link; the not-available notice with the button disabled; the never-site notice with the button disabled; the Display mode, Translation style, and "This site:" selects; the "Settings" link last.
-- [ ] The popup's root `<main>` has the class `popup`, the popup entry point imports the shared stylesheet, and the stylesheet's `.popup` rules set `width: 320px`.
-- [ ] The three notices render with the shared notice style (a common class), and the contrast test in the shared stylesheet tests checks notice text on notice background at least 4.5:1 in both light and dark mode.
-- [ ] The shared focus and scheme test still passes for the popup's controls (button, select, link); no popup-only focus rule is added.
-- [ ] Existing popup tests change only for changed text or structure; every setting saves the same values as before.
+- [x] With a key set and a page that answers, the translate/restore button is the first interactive element in the popup, still reads "Translate page"/"Show original", and sends the same `togglePage` toggle.
+- [x] Every existing control and message is present in its state: the no-key notice with its "Open settings" link; the not-available notice with the button disabled; the never-site notice with the button disabled; the Display mode, Translation style, and "This site:" selects; the "Settings" link last.
+- [x] The popup's root `<main>` has the class `popup`, the popup entry point imports the shared stylesheet, and the stylesheet's `.popup` rules set `width: 320px`.
+- [x] The three notices render with the shared notice style (a common class), and the contrast test in the shared stylesheet tests checks notice text on notice background at least 4.5:1 in both light and dark mode.
+- [x] The shared focus and scheme test still passes for the popup's controls (button, select, link); no popup-only focus rule is added.
+- [x] Existing popup tests change only for changed text or structure; every setting saves the same values as before.
 
 **Validation:**
 - `pnpm compile` — type check passes.
@@ -26,3 +26,16 @@ Follow the Spec's **Stylesheet**, **Layout**, **Controls**, **Text**, and **Beha
 - `pnpm check:zip` — the bundle builds and packages; the popup's CSS is in the ZIP and no content-script CSS is emitted.
 - `grep -q "assets/ui.css\|@/assets/ui.css" entrypoints/popup/main.tsx` — the popup imports the shared stylesheet.
 - Manual (after merge, record as untested if not run): in real Chrome, the popup in light and dark mode looks polished and matches the options page; Tab through every control and see the focus ring.
+
+## Validation results
+
+- TDD seams agreed in the Spec: rendered popup controls/keyboard order and the shared stylesheet contract/contrast. Each layout/notice slice was run red before implementation and green afterward.
+- `pnpm compile`: passed.
+- `pnpm test entrypoints/popup`: 20 tests passed.
+- `pnpm test assets/ui.test.js`: 4 tests passed, including notice contrast in both schemes and shared focus coverage.
+- `pnpm test`: 374 tests passed across 20 files.
+- `pnpm check:zip`: passed. Additional ZIP inspection confirmed popup.html references the packaged shared CSS and no content-script CSS is emitted.
+- `grep -q "assets/ui.css\|@/assets/ui.css" entrypoints/popup/main.tsx`: passed.
+- UI strings and settings semantics remain unchanged; `docs/behavior.md` requires no text update.
+- Manual real-Chrome light/dark visuals and rendered focus are untested, tracked in backlog `2026-11-09-s-12-popup-redesign-01`.
+- Automated final validation performed by internal validator; review follows after both Tickets.

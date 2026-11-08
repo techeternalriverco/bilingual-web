@@ -26,14 +26,15 @@ export function TranslateButton({ page }: { page: PageStatus | 'unavailable' }) 
   return (
     <>
       <button
+        className="primary-button"
         type="button"
         disabled={pending || state === 'unavailable' || offForSite}
         onClick={toggle}
       >
         {state === 'translated' ? messages.showOriginal : messages.translatePage}
       </button>
-      {state === 'unavailable' && <p>{messages.notAvailableOnPage}</p>}
-      {offForSite && <p>{messages.translationOffForSite}</p>}
+      {state === 'unavailable' && <p className="notice">{messages.notAvailableOnPage}</p>}
+      {offForSite && <p className="notice">{messages.translationOffForSite}</p>}
     </>
   );
 }
