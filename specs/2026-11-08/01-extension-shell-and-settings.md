@@ -1,4 +1,4 @@
-Status: implementing
+Status: completed
 # Extension shell, settings, and build zip
 
 Brief: `briefs/2026-11-07/01-bilingual-web-v1.md`
