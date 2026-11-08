@@ -1,4 +1,4 @@
-Status: implementing
+Status: completed
 # Options page redesign
 
 Brief: `briefs/2026-11-08/07-redesign-options-and-popup.md`
