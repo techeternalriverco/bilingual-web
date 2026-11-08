@@ -4,6 +4,7 @@ import {
   collectParagraphs,
   collectParagraphsIncludingRoot,
   ERROR_ATTRIBUTE,
+  PENDING_ATTRIBUTE,
   paragraphAt,
   TRANSLATION_ATTRIBUTE,
   type Paragraph,
@@ -123,10 +124,13 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     const texts = new Map<Element, string>();
     // The inline error each paragraph currently shows, replaced by its next result.
     const shownErrors = new Map<Element, Element>();
+    const pendingTimers = new Map<Element, ReturnType<typeof setTimeout>>();
+    const shownPending = new Map<Element, Element>();
     let nextId = 0;
     let displayStarted = false;
 
     function insertTranslation(paragraph: Element, text: string) {
+      clearPending(paragraph);
       const element = document.createElement('span');
       element.setAttribute(TRANSLATION_ATTRIBUTE, '');
       element.style.display = 'block';
@@ -168,7 +172,33 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       shownErrors.delete(element);
     }
 
+    function clearPending(paragraph: Element) {
+      clearTimeout(pendingTimers.get(paragraph));
+      pendingTimers.delete(paragraph);
+      const spinner = shownPending.get(paragraph);
+      if (spinner) {
+        spinner.remove();
+        inserted.delete(spinner);
+        shownPending.delete(paragraph);
+      }
+    }
+
+    function startPending(paragraph: Element) {
+      pendingTimers.set(paragraph, setTimeout(() => {
+        pendingTimers.delete(paragraph);
+        clearError(paragraph);
+        const spinner = document.createElement('span');
+        spinner.setAttribute(PENDING_ATTRIBUTE, '');
+        spinner.setAttribute('aria-hidden', 'true');
+        spinner.style.display = 'block';
+        paragraph.append(spinner);
+        inserted.add(spinner);
+        shownPending.set(paragraph, spinner);
+      }, 300));
+    }
+
     function showError(element: Element, failure: Failure) {
+      clearPending(element);
       clearError(element);
       shownErrors.set(element, insertError(element, failure, () => retry(element)));
     }
@@ -176,10 +206,14 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     function send(element: Element) {
       const id = String(nextId++);
       elements.set(id, element);
+      startPending(element);
       batcher.add({ id, text: texts.get(element) ?? '' });
     }
 
-    /** Re-sends one failed paragraph through the batcher; its error stays until the result. */
+    /**
+     * Re-sends a failed paragraph; its disabled error stays until 300 ms, then a spinner replaces
+     * it until the result.
+     */
     function retry(element: Element) {
       if (!ended) send(element);
     }
@@ -241,6 +275,9 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       end() {
         ended = true;
         batcher.cancel();
+        for (const timer of pendingTimers.values()) clearTimeout(timer);
+        pendingTimers.clear();
+        shownPending.clear();
         for (const element of inserted) element.remove();
         inserted.clear();
         if (displayStarted) display.clear();

@@ -2,6 +2,7 @@ import {
   BLOCK_SELECTOR,
   ERROR_ATTRIBUTE,
   EXCLUDED_SELECTOR,
+  PENDING_ATTRIBUTE,
   TRANSLATION_ATTRIBUTE,
 } from './paragraph-collector';
 import type { DisplayMode, TranslationStyle } from './settings-values';
@@ -35,6 +36,37 @@ html[${STYLE_ATTRIBUTE}="grey"] [${TRANSLATION_ATTRIBUTE}] {
 }
 html[${STYLE_ATTRIBUTE}="dashedUnderline"] [${TRANSLATION_ATTRIBUTE}] {
   text-decoration: underline dashed !important;
+}
+[${PENDING_ATTRIBUTE}] {
+  display: block !important;
+  color: inherit !important;
+  font: inherit !important;
+  opacity: 0.4 !important;
+}
+[${PENDING_ATTRIBUTE}]::before {
+  content: "" !important;
+  display: inline-block !important;
+  box-sizing: border-box !important;
+  width: 1em !important;
+  height: 1em !important;
+  border: 0.1em solid currentColor !important;
+  border-top-color: transparent !important;
+  border-radius: 50% !important;
+  vertical-align: middle !important;
+  animation: bilingual-web-spin 0.8s linear infinite !important;
+}
+@keyframes bilingual-web-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  [${PENDING_ATTRIBUTE}]::before {
+    animation: none !important;
+    display: none !important;
+  }
+  [${PENDING_ATTRIBUTE}]::after {
+    content: "…" !important;
+    color: inherit !important;
+  }
 }
 `;
 
