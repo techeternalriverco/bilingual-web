@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # Pre-translate one screen ahead
 
 Brief: `briefs/2026-11-08/05-pre-translate-one-screen-ahead.md`

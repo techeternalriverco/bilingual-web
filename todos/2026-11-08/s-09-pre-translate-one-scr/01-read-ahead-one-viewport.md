@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 01: Page translation reads ahead one viewport height below the visible area
 
 **What to build:** While a page is translated, paragraphs up to one full viewport height below the visible area are requested before they scroll into view, so the next screen is usually already translated when the reader reaches it. Above the visible area the read-ahead stays at 200 px. The distance follows the viewport's current height (a taller or resized window reads further ahead) with no resize listener. Every other translation rule is unchanged: each paragraph is still sent at most once per run, and batching, concurrency, the cache, the target-language skip, page regions, and the spinner behave as before.
