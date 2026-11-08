@@ -1,4 +1,4 @@
-Status: ready_for_agent
+Status: completed
 # 01: The options page offers four page-region switches, saved as `translateRegions`
 
 **What to build:** The options page shows a group of four checkboxes under the visible heading "Translate these page regions too": Header, Footer, Navigation, Sidebar, all unchecked by default, with the hint "Off by default: page translation skips the site's header, footer, menus, and sidebars. Hover translation always works." Each change saves at once, like the hover settings, and the saved choices show again after reopening the options page. The choices are stored as the setting `translateRegions` and delivered to content scripts as part of `PageSettings`. Page translation does not act on the setting yet; that is Ticket 02.
@@ -14,12 +14,14 @@ Follow the Spec's Implementation Decisions exactly:
 
 **Blocked by:** None (can start immediately).
 
-- [ ] `DEFAULT_SETTINGS.translateRegions` is all four `false`; a stored partial `translateRegions` (for example only `{ navigation: true }`) reads back through `getSettings`, `watchSettings`, and `toPageSettings` as all four booleans.
-- [ ] Two back-to-back `saveTranslateRegion` calls for different regions both persist.
-- [ ] `isPageSettings` rejects a reply whose `translateRegions` is missing or has a non-boolean field (added to the invalid-reply cases); the full-settings push test includes `translateRegions`.
-- [ ] The options page shows the heading "Translate these page regions too", four checkboxes labelled Header, Footer, Navigation, Sidebar, all unchecked by default, and the hint text.
-- [ ] Checking a box saves `translateRegions` at once; after remounting the options page the saved values show.
-- [ ] `docs/behavior.md` lists `translateRegions` under Settings with its default, and Settings access says it takes effect at the next page run.
+- [x] `DEFAULT_SETTINGS.translateRegions` is all four `false`; a stored partial `translateRegions` (for example only `{ navigation: true }`) reads back through `getSettings`, `watchSettings`, and `toPageSettings` as all four booleans.
+- [x] Two back-to-back `saveTranslateRegion` calls for different regions both persist.
+- [x] `isPageSettings` rejects a reply whose `translateRegions` is missing or has a non-boolean field (added to the invalid-reply cases); the full-settings push test includes `translateRegions`.
+- [x] The options page shows the heading "Translate these page regions too", four checkboxes labelled Header, Footer, Navigation, Sidebar, all unchecked by default, and the hint text.
+- [x] Checking a box saves `translateRegions` at once; after remounting the options page the saved values show.
+- [x] `docs/behavior.md` lists `translateRegions` under Settings with its default, and Settings access says it takes effect at the next page run.
+
+**Validation results:** `pnpm install`, `pnpm compile`, `pnpm test` (299 tests), `pnpm check:zip`, and the behavior-doc grep all passed. TDD seams: settings storage/page projection, runtime settings messages, and the mounted options page, as specified in the Spec.
 
 **Validation:**
 - `pnpm install` — the worktree has no `node_modules` yet.

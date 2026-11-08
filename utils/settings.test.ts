@@ -1,9 +1,12 @@
+import { browser } from 'wxt/browser';
+import { toPageSettings } from './settings-values';
 import { describe, expect, it, vi } from 'vitest';
-import { getSettings, hasApiKey, saveSettings, saveSiteRule, watchSettings } from './settings';
+import { getSettings, hasApiKey, saveSettings, saveSiteRule, saveTranslateRegion, watchSettings } from './settings';
 
 describe('settings', () => {
   it('returns the defaults when nothing is stored', async () => {
     expect(await getSettings()).toEqual({
+      translateRegions: { header: false, footer: false, navigation: false, sidebar: false },
       apiKey: '',
       model: 'openai/gpt-6-luna',
       targetLanguage: 'zh-TW',
@@ -15,10 +18,27 @@ describe('settings', () => {
     });
   });
 
+  it('fills missing region switches on reads, watches, and page settings', async () => {
+    const listener = vi.fn();
+    const unwatch = watchSettings(listener);
+    try {
+      await browser.storage.local.set({ settings: { translateRegions: { navigation: true } } });
+      const expected = { header: false, footer: false, navigation: true, sidebar: false };
+      expect((await getSettings()).translateRegions).toEqual(expected);
+      expect(toPageSettings(await getSettings()).translateRegions).toEqual(expected);
+      await vi.waitFor(() => expect(listener).toHaveBeenCalledWith(
+        expect.objectContaining({ translateRegions: expected }),
+      ));
+    } finally {
+      unwatch();
+    }
+  });
+
   it('returns a saved value on a later read and keeps the other defaults', async () => {
     await saveSettings({ apiKey: 'sk-or-123' });
 
     expect(await getSettings()).toEqual({
+      translateRegions: { header: false, footer: false, navigation: false, sidebar: false },
       apiKey: 'sk-or-123',
       model: 'openai/gpt-6-luna',
       targetLanguage: 'zh-TW',
@@ -64,6 +84,16 @@ describe('settings', () => {
     expect((await getSettings()).siteRules).toEqual({ 'a.example': 'always', 'b.example': 'never' });
   });
 
+  it('keeps both region choices when two saves overlap', async () => {
+    await Promise.all([saveTranslateRegion('header', true), saveTranslateRegion('navigation', true)]);
+    expect((await getSettings()).translateRegions).toEqual({
+      header: true, footer: false, navigation: true, sidebar: false,
+    });
+    await saveTranslateRegion('header', false);
+    expect((await getSettings()).translateRegions.header).toBe(false);
+    expect((await getSettings()).translateRegions.navigation).toBe(true);
+  });
+
   it('merges successive saves', async () => {
     await saveSettings({ apiKey: 'sk-or-123' });
     await saveSettings({ model: 'anthropic/claude-opus-5-5' });
@@ -100,6 +130,7 @@ describe('settings', () => {
         hoverEnabled: true,
         hoverModifier: 'shift',
         siteRules: {},
+        translateRegions: { header: false, footer: false, navigation: false, sidebar: false },
       }),
     );
   });

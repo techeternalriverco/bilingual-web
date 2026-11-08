@@ -1,5 +1,5 @@
 import type { TargetLanguage } from './languages';
-import type { DisplayMode, HoverModifier, SiteRuleChoice, TranslationStyle } from './settings-values';
+import type { DisplayMode, HoverModifier, PageRegion, SiteRuleChoice, TranslationStyle } from './settings-values';
 import type { Failure } from './translation-failure';
 
 /** All extension UI text. Later Specs add their strings here. */
@@ -47,6 +47,14 @@ export const messages = {
     alt: 'Alt',
     ctrl: 'Ctrl',
   } satisfies Record<HoverModifier, string>,
+  translateRegionsLabel: 'Translate these page regions too',
+  translateRegionNames: {
+    header: 'Header',
+    footer: 'Footer',
+    navigation: 'Navigation',
+    sidebar: 'Sidebar',
+  } satisfies Record<PageRegion, string>,
+  translateRegionsHint: "Off by default: page translation skips the site's header, footer, menus, and sidebars. Hover translation always works.",
   thisSiteLabel: 'This site:',
   siteRuleNames: {
     default: 'Default',

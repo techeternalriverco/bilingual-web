@@ -1,4 +1,4 @@
-Status: planned
+Status: implementing
 # Translate the main content only
 
 Brief: `briefs/2026-11-08/04-translate-main-content-only.md`

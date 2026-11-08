@@ -14,7 +14,12 @@ export interface Settings {
   hoverModifier: HoverModifier;
   /** Per-site rules by `location.hostname`; a hostname with no entry follows the default. */
   siteRules: Record<string, SiteRule>;
+  /** Page-level regions included in the next page translation run. */
+  translateRegions: Record<PageRegion, boolean>;
 }
+
+export const PAGE_REGIONS = ['header', 'footer', 'navigation', 'sidebar'] as const;
+export type PageRegion = (typeof PAGE_REGIONS)[number];
 
 export const DISPLAY_MODES = ['bilingual', 'translationOnly'] as const;
 export type DisplayMode = (typeof DISPLAY_MODES)[number];
@@ -41,6 +46,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   hoverEnabled: true,
   hoverModifier: 'shift',
   siteRules: {},
+  translateRegions: { header: false, footer: false, navigation: false, sidebar: false },
 };
 
 /** The rule saved for `hostname`, or `default` when it has none. */

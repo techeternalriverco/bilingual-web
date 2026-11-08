@@ -50,6 +50,7 @@ describe('runtime messages', () => {
         apiKey: 'sk-or-secret', model: 'some/model', targetLanguage: 'de',
         displayMode: 'translationOnly', translationStyle: 'grey', hoverEnabled: false,
         hoverModifier: 'ctrl', siteRules: { 'example.com': 'never' },
+        translateRegions: { header: true, footer: false, navigation: true, sidebar: false },
       });
       await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(tabs.length));
       for (const tab of tabs) {
@@ -59,6 +60,7 @@ describe('runtime messages', () => {
             hasApiKey: true, model: 'some/model', targetLanguage: 'de',
             displayMode: 'translationOnly', translationStyle: 'grey', hoverEnabled: false,
             hoverModifier: 'ctrl', siteRules: { 'example.com': 'never' },
+            translateRegions: { header: true, footer: false, navigation: true, sidebar: false },
           },
         });
       }
@@ -85,6 +87,9 @@ describe('runtime messages', () => {
 
   it.each([
     undefined,
+    { ...toPageSettings(DEFAULT_SETTINGS), translateRegions: undefined },
+    { ...toPageSettings(DEFAULT_SETTINGS), translateRegions: { navigation: true } },
+    { ...toPageSettings(DEFAULT_SETTINGS), translateRegions: { header: false, footer: false, navigation: 'yes', sidebar: false } },
     { ...toPageSettings(DEFAULT_SETTINGS), apiKey: 'sk-or-secret' },
     { ...toPageSettings(DEFAULT_SETTINGS), displayMode: 'unknown' },
     { ...toPageSettings(DEFAULT_SETTINGS), hoverEnabled: 'yes' },

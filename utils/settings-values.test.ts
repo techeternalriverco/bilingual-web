@@ -10,6 +10,7 @@ describe('page settings', () => {
     expect(page).toMatchObject({
       model: 'openai/gpt-6-luna', targetLanguage: 'zh-TW', displayMode: 'bilingual',
       translationStyle: 'none', hoverEnabled: true, hoverModifier: 'shift', siteRules: {},
+      translateRegions: { header: false, footer: false, navigation: false, sidebar: false },
     });
   });
 });
