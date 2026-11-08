@@ -83,7 +83,7 @@ The options page offers a fixed list, each shown as its name followed by its cod
 ### Dynamic content
 
 - While the page is translated, a `MutationObserver` on `document.body` picks up content added later (infinite scroll, SPA navigation). It is not active while the page shows the original.
-- Added subtrees go through the same paragraph rules (tag list, own text, exclusions) and the same viewport gating and target-language skip as the initial page. A paragraph already watched is not watched twice.
+- Added subtrees go through the same paragraph rules (tag list, own text, exclusions), the page-region skip from the run's snapshot, and the same viewport gating and target-language skip as the initial page. A paragraph already watched is not watched twice.
 - The extension's own inserted translations, errors, and spinners are never collected, so inserting them does not retrigger collection.
 - Restore stops the `MutationObserver` together with the viewport observer, so content added after restore is ignored.
 
@@ -116,10 +116,27 @@ The options page offers a fixed list, each shown as its name followed by its cod
 
 ### Paragraphs
 
-- The whole of `document.body` is considered; there is no main-content detection. `<head>` is never walked.
+- The whole of `document.body` is walked; page-level regions are skipped during a page run (see Page regions). `<head>` is never walked.
 - A paragraph is an element from the fixed tag list `p, li, h1, h2, h3, h4, h5, h6, blockquote, dd, dt, td, th, figcaption, div` whose own text is non-empty after trimming. The list is fixed, not computed `display`.
 - Own text is the element's text nodes and inline descendants (`a`, `em`, `span`, …), excluding nested block-tag children and excluded contexts. Whitespace is collapsed. A nested block is its own paragraph, so an outer element's translation covers only its own text.
 - Excluded: anything inside `code`, `pre`, `script`, `style`, `.notranslate`, `[translate="no"]`, `input`, `textarea`, `select`, `[contenteditable]` (any value except `false`), and the extension's own inserted nodes. An element that itself matches is not collected, and excluded inline text (for example inline `code`) is left out of the surrounding paragraph's source text.
+
+### Page regions
+
+- Page translation skips page-level headers, footers, navigation, and sidebars by default. Regions are recognised only by semantic HTML or ARIA roles, never by class names, ids, or content-scoring heuristics:
+
+  | Setting | Region selector |
+  |---|---|
+  | `header` | `header, [role="banner"]` |
+  | `footer` | `footer, [role="contentinfo"]` |
+  | `navigation` | `nav, [role="navigation"]` |
+  | `sidebar` | `aside, [role="complementary"]` |
+
+- A region is page-level only when it has no ancestor matching `main, [role="main"], article`. An article's own header, an in-content table of contents, and a note box inside content are translated as before. A paragraph is skipped if its self-or-ancestor chain contains any disabled page-level region. For nested regions every enclosing switch must be on: enabling Navigation alone does not include a menu inside a page-level header.
+- The options page offers four checkboxes under "Translate these page regions too": Header, Footer, Navigation, and Sidebar, all off by default. Each change saves immediately to `translateRegions` and survives reopening the options page and browser restarts.
+- The skip applies to the page toggle, an `always` site rule, and content added later. Each page run snapshots `translateRegions` once at its start; skipped paragraphs are never registered with the viewport observer. A setting change neither sends newly enabled regions nor removes translations already shown: it applies from the next page translation (after restoring and toggling again, or on a new page load).
+- An outer paragraph's own text leaves out skipped non-block region descendants, just as it leaves out excluded content. Regions on block tags are separate paragraphs and are skipped themselves. Paragraph tags and existing exclusions do not change; plain-div pages translate as before.
+- Hover translation ignores page regions and all four switches. Hover-translated paragraphs inside skipped regions stay translated when the page is toggled, and restore removes them as usual.
 
 ### Target-language skip
 
@@ -188,10 +205,10 @@ The options page offers a fixed list, each shown as its name followed by its cod
 - The options page holds the hover controls: a "Hover translation" on/off switch (`hoverEnabled`, on by default) and a "Hover modifier key" choice of Shift, Alt, or Ctrl (`hoverModifier`, Shift by default). Each change is saved at once.
 - A modifier pressed while focus is in an editable field (`input`, `textarea`, `select`, `[contenteditable]`) is typing and triggers nothing. The paragraph under the pointer is forgotten when the pointer leaves the page or the page scrolls, until the pointer moves again.
 - Only the modifier currently in settings counts; the content script follows settings changes live, so switching to Alt makes Shift stop and Alt start, and turning hover off stops it, without reloading the page.
-- The paragraph is the nearest block-tag element containing the pointer, by the same rules as page translation (tag list, own text, exclusions). Over excluded content (for example inline `code`, an `input`, or `.notranslate`) or over the extension's own translations, errors, and spinners, nothing is sent.
+- The paragraph is the nearest block-tag element containing the pointer, by the tag list, own text, and exclusions, ignoring page regions. Over excluded content (for example inline `code`, an `input`, or `.notranslate`) or over the extension's own translations, errors, and spinners, nothing is sent.
 - A hover paragraph takes the same path as page translation: key gate (no key, nothing is sent), target-language skip, the 100 ms batcher, the cache, rendering in the current display mode and style, and inline errors with Retry.
 - A paragraph is sent at most once: hovering a paragraph already translated, pending, or showing an error (by hover or by the page toggle) sends nothing. Use Retry on an error.
-- Hover translations do not change the page state: the page still counts as showing the original, so the popup reads "Translate page". Toggling then translates the rest of the page and never re-sends a hover-translated paragraph.
+- Hover translations do not change the page state: the page still counts as showing the original, so the popup reads "Translate page". Toggling then translates the rest of the page except skipped page-level regions and never re-sends a hover-translated paragraph.
 - Restore removes every inserted translation, error, and spinner, hover ones included, with the display attributes and stylesheet, so the page is byte-for-byte as before (see Insertion and restore). A hover result that arrives after restore inserts nothing. With no API key, a toggle on a page holding hover translations removes them, since nothing can be sent to translate the rest.
 
 ### Site rules

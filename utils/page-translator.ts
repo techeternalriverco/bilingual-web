@@ -10,6 +10,7 @@ import {
   type Paragraph,
 } from './paragraph-collector';
 import { failureMessage, messages } from './messages';
+import { isInSkippedPageRegion } from './page-regions';
 import { createPageDisplay, type DisplayOptions } from './page-display';
 import {
   siteRuleFor,
@@ -286,9 +287,10 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
   }
 
   /** Starts watching the page: paragraphs are requested only once they enter the viewport. */
-  function startPageRun(current: Session, targetLanguage: string): PageRun {
+  function startPageRun(current: Session, targetLanguage: string, regions: PageSettings['translateRegions']): PageRun {
     let stopped = false;
     const texts = new Map<Element, string>();
+    const skip = (element: Element) => isInSkippedPageRegion(element, regions);
 
     const observer = new IntersectionObserver(
       (entries) => {
@@ -310,14 +312,14 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       }
     }
 
-    register(collectParagraphs(document.body));
+    register(collectParagraphs(document.body, skip));
 
     // Content added later (infinite scroll, SPA navigation) is collected by the same rules.
     const mutations = new MutationObserver((records) => {
       if (stopped) return;
       for (const record of records) {
         for (const node of record.addedNodes) {
-          if (node instanceof Element) register(collectParagraphsIncludingRoot(node));
+          if (node instanceof Element) register(collectParagraphsIncludingRoot(node, skip));
         }
       }
     });
@@ -356,7 +358,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     state = 'translated';
     session ??= createSession();
     session.startDisplay(displayOptions(current));
-    pageRun = startPageRun(session, current.targetLanguage);
+    pageRun = startPageRun(session, current.targetLanguage, { ...current.translateRegions });
     return state;
   }
 

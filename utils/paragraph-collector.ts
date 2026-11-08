@@ -52,7 +52,7 @@ export const EXCLUDED_SELECTOR = [
 ].join(',');
 
 /** Text of `element`'s text nodes and inline descendants, skipping nested block-tag children. */
-function ownText(element: Element): string {
+function ownText(element: Element, skip?: (element: Element) => boolean): string {
   let text = '';
   for (const child of element.childNodes) {
     if (child.nodeType === Node.TEXT_NODE) {
@@ -60,25 +60,26 @@ function ownText(element: Element): string {
     } else if (child instanceof Element) {
       // A nested block is its own paragraph and excluded text is never sent;
       // a space keeps the text on either side apart.
-      text += child.matches(BLOCK_SELECTOR) || child.matches(EXCLUDED_SELECTOR) ? ' ' : ownText(child);
+      text += child.matches(BLOCK_SELECTOR) || child.matches(EXCLUDED_SELECTOR) || skip?.(child)
+        ? ' ' : ownText(child, skip);
     }
   }
   return text;
 }
 
 /** Returns the translatable paragraphs under `root`, in document order. */
-export function collectParagraphs(root: Element): Paragraph[] {
-  return toParagraphs([...root.querySelectorAll(BLOCK_SELECTOR)]);
+export function collectParagraphs(root: Element, skip?: (element: Element) => boolean): Paragraph[] {
+  return toParagraphs([...root.querySelectorAll(BLOCK_SELECTOR)], skip);
 }
 
 /**
  * Returns the translatable paragraphs in a subtree added to the page: `root` itself when it is a
  * paragraph, then those under it, by the same rules as `collectParagraphs`.
  */
-export function collectParagraphsIncludingRoot(root: Element): Paragraph[] {
+export function collectParagraphsIncludingRoot(root: Element, skip?: (element: Element) => boolean): Paragraph[] {
   const candidates = [...root.querySelectorAll(BLOCK_SELECTOR)];
   if (root.matches(BLOCK_SELECTOR)) candidates.unshift(root);
-  return toParagraphs(candidates);
+  return toParagraphs(candidates, skip);
 }
 
 /**
@@ -92,10 +93,10 @@ export function paragraphAt(target: Element): Paragraph | undefined {
   return block ? toParagraphs([block])[0] : undefined;
 }
 
-function toParagraphs(candidates: Element[]): Paragraph[] {
+function toParagraphs(candidates: Element[], skip?: (element: Element) => boolean): Paragraph[] {
   return candidates.flatMap((element) => {
-    if (element.closest(EXCLUDED_SELECTOR)) return [];
-    const text = ownText(element).replace(/\s+/g, ' ').trim();
+    if (element.closest(EXCLUDED_SELECTOR) || skip?.(element)) return [];
+    const text = ownText(element, skip).replace(/\s+/g, ' ').trim();
     return text ? [{ element, text }] : [];
   });
 }

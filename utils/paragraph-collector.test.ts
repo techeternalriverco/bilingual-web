@@ -1,3 +1,5 @@
+import { isInSkippedPageRegion } from './page-regions';
+import { DEFAULT_SETTINGS } from './settings-values';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { collectParagraphs, collectParagraphsIncludingRoot, paragraphAt } from './paragraph-collector';
 
@@ -10,6 +12,16 @@ beforeEach(() => {
 });
 
 describe('paragraph collector', () => {
+  it('applies page-only region skips to own text and added roots without changing hover', () => {
+    document.body.innerHTML = '<div>Outer <header>Header <em>inline</em></header> tail <span role="navigation">Menu.</span><div role="navigation">Block menu.</div></div>';
+    const skip = (element: Element) => isInSkippedPageRegion(element, DEFAULT_SETTINGS.translateRegions);
+    expect(collectParagraphs(document.body, skip).map((p) => p.text)).toEqual(['Outer tail']);
+    const menu = document.querySelector('div[role="navigation"]')!;
+    expect(collectParagraphsIncludingRoot(menu, skip)).toEqual([]);
+    expect(collectParagraphsIncludingRoot(menu).map((p) => p.text)).toEqual(['Block menu.']);
+    expect(paragraphAt(menu)?.text).toBe('Block menu.');
+    expect(paragraphAt(document.querySelector('em')!)?.text).toBe('Outer Header inline tail Menu.');
+  });
   it.each([
     'p',
     'li',

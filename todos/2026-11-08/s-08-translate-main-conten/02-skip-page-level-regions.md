@@ -1,4 +1,4 @@
-Status: ready_for_agent
+Status: completed
 # 02: Page translation skips page-level header, footer, navigation, and sidebar unless switched on
 
 **What to build:** Page translation (the toggle, an `always` site rule on load, and its dynamic-content observer) leaves paragraphs inside a page-level header, footer, navigation, or sidebar untranslated, and translates the rest of the page as today. A region inside `<main>`, `role="main"`, or `<article>` is content and is translated. A region whose `translateRegions` switch is on is translated again from the next page run. Hover translation still translates any paragraph under the pointer, inside a skipped region or not. Pages built only from plain `div`s translate exactly as before.
@@ -16,17 +16,19 @@ Follow the Spec's Implementation Decisions exactly:
 
 **Blocked by:** 01 (The options page offers four page-region switches, saved as `translateRegions`).
 
-- [ ] Fixture page with page-level `header`, `footer`, `nav`, `aside`, their four ARIA-role equivalents, and a main article: with default settings only article text reaches the `translate` stub.
-- [ ] `header`, `nav`, and `aside` inside `main`, `[role="main"]`, and `article` are sent.
-- [ ] For each region, with only that switch on, its paragraphs are sent and the other three regions are not.
-- [ ] Nested regions: with only `navigation` on, a `nav` inside a page-level `header` is not sent; with `header` and `navigation` on, it is.
-- [ ] Snapshot: changing `translateRegions` through the page-settings watcher while the page is translated sends nothing new and removes nothing; the next toggle uses the new value.
-- [ ] Content appended later inside a skipped page-level region is not sent.
-- [ ] An `always` site rule on load skips regions the same way as the toggle.
-- [ ] A `div` with its own text and a page-level `header` holding inline text sends only the div's own text; a `div[role="navigation"]` with its own text is not sent by default.
-- [ ] Holding the hover modifier over a paragraph inside a skipped region sends it.
-- [ ] A plain-div page with no regions sends the same paragraphs as before.
-- [ ] `docs/behavior.md` has a "Page regions" section and the rewritten Paragraphs, Dynamic content, and Hover lines.
+- [x] Fixture page with page-level `header`, `footer`, `nav`, `aside`, their four ARIA-role equivalents, and a main article: with default settings only article text reaches the `translate` stub.
+- [x] `header`, `nav`, and `aside` inside `main`, `[role="main"]`, and `article` are sent.
+- [x] For each region, with only that switch on, its paragraphs are sent and the other three regions are not.
+- [x] Nested regions: with only `navigation` on, a `nav` inside a page-level `header` is not sent; with `header` and `navigation` on, it is.
+- [x] Snapshot: changing `translateRegions` through the page-settings watcher while the page is translated sends nothing new and removes nothing; the next toggle uses the new value.
+- [x] Content appended later inside a skipped page-level region is not sent.
+- [x] An `always` site rule on load skips regions the same way as the toggle.
+- [x] A `div` with its own text and a page-level `header` holding inline text sends only the div's own text; a `div[role="navigation"]` with its own text is not sent by default.
+- [x] Holding the hover modifier over a paragraph inside a skipped region sends it.
+- [x] A plain-div page with no regions sends the same paragraphs as before.
+- [x] `docs/behavior.md` has a "Page regions" section and the rewritten Paragraphs, Dynamic content, and Hover lines.
+
+**Validation results:** `pnpm compile`, `pnpm test` (322 tests in 17 files), the behavior-doc grep, and `pnpm check:zip` all passed. The independent validator also passed compile, the full suite before the final collector regression (321 tests), and ZIP validation. TDD seams follow the Spec: page translator with jsdom/fake viewport and translation stub, plus paragraph collection. The default-region and outer-paragraph tests failed before their implementation and passed afterward. Real Chrome validation is deferred until after merge and tracked as backlog `2026-11-08-s-08-translate-main-conten-01`.
 
 **Validation:**
 - `pnpm compile` — type check passes.
