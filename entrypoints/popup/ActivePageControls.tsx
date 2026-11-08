@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getActiveTabPage, type PageStatus } from '@/utils/messaging';
-import type { Settings } from '@/utils/settings';
+import { siteRuleFor, type Settings } from '@/utils/settings';
 import { SiteRuleSelect } from './SiteRuleSelect';
 import { TranslateButton } from './TranslateButton';
 
@@ -20,7 +20,7 @@ export function ActivePageControls({ siteRules }: { siteRules: Settings['siteRul
       {page !== 'unavailable' && (
         <SiteRuleSelect
           hostname={page.hostname}
-          savedRule={siteRules[page.hostname] ?? 'default'}
+          savedRule={siteRuleFor({ siteRules }, page.hostname)}
         />
       )}
     </>

@@ -87,6 +87,11 @@ export function watchSettings(listener: (settings: Settings) => void): () => voi
   });
 }
 
+/** The rule saved for `hostname`, or `default` when it has none. */
+export function siteRuleFor(settings: Pick<Settings, 'siteRules'>, hostname: string): SiteRuleChoice {
+  return settings.siteRules[hostname] ?? 'default';
+}
+
 /** The single "has API key" check. Every translate path calls it before any request. */
 export function hasApiKey(settings: Pick<Settings, 'apiKey'>): boolean {
   return settings.apiKey.trim() !== '';

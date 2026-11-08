@@ -11,7 +11,7 @@ interface TranslateMessage {
 }
 
 /** Background or popup → content script. */
-type PageMessage = { type: 'togglePage' } | { type: 'getPageState' };
+type PageMessage = { type: 'togglePage' } | { type: 'getPageStatus' };
 
 type TranslateReply =
   | { ok: true; translations: TranslateResponse }
@@ -74,9 +74,9 @@ export function listenForPageMessages(translator: PageTranslator): void {
       hostname: translator.hostname,
       siteRule: translator.getSiteRule(),
     });
-    if (message?.type === 'getPageState') {
-      // Answered synchronously; returning true is harmless and keeps both branches alike.
-      sendResponse(status(translator.getState()));
+    if (message?.type === 'getPageStatus') {
+      // Answered once the page has read its site rule, so the popup never sees a stale default.
+      void translator.ready.then(() => sendResponse(status(translator.getState())));
       return true;
     }
     if (message?.type !== 'togglePage') return;
@@ -104,5 +104,5 @@ export async function toggleActiveTab(): Promise<PageState | undefined> {
 
 /** Reads the active tab's page status, or undefined when no content script answers. */
 export function getActiveTabPage(): Promise<PageStatus | undefined> {
-  return sendToActiveTab({ type: 'getPageState' });
+  return sendToActiveTab({ type: 'getPageStatus' });
 }

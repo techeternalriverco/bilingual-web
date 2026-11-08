@@ -10,7 +10,13 @@ import {
 } from './paragraph-collector';
 import { failureMessage, messages } from './messages';
 import { createPageDisplay, type DisplayOptions } from './page-display';
-import { hasApiKey, type HoverModifier, type Settings, type SiteRuleChoice } from './settings';
+import {
+  hasApiKey,
+  siteRuleFor,
+  type HoverModifier,
+  type Settings,
+  type SiteRuleChoice,
+} from './settings';
 import { toFailure, type Failure } from './translation-failure';
 import type { SourceParagraph, TranslateRequest, TranslateResponse } from './translation-service';
 
@@ -45,19 +51,15 @@ export interface PageTranslator {
 /** Text just below the fold is requested before it scrolls into view. */
 export const VIEWPORT_ROOT_MARGIN = '200px 0px';
 
-/** The `KeyboardEvent.key` of each hover modifier. */
-const MODIFIER_KEYS: Record<HoverModifier, string> = { shift: 'Shift', alt: 'Alt', ctrl: 'Control' };
+/** Each hover modifier's `KeyboardEvent.key`, and whether a pointer event has it held. */
+const MODIFIERS: Record<HoverModifier, { key: string; isHeld: (event: MouseEvent) => boolean }> = {
+  shift: { key: 'Shift', isHeld: (event) => event.shiftKey },
+  alt: { key: 'Alt', isHeld: (event) => event.altKey },
+  ctrl: { key: 'Control', isHeld: (event) => event.ctrlKey },
+};
 
-function isModifierHeld(event: MouseEvent, modifier: HoverModifier): boolean {
-  switch (modifier) {
-    case 'shift':
-      return event.shiftKey;
-    case 'alt':
-      return event.altKey;
-    case 'ctrl':
-      return event.ctrlKey;
-  }
-}
+/** A modifier pressed while typing in one of these is typing, not a hover request. */
+const EDITABLE_SELECTOR = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 
 /**
  * The translations on the page, from the page toggle and hover alike, from the first request until
@@ -106,7 +108,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     (read) => {
       // A change seen by the watcher meanwhile is newer than this read.
       settings ??= read;
-      siteRule = settings.siteRules[deps.hostname] ?? 'default';
+      siteRule = siteRuleFor(settings, deps.hostname);
     },
     () => {
       siteRule = 'default';
@@ -330,22 +332,33 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
   }
 
   // Capture-phase listeners, so a host page stopping propagation does not hide the pointer.
+  // The paragraph under the pointer is forgotten when the pointer leaves the page or the page
+  // scrolls, so a modifier press never translates text that is no longer under the pointer.
   let pointerTarget: EventTarget | null = null;
-  document.addEventListener(
-    'mousemove',
-    (event) => {
-      pointerTarget = event.target;
-      if (settings && isModifierHeld(event, settings.hoverModifier)) hoverAt(event.target);
-    },
-    { capture: true, passive: true, signal: deps.signal },
-  );
-  document.addEventListener(
-    'keydown',
-    (event) => {
-      if (settings && event.key === MODIFIER_KEYS[settings.hoverModifier]) hoverAt(pointerTarget);
-    },
-    { capture: true, passive: true, signal: deps.signal },
-  );
+  const listen = <K extends keyof DocumentEventMap>(
+    type: K,
+    listener: (event: DocumentEventMap[K]) => void,
+  ) =>
+    document.addEventListener(type, listener, {
+      capture: true,
+      passive: true,
+      signal: deps.signal,
+    });
+  listen('mousemove', (event) => {
+    pointerTarget = event.target;
+    if (settings && MODIFIERS[settings.hoverModifier].isHeld(event)) hoverAt(event.target);
+  });
+  listen('mouseout', (event) => {
+    if (event.relatedTarget === null) pointerTarget = null;
+  });
+  listen('scroll', () => {
+    pointerTarget = null;
+  });
+  listen('keydown', (event) => {
+    if (!settings || event.key !== MODIFIERS[settings.hoverModifier].key) return;
+    if (event.target instanceof Element && event.target.closest(EDITABLE_SELECTOR)) return;
+    hoverAt(pointerTarget);
+  });
 
   // Toggles run one at a time, so a second press during the key check sees the first one's state.
   // The first waits for the settings, and on an `always` site is the page's own start.

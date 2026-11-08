@@ -1231,6 +1231,51 @@ describe('hover translation', () => {
     expect(document.body.innerHTML).toBe('<p>Hello.</p>');
   });
 
+  it.each([
+    ['an input', '<input id="field">'],
+    ['a textarea', '<textarea id="field"></textarea>'],
+    ['a contenteditable element', '<div contenteditable id="field">Draft</div>'],
+  ])('ignores the modifier pressed while typing in %s', async (_name, field) => {
+    document.body.innerHTML = `<p>Hello.</p>${field}`;
+    const { translator, translate } = setup();
+    await translator.ready;
+
+    movePointer(document.querySelector('p')!);
+    document.getElementById('field')!.dispatchEvent(
+      new KeyboardEvent('keydown', { bubbles: true, key: 'Shift', shiftKey: true }),
+    );
+    await settle();
+
+    expect(translate).not.toHaveBeenCalled();
+  });
+
+  it('forgets the paragraph under the pointer once the pointer leaves the page', async () => {
+    document.body.innerHTML = '<p>Hello.</p>';
+    const { translator, translate } = setup();
+    await translator.ready;
+
+    const paragraph = document.querySelector('p')!;
+    movePointer(paragraph);
+    paragraph.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: null }));
+    pressModifier('shift');
+    await settle();
+
+    expect(translate).not.toHaveBeenCalled();
+  });
+
+  it('forgets the paragraph under the pointer when the page scrolls', async () => {
+    document.body.innerHTML = '<p>Hello.</p>';
+    const { translator, translate } = setup();
+    await translator.ready;
+
+    movePointer(document.querySelector('p')!);
+    document.dispatchEvent(new Event('scroll'));
+    pressModifier('shift');
+    await settle();
+
+    expect(translate).not.toHaveBeenCalled();
+  });
+
   it('translates the paragraph containing an inline element under the pointer', async () => {
     document.body.innerHTML = '<ul><li>Item <em>one</em>.</li><li>Item two.</li></ul>';
     const { translator, translate } = setup();
