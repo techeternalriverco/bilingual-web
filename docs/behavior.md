@@ -163,6 +163,7 @@ The options page offers a fixed list, each shown as its name followed by its cod
 ### Hover translation
 
 - With `hoverEnabled` on, holding the `hoverModifier` key (Shift by default) while the pointer is over a paragraph translates only that paragraph. It fires on `keydown` of the modifier with the pointer over the paragraph, and on `mousemove` with the modifier held.
+- The options page holds the hover controls: a "Hover translation" on/off switch (`hoverEnabled`, on by default) and a "Hover modifier key" choice of Shift, Alt, or Ctrl (`hoverModifier`, Shift by default). Each change is saved at once.
 - Only the modifier currently in settings counts; the content script follows settings changes live, so switching to Alt makes Shift stop and Alt start, and turning hover off stops it, without reloading the page.
 - The paragraph is the nearest block-tag element containing the pointer, by the same rules as page translation (tag list, own text, exclusions). Over excluded content (for example inline `code`, an `input`, or `.notranslate`) or over the extension's own translations and errors, nothing is sent.
 - A hover paragraph takes the same path as page translation: key gate (no key, nothing is sent), target-language skip, the 100 ms batcher, the cache, rendering in the current display mode and style, and inline errors with Retry.

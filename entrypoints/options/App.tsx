@@ -1,6 +1,7 @@
 import { messages } from '@/utils/messages';
 import { useSettings } from '@/utils/useSettings';
 import { ApiKeyField } from './ApiKeyField';
+import { HoverSettings } from './HoverSettings';
 import { ModelPicker } from './ModelPicker';
 import { TargetLanguageSelect } from './TargetLanguageSelect';
 
@@ -15,6 +16,10 @@ export default function App() {
           <ApiKeyField savedKey={settings.apiKey} />
           <ModelPicker savedModel={settings.model} />
           <TargetLanguageSelect savedLanguage={settings.targetLanguage} />
+          <HoverSettings
+            savedEnabled={settings.hoverEnabled}
+            savedModifier={settings.hoverModifier}
+          />
         </>
       )}
     </main>

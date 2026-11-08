@@ -1,5 +1,5 @@
 import type { TargetLanguage } from './languages';
-import type { DisplayMode, TranslationStyle } from './settings';
+import type { DisplayMode, HoverModifier, TranslationStyle } from './settings';
 import type { Failure } from './translation-failure';
 
 /** All extension UI text. Later Specs add their strings here. */
@@ -38,6 +38,13 @@ export const messages = {
     grey: 'Grey text',
     dashedUnderline: 'Dashed underline',
   } satisfies Record<TranslationStyle, string>,
+  hoverEnabledLabel: 'Hover translation',
+  hoverModifierLabel: 'Hover modifier key',
+  hoverModifierNames: {
+    shift: 'Shift',
+    alt: 'Alt',
+    ctrl: 'Ctrl',
+  } satisfies Record<HoverModifier, string>,
   languageNames: {
     'zh-TW': 'Traditional Chinese (Taiwan)',
     'zh-CN': 'Simplified Chinese (China)',
