@@ -1,6 +1,6 @@
 import { browser } from 'wxt/browser';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   listenForPageMessages,
   listenForTranslateRequests,
@@ -14,10 +14,6 @@ async function openTab(url: string) {
   await fakeBrowser.windows.create({ focused: true });
   return fakeBrowser.tabs.create({ url, active: true });
 }
-
-afterEach(() => {
-  vi.restoreAllMocks();
-});
 
 const request = { title: 'Title', paragraphs: [{ id: '0', text: 'Hello.' }] };
 

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPageTranslator, TRANSLATION_ATTRIBUTE, type TranslateRequest } from './page-translator';
+import type { LanguageDetector } from './language-check';
 import { DEFAULT_SETTINGS, type Settings } from './settings';
 
 const withKey: Settings = { ...DEFAULT_SETTINGS, apiKey: 'sk-or-123' };
@@ -11,12 +12,27 @@ function echoService() {
   );
 }
 
-function setup(options: { settings?: Settings; translate?: ReturnType<typeof echoService> } = {}) {
+/** A fake detector that reports Chinese (Traditional) for any text containing CJK characters. */
+const fakeDetector: LanguageDetector = {
+  detect: async (text) =>
+    /\p{Script=Han}/u.test(text)
+      ? { language: 'zh-Hant', reliable: true }
+      : { language: 'en', reliable: true },
+};
+
+function setup(
+  options: {
+    settings?: Settings;
+    translate?: ReturnType<typeof echoService>;
+    detector?: LanguageDetector;
+  } = {},
+) {
   const translate = options.translate ?? echoService();
   const translator = createPageTranslator({
     document,
     getSettings: async () => options.settings ?? withKey,
     translate,
+    detector: options.detector ?? fakeDetector,
   });
   return { translator, translate };
 }
@@ -102,6 +118,53 @@ describe('page translator', () => {
 
     const sent = translate.mock.calls.flatMap(([request]) => request.paragraphs.map((p) => p.text));
     expect(sent).toEqual(['Hello.', 'World.', 'Hello.', 'World.']);
+  });
+
+  describe('target-language skip', () => {
+    it('sends only the paragraphs not already in the target language', async () => {
+      document.body.innerHTML = '<p>English one.</p><p>已經是中文。</p><p>English two.</p>';
+      const { translator, translate } = setup();
+
+      await translator.toggle();
+      await vi.waitFor(() => expect(translations()).toHaveLength(2));
+
+      const sent = translate.mock.calls.flatMap(([r]) => r.paragraphs.map((p) => p.text));
+      expect(sent).toEqual(['English one.', 'English two.']);
+      expect(document.querySelectorAll('p')[1]?.querySelector(`[${TRANSLATION_ATTRIBUTE}]`)).toBeNull();
+    });
+
+    it('sends nothing when every paragraph is in the target language', async () => {
+      document.body.innerHTML = '<p>中文。</p>';
+      const { translator, translate } = setup();
+
+      expect(await translator.toggle()).toBe('translated');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(translate).not.toHaveBeenCalled();
+    });
+
+    it('translates a paragraph whose detection is unreliable', async () => {
+      document.body.innerHTML = '<p>中文。</p>';
+      const detector: LanguageDetector = {
+        detect: async () => ({ language: 'zh-Hant', reliable: false }),
+      };
+      const { translator, translate } = setup({ detector });
+
+      await translator.toggle();
+      await vi.waitFor(() => expect(translations()).toHaveLength(1));
+
+      expect(translate.mock.calls[0]?.[0].paragraphs.map((p) => p.text)).toEqual(['中文。']);
+    });
+
+    it('compares against the saved target language', async () => {
+      document.body.innerHTML = '<p>English.</p><p>中文。</p>';
+      const { translator, translate } = setup({ settings: { ...withKey, targetLanguage: 'en' } });
+
+      await translator.toggle();
+      await vi.waitFor(() => expect(translations()).toHaveLength(1));
+
+      expect(translate.mock.calls[0]?.[0].paragraphs.map((p) => p.text)).toEqual(['中文。']);
+    });
   });
 
   it('inserts nothing when a translation arrives after restore', async () => {

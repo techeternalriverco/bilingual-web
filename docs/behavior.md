@@ -66,6 +66,15 @@ The options page offers a fixed list, each shown as its name followed by its cod
 - Own text is the element's text nodes and inline descendants (`a`, `em`, `span`, …), excluding nested block-tag children and excluded contexts. Whitespace is collapsed. A nested block is its own paragraph, so an outer element's translation covers only its own text.
 - Excluded: anything inside `code`, `pre`, `script`, `style`, `.notranslate`, `[translate="no"]`, `input`, `textarea`, `select`, `[contenteditable]` (any value except `false`), and the extension's own inserted nodes. An element that itself matches is not collected, and excluded inline text (for example inline `code`) is left out of the surrounding paragraph's source text.
 
+### Target-language skip
+
+- Before a paragraph is sent, its language is detected with `chrome.i18n.detectLanguage` (top language). The user never picks a source language.
+- A paragraph is skipped when detection is reliable and the detected language matches the target language. When detection is unreliable or fails, the paragraph is translated.
+- Matching compares primary language subtags (`en-US` matches `en`), except Chinese, which compares by script:
+  - target `zh-TW` matches `zh-TW` and `zh-Hant`;
+  - target `zh-CN` matches `zh`, `zh-CN`, and `zh-Hans`.
+- So Simplified Chinese (`zh`, `zh-CN`, `zh-Hans`) is translated when the target is `zh-TW`, and Traditional Chinese (`zh-TW`, `zh-Hant`) is translated when the target is `zh-CN`.
+
 ### Insertion and restore
 
 - Each translation is appended as the paragraph's last child: a `span` with `display: block` and the attribute `data-bilingual-web-translation`, so it renders under the original text and stays valid inside `li`, `td`, and headings.

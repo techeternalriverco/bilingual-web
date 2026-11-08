@@ -1,3 +1,4 @@
+import { isInTargetLanguage, type LanguageDetector } from './language-check';
 import { collectParagraphs, TRANSLATION_ATTRIBUTE } from './paragraph-collector';
 import { hasApiKey, type Settings } from './settings';
 
@@ -23,6 +24,7 @@ export interface PageTranslatorDeps {
   document: Document;
   getSettings: () => Promise<Settings>;
   translate: (request: TranslateRequest) => Promise<TranslateResponse>;
+  detector: LanguageDetector;
 }
 
 export interface PageTranslator {
@@ -48,8 +50,14 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     inserted.add(element);
   }
 
-  async function translate(currentRun: number) {
-    const paragraphs = collectParagraphs(document.body);
+  async function translate(currentRun: number, targetLanguage: string) {
+    const collected = collectParagraphs(document.body);
+    const inTarget = await Promise.all(
+      collected.map((p) => isInTargetLanguage(deps.detector, p.text, targetLanguage)),
+    );
+    if (currentRun !== run) return;
+    const paragraphs = collected.filter((_, index) => !inTarget[index]);
+    if (paragraphs.length === 0) return;
     // Ids live only in this Map, never in the DOM, so restore leaves the markup unchanged.
     const byId = new Map(paragraphs.map((paragraph, index) => [String(index), paragraph]));
     const translations = await deps.translate({
@@ -76,11 +84,12 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       return state;
     }
     // Key gate: with no key, nothing is sent.
-    if (!hasApiKey(await deps.getSettings())) return state;
+    const settings = await deps.getSettings();
+    if (!hasApiKey(settings)) return state;
     run += 1;
     state = 'translated';
     // A failed batch leaves its paragraphs untranslated.
-    translate(run).catch(() => {});
+    translate(run, settings.targetLanguage).catch(() => {});
     return state;
   }
 
