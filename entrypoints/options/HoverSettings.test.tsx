@@ -5,11 +5,26 @@ import { getSettings, saveSettings } from '@/utils/settings';
 import App from './App';
 
 describe('options page hover translation', () => {
+  it('reaches the hover switch with Tab and toggles it with Space after reopening', async () => {
+    const user = userEvent.setup();
+    const page = render(<App />);
+    const toggle = await screen.findByRole('switch', { name: 'Hover translation' });
+    for (let tab = 0; tab < 12 && document.activeElement !== toggle; tab++) await user.tab();
+    expect(toggle).toHaveFocus();
+    await user.keyboard('[Space]');
+    await vi.waitFor(async () => expect((await getSettings()).hoverEnabled).toBe(false));
+    expect(toggle).not.toBeChecked();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    page.unmount();
+    render(<App />);
+    expect(await screen.findByRole('switch', { name: 'Hover translation' })).not.toBeChecked();
+  });
+
   it('shows hover translation on by default and saves it turned off', async () => {
     const user = userEvent.setup();
     render(<App />);
 
-    const toggle = await screen.findByRole('checkbox', { name: 'Hover translation' });
+    const toggle = await screen.findByRole('switch', { name: 'Hover translation' });
     expect(toggle).toBeChecked();
     await user.click(toggle);
 
@@ -22,7 +37,7 @@ describe('options page hover translation', () => {
     const user = userEvent.setup();
     render(<App />);
 
-    const toggle = await screen.findByRole('checkbox', { name: 'Hover translation' });
+    const toggle = await screen.findByRole('switch', { name: 'Hover translation' });
     expect(toggle).not.toBeChecked();
     await user.click(toggle);
 

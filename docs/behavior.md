@@ -8,6 +8,7 @@ Settings types, defaults, and pure helpers live in `utils/settings-values.ts`. T
 
 - **Storage:** `chrome.storage.local` only, under the key `settings`, readable only by trusted extension contexts (background, popup, and options). Settings never leave the user's machine except as the OpenRouter request itself.
 - **Defaults:** a field that has never been saved reads as its default.
+- **Save feedback:** on both pages, every setting change shows "Saved." next to its control for about 2 s after saving, or "Couldn't save. Try again." until the next change if saving fails. The API key shows this feedback only after Save; editing the key clears its previous feedback.
 
 | Field | Type | Default | Meaning |
 |---|---|---|---|
@@ -138,7 +139,7 @@ The options page offers a fixed list, each shown as its name followed by its cod
   | `sidebar` | `aside, [role="complementary"]` |
 
 - A region is page-level only when it has no ancestor matching `main, [role="main"], article`. An article's own header, an in-content table of contents, and a note box inside content are translated as before. A paragraph is skipped if its self-or-ancestor chain contains any disabled page-level region. For nested regions every enclosing switch must be on: enabling Navigation alone does not include a menu inside a page-level header.
-- The options page offers four checkboxes under "Translate these page regions too": Header, Footer, Navigation, and Sidebar, all off by default. Each change saves immediately to `translateRegions` and survives reopening the options page and browser restarts.
+- The options page offers four switches in the "Page regions" card: Header, Footer, Navigation, and Sidebar, all off by default. Each change saves immediately to `translateRegions` and survives reopening the options page and browser restarts.
 - The skip applies to the page toggle, an `always` site rule, and content added later. Each page run snapshots `translateRegions` once at its start; skipped paragraphs are never registered with the viewport observer. A setting change neither sends newly enabled regions nor removes translations already shown: it applies from the next page translation (after restoring and toggling again, or on a new page load).
 - An outer paragraph's own text leaves out skipped non-block region descendants, just as it leaves out excluded content. Regions on block tags are separate paragraphs and are skipped themselves. Paragraph tags and existing exclusions do not change; plain-div pages translate as before.
 - Hover translation ignores page regions and all four switches. Hover-translated paragraphs inside skipped regions stay translated when the page is toggled, and restore removes them as usual.

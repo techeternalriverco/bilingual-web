@@ -1,3 +1,5 @@
+import { SavedStatus, useSavedStatus } from '@/components/SavedStatus';
+import { Switch } from '@/components/Switch';
 import { messages } from '@/utils/messages';
 import { HOVER_MODIFIERS, type HoverModifier, saveSettings } from '@/utils/settings';
 
@@ -9,25 +11,30 @@ export function HoverSettings({
   savedEnabled: boolean;
   savedModifier: HoverModifier;
 }) {
+  const enabledStatus = useSavedStatus();
+  const modifierStatus = useSavedStatus();
   return (
     <div>
-      <div>
-        <input
+      <div className="setting-row">
+        <Switch
           id="hover-enabled"
-          type="checkbox"
+          label={messages.hoverEnabledLabel}
+          help={messages.hoverEnabledHelp}
           checked={savedEnabled}
-          onChange={(event) => void saveSettings({ hoverEnabled: event.target.checked })}
+          onChange={(checked) => void enabledStatus.save(() => saveSettings({ hoverEnabled: checked }))}
         />
-        <label htmlFor="hover-enabled">{messages.hoverEnabledLabel}</label>
+        <SavedStatus state={enabledStatus.state} />
       </div>
-      <div>
+      <div className="setting-row">
         <label htmlFor="hover-modifier">{messages.hoverModifierLabel}</label>
         <select
           id="hover-modifier"
+          aria-describedby="hover-modifier-help"
           value={savedModifier}
-          onChange={(event) =>
-            void saveSettings({ hoverModifier: event.target.value as HoverModifier })
-          }
+          onChange={(event) => {
+            const hoverModifier = event.target.value as HoverModifier;
+            void modifierStatus.save(() => saveSettings({ hoverModifier }));
+          }}
         >
           {HOVER_MODIFIERS.map((modifier) => (
             <option key={modifier} value={modifier}>
@@ -35,6 +42,8 @@ export function HoverSettings({
             </option>
           ))}
         </select>
+        <SavedStatus state={modifierStatus.state} />
+        <p className="help-text" id="hover-modifier-help">{messages.hoverModifierHelp}</p>
       </div>
     </div>
   );
