@@ -8,6 +8,7 @@ Settings types, defaults, and pure helpers live in `utils/settings-values.ts`. T
 
 - **Storage:** `chrome.storage.local` only, under the key `settings`, readable only by trusted extension contexts (background, popup, and options). Settings never leave the user's machine except as the OpenRouter request itself.
 - **Defaults:** a field that has never been saved reads as its default.
+- **Save feedback:** on both pages, every setting change shows "Saved." next to its control for about 2 s after saving, or "Couldn't save. Try again." until the next change if saving fails. The API key shows this feedback only after Save; editing the key clears its previous feedback.
 
 | Field | Type | Default | Meaning |
 |---|---|---|---|

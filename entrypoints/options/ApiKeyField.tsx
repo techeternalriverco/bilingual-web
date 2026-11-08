@@ -1,17 +1,16 @@
 import { type FormEvent, useState } from 'react';
+import { SavedStatus, useSavedStatus } from '@/components/SavedStatus';
 import { messages } from '@/utils/messages';
 import { saveSettings } from '@/utils/settings';
 
 export function ApiKeyField({ savedKey }: { savedKey: string }) {
   const [draft, setDraft] = useState(savedKey);
-  const [saved, setSaved] = useState(false);
+  const status = useSavedStatus();
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     const apiKey = draft.trim();
-    await saveSettings({ apiKey });
-    setDraft(apiKey);
-    setSaved(true);
+    if (await status.save(() => saveSettings({ apiKey }))) setDraft(apiKey);
   }
 
   return (
@@ -26,7 +25,7 @@ export function ApiKeyField({ savedKey }: { savedKey: string }) {
         value={draft}
         onChange={(event) => {
           setDraft(event.target.value);
-          setSaved(false);
+          status.clear();
         }}
       />
       <p className="help-text" id="api-key-help">{messages.apiKeyHelp}</p>
@@ -37,7 +36,7 @@ export function ApiKeyField({ savedKey }: { savedKey: string }) {
         </a>
       </p>
       <button className="primary-button" type="submit">{messages.saveApiKey}</button>
-      {saved && <span role="status">{messages.saved}</span>}
+      <SavedStatus state={status.state} />
     </form>
   );
 }

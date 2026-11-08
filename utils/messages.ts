@@ -19,6 +19,7 @@ export const messages = {
   manageOpenRouterKeys: 'Manage your OpenRouter keys',
   saveApiKey: 'Save key',
   saved: 'Saved.',
+  saveFailed: "Couldn't save. Try again.",
   modelLabel: 'Model',
   modelHelp: "The model that translates. You pay OpenRouter's price for it.",
   targetLanguageLabel: 'Target language',

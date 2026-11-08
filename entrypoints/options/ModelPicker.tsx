@@ -1,4 +1,5 @@
 import { type KeyboardEvent, useEffect, useState } from 'react';
+import { SavedStatus, useSavedStatus } from '@/components/SavedStatus';
 import { messages } from '@/utils/messages';
 import { fetchModels, type ModelInfo } from '@/utils/openrouter-models';
 import { saveSettings } from '@/utils/settings';
@@ -15,6 +16,7 @@ export function ModelPicker({ savedModel }: { savedModel: string }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(-1);
+  const status = useSavedStatus();
 
   useEffect(() => {
     let active = true;
@@ -41,7 +43,7 @@ export function ModelPicker({ savedModel }: { savedModel: string }) {
 
   async function choose(model: ModelInfo) {
     closeList();
-    await saveSettings({ model: model.id });
+    await status.save(() => saveSettings({ model: model.id }));
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
@@ -82,6 +84,7 @@ export function ModelPicker({ savedModel }: { savedModel: string }) {
         onBlur={closeList}
         onKeyDown={onKeyDown}
         onChange={(event) => {
+          status.clear();
           setQuery(event.target.value);
           setActiveIndex(-1);
           setOpen(true);
@@ -105,6 +108,7 @@ export function ModelPicker({ savedModel }: { savedModel: string }) {
           ))}
         </ul>
       )}
+      <SavedStatus state={status.state} />
       <p className="help-text" id="model-help">{messages.modelHelp}</p>
       {list.state === 'failed' && <p>{messages.modelListFailed}</p>}
     </div>
