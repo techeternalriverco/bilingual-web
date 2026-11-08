@@ -8,6 +8,7 @@ import {
   type Paragraph,
 } from './paragraph-collector';
 import { failureMessage, messages } from './messages';
+import { createPageDisplay } from './page-display';
 import { hasApiKey, type Settings } from './settings';
 import { TranslationFailure, type Failure } from './translation-failure';
 import type { SourceParagraph, TranslateRequest, TranslateResponse } from './translation-service';
@@ -17,6 +18,8 @@ export type PageState = 'original' | 'translated';
 export interface PageTranslatorDeps {
   document: Document;
   getSettings: () => Promise<Settings>;
+  /** Calls the listener with the full settings on every change; returns an unsubscribe function. */
+  watchSettings: (listener: (settings: Settings) => void) => () => void;
   translate: (request: TranslateRequest) => Promise<TranslateResponse>;
   detector: LanguageDetector;
 }
@@ -42,6 +45,12 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
   // Every element this translator inserted; restore removes exactly these.
   const inserted = new Set<Element>();
   let activeRun: ActiveRun | undefined;
+  const display = createPageDisplay(document);
+
+  // Mode changes apply live to a translated page; while it shows the original they are only saved.
+  deps.watchSettings((settings) => {
+    if (state === 'translated') display.setMode(settings.displayMode);
+  });
 
   function insertTranslation(paragraph: Element, text: string) {
     const element = document.createElement('span');
@@ -159,6 +168,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
         if (text === undefined || !element) continue;
         clearError(element);
         insertTranslation(element, text);
+        display.markTranslated(element);
       }
     }
 
@@ -207,6 +217,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       activeRun?.stop();
       activeRun = undefined;
       restore();
+      display.clear();
       state = 'original';
       return state;
     }
@@ -215,6 +226,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     if (!hasApiKey(settings)) return state;
     run += 1;
     state = 'translated';
+    display.start(settings.displayMode);
     activeRun = startRun(settings.targetLanguage);
     return state;
   }

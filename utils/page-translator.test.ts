@@ -40,13 +40,24 @@ function setup(
   } = {},
 ) {
   const translate = options.translate ?? echoService();
+  let current = options.settings ?? withKey;
+  const listeners = new Set<(settings: Settings) => void>();
   const translator = createPageTranslator({
     document,
-    getSettings: async () => options.settings ?? withKey,
+    getSettings: async () => current,
+    watchSettings: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
     translate,
     detector: options.detector ?? fakeDetector,
   });
-  return { translator, translate };
+  /** Saves `changes` and notifies watchers, like a change made in the popup. */
+  function changeSettings(changes: Partial<Settings>) {
+    current = { ...current, ...changes };
+    for (const listener of listeners) listener(current);
+  }
+  return { translator, translate, changeSettings };
 }
 
 /** Reports every paragraph the translator is observing as intersecting the viewport. */
@@ -76,6 +87,10 @@ function realService() {
 }
 
 beforeEach(() => {
+  // Earlier tests may leave a page translated; start each from a clean root.
+  for (const { name } of [...document.documentElement.attributes]) {
+    document.documentElement.removeAttribute(name);
+  }
   document.head.innerHTML = '<title>Page title</title>';
   document.body.innerHTML = '';
   installFakeIntersectionObserver();
@@ -766,5 +781,165 @@ describe('page translator', () => {
 
     await vi.waitFor(() => expect(translations()).toHaveLength(1));
     expect(document.querySelector('p')).toHaveTextContent('Hello.[zh] Hello.');
+  });
+});
+
+describe('display mode', () => {
+  const translationOnly: Settings = { ...withKey, displayMode: 'translationOnly' };
+
+  it('hides translated originals in translation-only mode and keeps translations visible', async () => {
+    document.body.innerHTML = '<p>Hello <em>world</em>.</p><li>Item.</li>';
+    const { translator } = setup({ settings: translationOnly });
+
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(2));
+
+    const paragraph = document.querySelector('p')!;
+    expect(paragraph).toBeVisible();
+    expect(paragraph.querySelector('em')).not.toBeVisible();
+    for (const child of paragraph.childNodes) {
+      if (child instanceof Element && child.hasAttribute(TRANSLATION_ATTRIBUTE)) {
+        expect(child).toBeVisible();
+      } else if (child instanceof Element) {
+        expect(child).not.toBeVisible();
+      } else {
+        // Bare text is only hidden through a wrapper element.
+        expect(child.textContent?.trim()).toBe('');
+      }
+    }
+    expect(paragraph.textContent).toContain('Hello');
+    expect(document.querySelector('li')?.firstElementChild).not.toBeVisible();
+    for (const translation of translations()) expect(translation).toBeVisible();
+  });
+
+  /** Every wrapper the translator added around bare text. */
+  const wrappers = () => [...document.querySelectorAll('[data-bilingual-web-original]')];
+
+  /** The root element's attributes as `name=value` strings. */
+  const rootAttributes = () =>
+    [...document.documentElement.attributes].map((a) => `${a.name}=${a.value}`);
+
+  it('keeps originals visible on paragraphs that are pending, skipped, or failed', async () => {
+    document.body.innerHTML = '<p>Pending.</p><p>已經是中文。</p><p>Failed.</p>';
+    const translate = vi.fn((request: TranslateRequest) =>
+      request.paragraphs.some((p) => p.text === 'Failed.')
+        ? Promise.reject(new TranslationFailure({ type: 'network' }))
+        : Promise.resolve({}),
+    );
+    const { translator } = setup({ settings: translationOnly, translate });
+
+    await translator.toggle();
+    const [pending, skipped, failed] = [...document.querySelectorAll('p')];
+    intersect(skipped!, failed!);
+    await vi.waitFor(() => expect(errors()).toHaveLength(1));
+
+    expect(wrappers()).toHaveLength(0);
+    for (const paragraph of [pending, skipped, failed]) {
+      expect(paragraph!.firstChild?.nodeType).toBe(Node.TEXT_NODE);
+    }
+    expect(errors()[0]).toBeVisible();
+  });
+
+  it('switches live between modes without sending a request', async () => {
+    document.body.innerHTML = '<p>Hello <em>world</em>.</p>';
+    const { translator, translate, changeSettings } = setup();
+
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    const em = document.querySelector('em')!;
+    expect(em).toBeVisible();
+
+    changeSettings({ displayMode: 'translationOnly' });
+    expect(em).not.toBeVisible();
+    expect(wrappers()).toHaveLength(2);
+    expect(wrappers()[0]).not.toBeVisible();
+    expect(translations()[0]).toBeVisible();
+
+    changeSettings({ displayMode: 'bilingual' });
+    expect(em).toBeVisible();
+    expect(wrappers()).toHaveLength(0);
+    expect(translations()[0]).toBeVisible();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(translate).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides a paragraph translated after switching to translation-only', async () => {
+    document.body.innerHTML = '<p>First.</p><p>Later.</p>';
+    const { translator, changeSettings } = setup();
+
+    await translator.toggle();
+    const [first, later] = [...document.querySelectorAll('p')];
+    intersect(first!);
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    changeSettings({ displayMode: 'translationOnly' });
+    intersect(later!);
+    await vi.waitFor(() => expect(translations()).toHaveLength(2));
+
+    expect(later!.firstElementChild).toHaveAttribute('data-bilingual-web-original');
+    expect(later!.firstElementChild).not.toBeVisible();
+  });
+
+  it('restores from translation-only byte-for-byte, root attributes included', async () => {
+    document.documentElement.setAttribute('lang', 'en');
+    document.body.innerHTML =
+      '<div>Outer text <p>Inner <a href="/x">link</a> text.</p> tail</div>\n<p>Plain.</p><td>Cell</td>';
+    const snapshot = document.body.innerHTML;
+    const rootSnapshot = rootAttributes();
+    const { translator } = setup({ settings: translationOnly });
+
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(3));
+    expect(wrappers().length).toBeGreaterThan(0);
+
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(snapshot);
+    expect(rootAttributes()).toEqual(rootSnapshot);
+    expect(document.querySelector('style')).toBeNull();
+  });
+
+  it('keeps nested paragraphs visible inside a translated paragraph', async () => {
+    document.body.innerHTML = '<div>Outer <p>Inner.</p></div>';
+    const { translator } = setup({ settings: translationOnly });
+
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(2));
+
+    const inner = document.querySelector('p')!;
+    expect(inner).toBeVisible();
+    expect(inner.lastElementChild).toBeVisible();
+  });
+
+  it('only saves a mode change while the page shows the original', async () => {
+    document.body.innerHTML = '<p>Hello.</p>';
+    const snapshot = document.body.innerHTML;
+    const rootSnapshot = rootAttributes();
+    const { changeSettings } = setup();
+
+    changeSettings({ displayMode: 'translationOnly' });
+
+    expect(document.body.innerHTML).toBe(snapshot);
+    expect(rootAttributes()).toEqual(rootSnapshot);
+  });
+
+  it('does not collect its own wrappers as new paragraphs', async () => {
+    document.body.innerHTML = '<p>Hello.</p>';
+    const { translator, translate, changeSettings } = setup();
+
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    changeSettings({ displayMode: 'translationOnly' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    changeSettings({ displayMode: 'bilingual' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    scrollAllIntoView();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+
+    expect(currentObserver()?.observed.size).toBe(0);
+    expect(translate).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,10 +1,11 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Settings } from './settings';
+import { DEFAULT_SETTINGS, type Settings } from './settings';
 import { createIndexedDbTranslationCache } from './translation-cache';
 import { createTranslationService } from './translation-service';
 
 const settings: Settings = {
+  ...DEFAULT_SETTINGS,
   apiKey: 'sk-or-123',
   model: 'anthropic/claude-opus-5-5',
   targetLanguage: 'zh-TW',

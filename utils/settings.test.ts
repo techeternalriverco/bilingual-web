@@ -7,6 +7,7 @@ describe('settings', () => {
       apiKey: '',
       model: 'openai/gpt-6-luna',
       targetLanguage: 'zh-TW',
+      displayMode: 'bilingual',
     });
   });
 
@@ -17,6 +18,7 @@ describe('settings', () => {
       apiKey: 'sk-or-123',
       model: 'openai/gpt-6-luna',
       targetLanguage: 'zh-TW',
+      displayMode: 'bilingual',
     });
   });
 
@@ -51,6 +53,7 @@ describe('settings', () => {
         apiKey: '',
         model: 'openai/gpt-6-luna',
         targetLanguage: 'ja',
+        displayMode: 'bilingual',
       }),
     );
   });

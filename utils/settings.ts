@@ -6,12 +6,18 @@ export interface Settings {
   model: string;
   /** BCP 47 language code. */
   targetLanguage: string;
+  /** Bilingual shows original and translation; translation-only hides translated originals. */
+  displayMode: DisplayMode;
 }
+
+export const DISPLAY_MODES = ['bilingual', 'translationOnly'] as const;
+export type DisplayMode = (typeof DISPLAY_MODES)[number];
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
   apiKey: '',
   model: 'openai/gpt-6-luna',
   targetLanguage: 'zh-TW',
+  displayMode: 'bilingual',
 };
 
 const settingsItem = storage.defineItem<Partial<Settings>>('local:settings', {

@@ -2,7 +2,7 @@
 import { chromeLanguageDetector } from '@/utils/language-check';
 import { createPageTranslator } from '@/utils/page-translator';
 import { listenForPageMessages, requestTranslation } from '@/utils/messaging';
-import { getSettings } from '@/utils/settings';
+import { getSettings, watchSettings } from '@/utils/settings';
 
 export default defineContentScript({
   matches: ['http://*/*', 'https://*/*'],
@@ -12,6 +12,7 @@ export default defineContentScript({
       createPageTranslator({
         document,
         getSettings,
+        watchSettings,
         translate: requestTranslation,
         detector: chromeLanguageDetector,
       }),

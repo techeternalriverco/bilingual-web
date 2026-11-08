@@ -23,7 +23,7 @@ export interface Paragraph {
   text: string;
 }
 
-const BLOCK_SELECTOR = BLOCK_TAGS.join(',');
+export const BLOCK_SELECTOR = BLOCK_TAGS.join(',');
 
 /** Marks every translation the extension inserts into a page. */
 export const TRANSLATION_ATTRIBUTE = 'data-bilingual-web-translation';
@@ -32,7 +32,7 @@ export const TRANSLATION_ATTRIBUTE = 'data-bilingual-web-translation';
 export const ERROR_ATTRIBUTE = 'data-bilingual-web-error';
 
 /** Nothing inside these is ever collected or sent. */
-const EXCLUDED_SELECTOR = [
+export const EXCLUDED_SELECTOR = [
   'code',
   'pre',
   'script',
