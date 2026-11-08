@@ -1,6 +1,9 @@
 import { browser } from 'wxt/browser';
 import type { PageState, PageTranslator } from './page-translator';
-import type { SiteRuleChoice } from './settings';
+import {
+  DISPLAY_MODES, HOVER_MODIFIERS, TRANSLATION_STYLES,
+  toPageSettings, type PageSettings, type Settings, type SiteRuleChoice,
+} from './settings-values';
 import { parseFailure, toFailure, TranslationFailure, type Failure } from './translation-failure';
 import type { TranslateRequest, TranslateResponse } from './translation-service';
 
@@ -27,6 +30,69 @@ export interface PageStatus {
 }
 
 // Listeners reply through sendResponse and return true: the long-supported way to answer asynchronously.
+
+/** Background: supplies page settings without handing the key to a content script. */
+export function listenForPageSettings(deps: {
+  getSettings(): Promise<Settings>;
+  watchSettings(listener: (settings: Settings) => void): () => void;
+}): () => void {
+  browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    if (message?.type !== 'getPageSettings') return;
+    deps.getSettings().then(
+      (settings) => sendResponse(toPageSettings(settings)),
+      () => sendResponse(undefined),
+    );
+    return true;
+  });
+  return deps.watchSettings((settings) => {
+    const message = { type: 'pageSettingsChanged', settings: toPageSettings(settings) };
+    void browser.tabs.query({}).then(
+      (tabs) => Promise.allSettled(tabs
+        .filter((tab) => tab.id !== undefined)
+        .map((tab) => browser.tabs.sendMessage(tab.id!, message))),
+      () => {},
+    );
+  });
+}
+
+function isPageSettings(value: unknown): value is PageSettings {
+  if (!value || typeof value !== 'object' || 'apiKey' in value) return false;
+  const settings = value as Record<string, unknown>;
+  return typeof settings.hasApiKey === 'boolean'
+    && typeof settings.model === 'string'
+    && typeof settings.targetLanguage === 'string'
+    && DISPLAY_MODES.some((mode) => mode === settings.displayMode)
+    && TRANSLATION_STYLES.some((style) => style === settings.translationStyle)
+    && typeof settings.hoverEnabled === 'boolean'
+    && HOVER_MODIFIERS.some((modifier) => modifier === settings.hoverModifier)
+    && !!settings.siteRules && typeof settings.siteRules === 'object'
+    && !Array.isArray(settings.siteRules)
+    && Object.values(settings.siteRules).every((rule) => rule === 'always' || rule === 'never');
+}
+
+/** Content script: retries an unanswered read once, then fails closed. */
+export async function requestPageSettings(): Promise<PageSettings> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const reply: unknown = await browser.runtime.sendMessage({ type: 'getPageSettings' });
+      if (isPageSettings(reply)) return reply;
+    } catch {
+      // A sleeping or unavailable worker may leave the first request unanswered.
+    }
+  }
+  throw new Error('Page settings unavailable');
+}
+
+/** Content script: follows validated settings pushes from the background. */
+export function watchPageSettings(listener: (settings: PageSettings) => void): () => void {
+  const onMessage: Parameters<typeof browser.runtime.onMessage.addListener>[0] = (message) => {
+    if (message?.type === 'pageSettingsChanged' && isPageSettings(message.settings)) {
+      listener(message.settings);
+    }
+  };
+  browser.runtime.onMessage.addListener(onMessage);
+  return () => browser.runtime.onMessage.removeListener(onMessage);
+}
 
 /** Background: answers translation requests from content scripts with `service`. */
 export function listenForTranslateRequests(service: {

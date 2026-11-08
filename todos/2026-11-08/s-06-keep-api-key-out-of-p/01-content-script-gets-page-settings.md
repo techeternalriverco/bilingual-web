@@ -1,4 +1,4 @@
-Status: ready_for_agent
+Status: completed
 # 01: The content script gets page settings from the background, never the API key
 
 **What to build:** Open pages keep working exactly as before (toggle, hover, site rules on load, key gate, live display/style changes), but the content script no longer reads `chrome.storage` and never holds the API key. It receives **page settings** from the background: every setting except `apiKey`, plus a `hasApiKey` flag. Settings changes saved in the popup or options page (display mode, style, hover switch and modifier, site rules, target language, model, key set or cleared) are pushed by the background to every open tab at once.
@@ -16,15 +16,15 @@ Follow the Spec's Implementation Decisions exactly:
 
 **Blocked by:** None (can start immediately).
 
-- [ ] `toPageSettings` returns an object with no `apiKey` property; `hasApiKey` is `false` for empty and whitespace-only keys and `true` for a real key.
-- [ ] With WXT's fake browser, a `getPageSettings` message is answered with `PageSettings` containing no `apiKey` and the correct `hasApiKey`.
-- [ ] Saving settings makes the background send `pageSettingsChanged` without `apiKey` to every tab returned by `tabs.query({})`; a tab whose `sendMessage` rejects does not stop the others.
-- [ ] The existing page-translator suite (toggle, hover, site rules, key gate, live display changes) runs on page-settings dependencies and passes unchanged in what it asserts.
-- [ ] With `hasApiKey: false`, toggle and hover send nothing.
-- [ ] A `getPageSettings` unanswered twice (rejected, or an invalid reply) makes the adapter reject; the page then sends nothing on toggle and follows the `default` site rule.
-- [ ] The import-graph guard test passes for the content script entry point and fails if a storage value import is added to its graph.
-- [ ] Popup and options code compiles and their tests pass without changes to their imports.
-- [ ] `docs/behavior.md` has a "Settings access" section covering page settings and live push; "API key gate" and "Settings" match.
+- [x] `toPageSettings` returns an object with no `apiKey` property; `hasApiKey` is `false` for empty and whitespace-only keys and `true` for a real key.
+- [x] With WXT's fake browser, a `getPageSettings` message is answered with `PageSettings` containing no `apiKey` and the correct `hasApiKey`.
+- [x] Saving settings makes the background send `pageSettingsChanged` without `apiKey` to every tab returned by `tabs.query({})`; a tab whose `sendMessage` rejects does not stop the others.
+- [x] The existing page-translator suite (toggle, hover, site rules, key gate, live display changes) runs on page-settings dependencies and passes unchanged in what it asserts.
+- [x] With `hasApiKey: false`, toggle and hover send nothing.
+- [x] A `getPageSettings` unanswered twice (rejected, or an invalid reply) makes the adapter reject; the page then sends nothing on toggle and follows the `default` site rule.
+- [x] The import-graph guard test passes for the content script entry point and fails if a storage value import is added to its graph.
+- [x] Popup and options code compiles and their tests pass without changes to their imports.
+- [x] `docs/behavior.md` has a "Settings access" section covering page settings and live push; "API key gate" and "Settings" match.
 
 **Validation:**
 - `pnpm install` — the worktree has no `node_modules` yet.
@@ -32,3 +32,14 @@ Follow the Spec's Implementation Decisions exactly:
 - `pnpm test` — new settings, messaging, page-translator, and import-graph tests (each criterion above, asserting what reaches the content script and what the background sends) pass, plus all existing tests.
 - `grep -q 'Settings access' docs/behavior.md && grep -q 'hasApiKey' docs/behavior.md` — behavior doc records the rule.
 - `pnpm check:zip` — the extension still builds and zips.
+
+## Validation results
+
+- `pnpm install`: passed; dependencies installed and WXT types prepared.
+- Prefactor: settings storage split passed `pnpm compile` and the existing settings, messaging, and page-translator suites (114 tests).
+- TDD: observed red before green for page-settings conversion, request/reply, broadcasting, invalid/unanswered retries, watch/unsubscribe, page key gating/fallback, the content import guard, and background channel wiring.
+- `pnpm compile`: passed.
+- `pnpm test`: 268 tests passed across 15 files.
+- Behavior-document grep checks: passed.
+- `pnpm check:zip`: passed; Manifest V3 ZIP validated. Initial failure from a top-level background test entrypoint was resolved with Firstmate approval by moving the test to `utils/background.test.ts`.
+- Independent validation evidence: `result:validate-ticket-01#2` (replaces the initial failed ZIP result).

@@ -3,6 +3,9 @@ import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { describe, expect, it, vi } from 'vitest';
 import {
   getActiveTabPage,
+  listenForPageSettings,
+  requestPageSettings,
+  watchPageSettings,
   listenForPageMessages,
   listenForTranslateRequests,
   requestTranslation,
@@ -10,6 +13,8 @@ import {
 } from './messaging';
 import type { PageState, PageTranslator } from './page-translator';
 import { TranslationFailure } from './translation-failure';
+import { getSettings, saveSettings, watchSettings } from './settings';
+import { DEFAULT_SETTINGS, toPageSettings } from './settings-values';
 
 /** Opens `url` as the active tab of a focused window. */
 async function openTab(url: string) {
@@ -20,6 +25,96 @@ async function openTab(url: string) {
 const request = { title: 'Title', paragraphs: [{ id: '0', text: 'Hello.' }] };
 
 describe('runtime messages', () => {
+  it('answers a page settings request without exposing the stored key', async () => {
+    await saveSettings({ apiKey: 'sk-or-secret', hoverModifier: 'alt' });
+    const unwatch = listenForPageSettings({ getSettings, watchSettings });
+    try {
+      const reply = await requestPageSettings();
+      expect(reply).not.toHaveProperty('apiKey');
+      expect(reply).toMatchObject({ hasApiKey: true, hoverModifier: 'alt' });
+    } finally {
+      unwatch();
+    }
+  });
+
+  it('pushes every saved setting to all tabs without a key even when one tab rejects', async () => {
+    await openTab('https://example.com');
+    const second = await fakeBrowser.tabs.create({ url: 'https://other.example' });
+    const tabs = await fakeBrowser.tabs.query({});
+    const send = vi.spyOn(browser.tabs, 'sendMessage').mockImplementation(async (id) => {
+      if (id !== second.id) throw new Error('No receiver');
+    });
+    const unwatch = listenForPageSettings({ getSettings, watchSettings });
+    try {
+      await saveSettings({
+        apiKey: 'sk-or-secret', model: 'some/model', targetLanguage: 'de',
+        displayMode: 'translationOnly', translationStyle: 'grey', hoverEnabled: false,
+        hoverModifier: 'ctrl', siteRules: { 'example.com': 'never' },
+      });
+      await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(tabs.length));
+      for (const tab of tabs) {
+        expect(send).toHaveBeenCalledWith(tab.id, {
+          type: 'pageSettingsChanged',
+          settings: {
+            hasApiKey: true, model: 'some/model', targetLanguage: 'de',
+            displayMode: 'translationOnly', translationStyle: 'grey', hoverEnabled: false,
+            hoverModifier: 'ctrl', siteRules: { 'example.com': 'never' },
+          },
+        });
+      }
+      send.mockClear();
+      await saveSettings({ apiKey: '' });
+      await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(tabs.length));
+      for (const [, message] of send.mock.calls) {
+        expect(message).toMatchObject({ settings: { hasApiKey: false } });
+        expect(message).not.toHaveProperty('settings.apiKey');
+      }
+    } finally {
+      unwatch();
+    }
+  });
+
+  it.each(['rejected', 'invalid'] as const)('retries a %s page settings read once, then rejects', async (kind) => {
+    const send = vi.spyOn(browser.runtime, 'sendMessage');
+    if (kind === 'rejected') send.mockRejectedValue(new Error('No receiver'));
+    else send.mockImplementation(async () => ({ hasApiKey: true }));
+
+    await expect(requestPageSettings()).rejects.toThrow('Page settings unavailable');
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    undefined,
+    { ...toPageSettings(DEFAULT_SETTINGS), apiKey: 'sk-or-secret' },
+    { ...toPageSettings(DEFAULT_SETTINGS), displayMode: 'unknown' },
+    { ...toPageSettings(DEFAULT_SETTINGS), hoverEnabled: 'yes' },
+    { ...toPageSettings(DEFAULT_SETTINGS), siteRules: { 'example.com': 'unknown' } },
+  ])('retries an invalid settings reply and accepts the next valid reply (%j)', async (invalid) => {
+    const valid = toPageSettings({ ...DEFAULT_SETTINGS, apiKey: 'sk-or-secret' });
+    const send = vi.spyOn(browser.runtime, 'sendMessage')
+      .mockImplementationOnce(async () => invalid).mockImplementationOnce(async () => valid);
+
+    expect(await requestPageSettings()).toEqual(valid);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('delivers valid pushed page settings until the content script unsubscribes', async () => {
+    const listener = vi.fn();
+    const unwatch = watchPageSettings(listener);
+    const next = toPageSettings({ ...DEFAULT_SETTINGS, hoverEnabled: false });
+    await browser.runtime.sendMessage({ type: 'pageSettingsChanged', settings: next });
+    expect(listener).toHaveBeenCalledExactlyOnceWith(next);
+
+    await browser.runtime.sendMessage({ type: 'pageSettingsChanged', settings: { hasApiKey: true } });
+    await browser.runtime.sendMessage({ type: 'unrelated', settings: next });
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    unwatch();
+    // With the last receiver gone, the browser rejects the message.
+    await expect(browser.runtime.sendMessage({ type: 'pageSettingsChanged', settings: next })).rejects.toThrow();
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
   it('delivers a content-script translation request to the background service', async () => {
     const translate = vi.fn(async () => ({ '0': '你好。' }));
     listenForTranslateRequests({ translate });

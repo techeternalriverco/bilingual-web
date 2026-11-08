@@ -1,8 +1,9 @@
 // Plain TypeScript only: the content script must not add a UI framework to host pages.
 import { chromeLanguageDetector } from '@/utils/language-check';
 import { createPageTranslator } from '@/utils/page-translator';
-import { listenForPageMessages, requestTranslation } from '@/utils/messaging';
-import { getSettings, watchSettings } from '@/utils/settings';
+import {
+  listenForPageMessages, requestTranslation, requestPageSettings, watchPageSettings,
+} from '@/utils/messaging';
 
 export default defineContentScript({
   matches: ['http://*/*', 'https://*/*'],
@@ -11,8 +12,8 @@ export default defineContentScript({
     listenForPageMessages(
       createPageTranslator({
         document,
-        getSettings,
-        watchSettings,
+        getSettings: requestPageSettings,
+        watchSettings: watchPageSettings,
         translate: requestTranslation,
         detector: chromeLanguageDetector,
         hostname: location.hostname,

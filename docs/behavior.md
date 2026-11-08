@@ -4,7 +4,7 @@ Lasting product rules for bilingual-web. When a change adds or modifies a rule, 
 
 ## Settings
 
-All settings live in one typed module, `utils/settings.ts`, shared by the popup, options page, background, and content script.
+Settings types, defaults, and pure helpers live in `utils/settings-values.ts`. The background, popup, and options page use `utils/settings.ts` for storage; the content script uses the background's page-settings channel.
 
 - **Storage:** `chrome.storage.local` only, under the key `settings`. Settings never leave the user's machine except as the OpenRouter request itself.
 - **Defaults:** a field that has never been saved reads as its default.
@@ -19,6 +19,12 @@ All settings live in one typed module, `utils/settings.ts`, shared by the popup,
 | `hoverEnabled` | boolean | `true` | Whether holding the hover modifier over a paragraph translates it. See Hover translation. |
 | `hoverModifier` | `shift` \| `alt` \| `ctrl` | `shift` | The key that triggers hover translation. See Hover translation. |
 | `siteRules` | map of hostname to `always` \| `never` | `{}` (empty) | Per-site rules. A hostname with no entry follows the default. See Site rules. |
+
+## Settings access
+
+- The content script receives only `PageSettings`: all settings except `apiKey`, plus a boolean `hasApiKey`. It never receives the key and never reads extension storage.
+- The background answers page-settings requests and pushes fresh page settings to every open tab whenever settings change. Popup and options saves apply live without reloading pages, including the key being set or cleared, language, model, display, hover, and site-rule settings. A site's rule in effect still changes only on the next page load.
+- An unanswered page-settings request (rejected or invalid reply) is retried once. If both attempts fail, the page follows the default site rule and toggle and hover send nothing.
 
 ## Target language choices
 
@@ -46,7 +52,7 @@ The options page offers a fixed list, each shown as its name followed by its cod
 - The options page saves the key with surrounding whitespace trimmed.
 - An API key counts as set only when it is non-empty after trimming whitespace (`hasApiKey`).
 - While no key is set, the popup shows "Set your OpenRouter API key to start translating." with an "Open settings" link to the options page, and offers no translate action.
-- Every translate path checks `hasApiKey` before sending any request; no request is sent without a key.
+- Every translate path checks whether a key is set before sending any request; no request is sent without a key. Trusted contexts use the `hasApiKey` helper; pages use only the `PageSettings.hasApiKey` flag from the background.
 - The popup always shows a "Settings" link to the options page.
 
 ## Extension surfaces

@@ -8,14 +8,17 @@ import {
 } from './translation-service';
 import type { LanguageDetector } from './language-check';
 import { TranslationFailure } from './translation-failure';
-import { DEFAULT_SETTINGS, type Settings } from './settings';
+import { browser } from 'wxt/browser';
+import { requestPageSettings } from './messaging';
+import { DEFAULT_SETTINGS as STORED_DEFAULTS, toPageSettings, type PageSettings } from './settings-values';
 import {
   currentObserver,
   installFakeIntersectionObserver,
   intersect,
 } from './testing/fake-intersection-observer';
 
-const withKey: Settings = { ...DEFAULT_SETTINGS, apiKey: 'sk-or-123' };
+const DEFAULT_SETTINGS = toPageSettings(STORED_DEFAULTS);
+const withKey: PageSettings = { ...DEFAULT_SETTINGS, hasApiKey: true };
 
 /** A stub translation service that "translates" each paragraph to `[zh] <text>`. */
 function echoService() {
@@ -42,7 +45,7 @@ afterEach(() => {
 
 function setup(
   options: {
-    settings?: Settings;
+    settings?: PageSettings;
     translate?: Mock<(request: TranslateRequest) => Promise<TranslateResponse>>;
     detector?: LanguageDetector;
     hostname?: string;
@@ -50,7 +53,7 @@ function setup(
 ) {
   const translate = options.translate ?? echoService();
   let current = options.settings ?? withKey;
-  const listeners = new Set<(settings: Settings) => void>();
+  const listeners = new Set<(settings: PageSettings) => void>();
   const controller = new AbortController();
   translatorsToDetach.add(controller);
   const translator = createPageTranslator({
@@ -66,7 +69,7 @@ function setup(
     hostname: options.hostname ?? 'example.com',
   });
   /** Saves `changes` and notifies watchers, like a change made in the popup. */
-  function changeSettings(changes: Partial<Settings>) {
+  function changeSettings(changes: Partial<PageSettings>) {
     current = { ...current, ...changes };
     for (const listener of listeners) listener(current);
   }
@@ -93,7 +96,7 @@ function errors(): Element[] {
  */
 function realService() {
   const service = createTranslationService({
-    getSettings: async () => withKey,
+    getSettings: async () => ({ ...STORED_DEFAULTS, apiKey: 'sk-or-123' }),
     cache: { getMany: async (keys) => keys.map(() => undefined), setMany: async () => {} },
   });
   return vi.fn((request: TranslateRequest) => service.translate(request));
@@ -107,6 +110,29 @@ beforeEach(() => {
   document.head.innerHTML = '<title>Page title</title>';
   document.body.innerHTML = '';
   installFakeIntersectionObserver();
+});
+
+describe('unavailable page settings', () => {
+  it.each(['rejected', 'invalid'] as const)('uses the default site rule and sends nothing after two %s replies', async (kind) => {
+    const send = vi.spyOn(browser.runtime, 'sendMessage');
+    if (kind === 'rejected') send.mockRejectedValue(new Error('No receiver'));
+    else send.mockImplementation(async () => ({ hasApiKey: true }));
+    document.body.innerHTML = '<p>Hello.</p>';
+    const translate = echoService();
+    const controller = new AbortController();
+    translatorsToDetach.add(controller);
+    const translator = createPageTranslator({
+      document, getSettings: requestPageSettings, watchSettings: () => () => {},
+      translate, detector: fakeDetector, hostname: 'example.com', signal: controller.signal,
+    });
+
+    await translator.ready;
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(translator.getSiteRule()).toBe('default');
+    expect(await translator.toggle()).toBe('original');
+    document.querySelector('p')!.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, shiftKey: true }));
+    expect(translate).not.toHaveBeenCalled();
+  });
 });
 
 describe('viewport gating', () => {
@@ -535,13 +561,10 @@ describe('page translator', () => {
     expect(document.body.innerHTML).toBe(snapshot);
   });
 
-  it.each([
-    ['empty', ''],
-    ['whitespace-only', '   '],
-  ])('does nothing and sends nothing with an %s key', async (_, apiKey) => {
+  it('does nothing and sends nothing when hasApiKey is false', async () => {
     document.body.innerHTML = '<p>Hello.</p>';
     const snapshot = document.body.innerHTML;
-    const { translator, translate } = setup({ settings: { ...withKey, apiKey } });
+    const { translator, translate } = setup({ settings: { ...withKey, hasApiKey: false } });
 
     expect(await translator.toggle()).toBe('original');
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -815,7 +838,7 @@ describe('page translator', () => {
 });
 
 describe('display mode', () => {
-  const translationOnly: Settings = { ...withKey, displayMode: 'translationOnly' };
+  const translationOnly: PageSettings = { ...withKey, displayMode: 'translationOnly' };
 
   it('hides translated originals in translation-only mode and keeps translations visible', async () => {
     document.body.innerHTML = '<p>Hello <em>world</em>.</p><li>Item.</li>';
@@ -977,7 +1000,7 @@ describe('display mode', () => {
 describe('translation style', () => {
   const STYLE_ATTRIBUTE = 'data-bilingual-web-translation-style';
 
-  async function translateOne(settings: Settings = withKey) {
+  async function translateOne(settings: PageSettings = withKey) {
     document.body.innerHTML = '<p>Hello.</p>';
     const result = setup({ settings });
     await result.translator.toggle();
@@ -1383,7 +1406,7 @@ describe('hover translation', () => {
       movePointer(document.querySelector('p')!, 'shift');
       await vi.waitFor(() => expect(translations()).toHaveLength(1));
 
-      changeSettings({ apiKey: '' });
+      changeSettings({ hasApiKey: false });
       expect(await translator.toggle()).toBe('original');
       scrollAllIntoView();
       await settle();
@@ -1422,7 +1445,7 @@ describe('hover translation', () => {
 });
 
 describe('site rules', () => {
-  const withRule = (rule: 'always' | 'never', hostname = 'example.com'): Settings => ({
+  const withRule = (rule: 'always' | 'never', hostname = 'example.com'): PageSettings => ({
     ...withKey,
     siteRules: { [hostname]: rule },
   });
