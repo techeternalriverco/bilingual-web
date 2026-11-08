@@ -18,7 +18,7 @@ Settings types, defaults, and pure helpers live in `utils/settings-values.ts`. T
 | `translationStyle` | `none` \| `grey` \| `dashedUnderline` | `none` | How translations look. See Translation styles. |
 | `hoverEnabled` | boolean | `true` | Whether holding the hover modifier over a paragraph translates it. See Hover translation. |
 | `hoverModifier` | `shift` \| `alt` \| `ctrl` | `shift` | The key that triggers hover translation. See Hover translation. |
-| `translateRegions` | object with boolean `header`, `footer`, `navigation`, `sidebar` | all `false` | Page-level regions to include in page translation; changes apply at the next page run. |
+| `translateRegions` | object with boolean `header`, `footer`, `navigation`, `sidebar` | all `false` | Page-level regions to include in page translation; changes apply at the next page run. See Page regions. |
 | `siteRules` | map of hostname to `always` \| `never` | `{}` (empty) | Per-site rules. A hostname with no entry follows the default. See Site rules. |
 
 ## Settings access
