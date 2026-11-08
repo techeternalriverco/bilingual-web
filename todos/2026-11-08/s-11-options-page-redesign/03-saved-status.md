@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 03: Every options change shows "Saved." or a failure message next to it
 
 **What to build:** On the options page, after any change is saved (Model, Target language, each region switch, Hover translation, Hover modifier key), an inline status next to that control reads "Saved." for about 2 s, then clears. If the save fails, it reads "Couldn't save. Try again." until the next change of that control. The API key still saves only when Save is pressed; after its save the same status appears next to the key form, including the failure text when the save rejects (today `ApiKeyField` awaits the save with no catch). The SavedStatus component is reusable so the popup (Spec 12) can use it.

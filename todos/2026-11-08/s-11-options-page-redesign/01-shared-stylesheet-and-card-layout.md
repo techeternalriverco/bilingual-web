@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 01: Options page shows settings in four titled cards, styled by a shared light/dark stylesheet
 
 **What to build:** Opening the options page shows a centred column of four cards in the system font, following the system light or dark mode: "OpenRouter account" (API key with its storage note and credit-limit link, and Model), "Translation" (Target language), "Page regions" (the existing region controls and hint), and "Hover translation" (the hover on/off control and the modifier). Each card is a named `region` landmark, and each option has a one-line explanation exposed as its control's accessible description. The model list's highlighted option is visibly highlighted, and every interactive element shows a focus ring when focused by keyboard. Settings save exactly as today; only layout, help text, and styling change. Region and hover on/off controls stay plain checkboxes in this Ticket (Ticket 02 turns them into switches); the per-control "Saved." status is Ticket 03.

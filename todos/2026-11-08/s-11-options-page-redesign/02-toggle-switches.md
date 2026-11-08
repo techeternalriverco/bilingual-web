@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 02: Region and hover on/off options are toggle switches
 
 **What to build:** On the options page, the four page region options (Header, Footer, Navigation, Sidebar) and the "Hover translation" option appear as toggle switches (track and thumb) instead of checkboxes. Each switch keeps its label and help text, is reached with Tab, toggles with Space, shows the focus ring, and announces its on/off state to assistive technology. Each toggle saves the same value through the same save helper as today. The Switch component is reusable so the popup (Spec 12) can use it.
