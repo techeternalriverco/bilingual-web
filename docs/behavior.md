@@ -95,12 +95,13 @@ The options page offers a fixed list, each shown as its name followed by its cod
 ### Pending spinner
 
 - A paragraph handed to the batcher that still has no translation or inline error after 300 ms shows a small spinner. The timer includes the 100 ms batch debounce. A result reaching the page before then cancels the timer, so fast results do not flash a spinner.
-- This applies to page toggle, an `always` site rule, content added later, and hover translation. The injected stylesheet is present for all of these paths.
+- This applies to page toggle, an `always` site rule, content added later, hover translation, and Retry. The injected stylesheet is present for all of these paths.
 - The rule is per batch result: a fully cached batch answers quickly and shows no spinner; a cached paragraph sharing a batch with cache misses arrives with that batch and may show one. Batching and caching are unchanged.
 - The spinner is an empty `span` with `display: block`, `data-bilingual-web-pending`, and `aria-hidden="true"`, appended as the paragraph's last child where its translation or inline error will appear. The result removes the spinner before inserting its translation or error.
 - A CSS-only ring about `1em` tall and wide uses the paragraph's `currentColor` at opacity `0.4`. With `prefers-reduced-motion: reduce`, a static "…" replaces the ring and no animation runs. Both visuals use CSS pseudo-elements, not text nodes; the spinner is hidden from assistive technology.
 - Timers and spinner references live only in memory. Pending marks are excluded from paragraph collection and hover targeting; inserting one never queues new content or adds text to a request.
 - Translation-only mode keeps the original visible while the spinner shows; only a shown translation marks the paragraph translated and hides its original.
+- On Retry the existing error stays with its button disabled for up to 300 ms; then the spinner replaces it if the request is still pending. A fast result replaces the error directly; otherwise the translation or fresh error replaces the spinner (see Retry).
 - Restore cancels every pending timer and removes every spinner. A result arriving after restore inserts nothing.
 
 ### Translation cache
@@ -156,8 +157,8 @@ The options page offers a fixed list, each shown as its name followed by its cod
 #### Retry
 
 - Pressing Retry re-sends only that paragraph. It goes through the same batcher as viewport-gated paragraphs, so paragraphs retried within the 100 ms debounce share one request. Paragraphs that already succeeded are never re-sent.
-- While the retry is pending, the error stays and its button is disabled, so a second press sends nothing.
-- On success the error element is replaced by the translation; on failure it is replaced by a fresh error with the new failure's message and a working Retry.
+- On Retry the error stays and its button is disabled, so a second press sends nothing. If the retried paragraph still has no result after 300 ms from hand-off to the batcher, the pending spinner replaces the error.
+- On success the spinner, or the error if no spinner showed yet, is replaced by the translation; on failure it is replaced by a fresh error with the new failure's message and a working Retry. A result before 300 ms replaces the error directly without a spinner.
 - Retry belongs to the current translation run: a retry that answers after restore inserts nothing.
 - The click is handled by the extension alone: it does not propagate to host page listeners, and a Retry inside a host link does not navigate.
 

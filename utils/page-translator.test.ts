@@ -1629,6 +1629,146 @@ describe('pending spinner', () => {
   });
 });
 
+describe('retry pending spinner', () => {
+  const pending = () => [...document.querySelectorAll('[data-bilingual-web-pending]')];
+
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it.each(['success', 'failure'] as const)('replaces the error directly on fast retry %s without flashing a spinner', async (result) => {
+    document.body.innerHTML = '<p>Fast retry.</p>';
+    const translate = vi.fn<(request: TranslateRequest) => Promise<TranslateResponse>>()
+      .mockRejectedValueOnce(new TranslationFailure({ type: 'network' }))
+      .mockImplementation(request => new Promise((resolve, reject) => {
+        setTimeout(() => result === 'success'
+          ? resolve({ [request.paragraphs[0]!.id]: 'Fast retry result.' })
+          : reject(new TranslationFailure({ type: 'rateLimited' })), 100);
+      }));
+    const { translator } = setup({ translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(100);
+    const oldError = errors()[0]!;
+    const added: Element[] = [];
+    const mutations = new MutationObserver(records => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node instanceof Element && node.hasAttribute('data-bilingual-web-pending')) added.push(node);
+        }
+      }
+    });
+    mutations.observe(document.body, { childList: true, subtree: true });
+    oldError.querySelector('button')!.click();
+    await vi.advanceTimersByTimeAsync(200);
+
+    expect(oldError.isConnected).toBe(false);
+    if (result === 'success') expect(translations()[0]).toHaveTextContent('Fast retry result.');
+    else {
+      expect(errors()[0]).toHaveTextContent('Rate limited by OpenRouter.');
+      expect(errors()[0]!.querySelector('button')).toBeEnabled();
+    }
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(pending()).toHaveLength(0);
+    expect(added).toEqual([]);
+    mutations.disconnect();
+    await translator.toggle();
+  });
+
+  it('replaces a failed retry spinner with a fresh error whose Retry works', async () => {
+    document.body.innerHTML = '<p>Retry again.</p>';
+    const translate = vi.fn<(request: TranslateRequest) => Promise<TranslateResponse>>()
+      .mockRejectedValueOnce(new TranslationFailure({ type: 'network' }))
+      .mockImplementationOnce(() => new Promise((_resolve, reject) => {
+        setTimeout(() => reject(new TranslationFailure({ type: 'rateLimited' })), 1000);
+      }))
+      .mockImplementation(async request => ({ [request.paragraphs[0]!.id]: 'Recovered.' }));
+    const { translator } = setup({ translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(100);
+    const oldError = errors()[0]!;
+    oldError.querySelector('button')!.click();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(pending()).toHaveLength(1);
+    expect(errors()).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(800);
+
+    expect(pending()).toHaveLength(0);
+    expect(errors()[0]).not.toBe(oldError);
+    expect(errors()[0]).toHaveTextContent('Rate limited by OpenRouter.');
+    expect(errors()[0]!.querySelector('button')).toBeEnabled();
+    errors()[0]!.querySelector('button')!.click();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(errors()).toHaveLength(0);
+    expect(pending()).toHaveLength(0);
+    expect(translations()[0]).toHaveTextContent('Recovered.');
+    expect(translate).toHaveBeenCalledTimes(3);
+    await translator.toggle();
+  });
+
+  it.each([100, 300])('restores a retry at %i ms byte-for-byte and inserts nothing later', async (elapsed) => {
+    document.documentElement.setAttribute('lang', 'en');
+    document.body.innerHTML = '<p>Retry <em>slowly</em>.</p>';
+    const body = document.body.innerHTML;
+    const root = document.documentElement.outerHTML.split('>')[0];
+    const translate = vi.fn<(request: TranslateRequest) => Promise<TranslateResponse>>()
+      .mockRejectedValueOnce(new TranslationFailure({ type: 'network' }))
+      .mockImplementation(request => new Promise((resolve, reject) => {
+        setTimeout(() => elapsed === 100
+          ? resolve({ [request.paragraphs[0]!.id]: 'Late success.' })
+          : reject(new TranslationFailure({ type: 'rateLimited' })), 1000);
+      }));
+    const { translator } = setup({ translate, settings: { ...withKey, displayMode: 'translationOnly' } });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(100);
+    errors()[0]!.querySelector('button')!.click();
+    await vi.advanceTimersByTimeAsync(elapsed);
+    expect(pending()).toHaveLength(elapsed === 300 ? 1 : 0);
+
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(body);
+    expect(document.documentElement.outerHTML.split('>')[0]).toBe(root);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(document.body.innerHTML).toBe(body);
+    expect(document.documentElement.outerHTML.split('>')[0]).toBe(root);
+    expect(document.querySelector('[data-bilingual-web-stylesheet]')).toBeNull();
+  });
+
+  it('keeps the disabled error until 300 ms, then replaces it with a spinner until success', async () => {
+    document.body.innerHTML = '<p>Retry me.</p>';
+    const translate = vi.fn<(request: TranslateRequest) => Promise<TranslateResponse>>()
+      .mockRejectedValueOnce(new TranslationFailure({ type: 'network' }))
+      .mockImplementation(request => new Promise(resolve => {
+        setTimeout(() => resolve({ [request.paragraphs[0]!.id]: 'Retried.' }), 1000);
+      }));
+    const { translator } = setup({ translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(100);
+    const error = errors()[0]!;
+    const button = error.querySelector('button')!;
+    button.click();
+    button.click();
+
+    await vi.advanceTimersByTimeAsync(299);
+    expect(errors()[0]).toBe(error);
+    expect(button).toBeDisabled();
+    expect(pending()).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(errors()).toHaveLength(0);
+    expect(pending()).toHaveLength(1);
+    expect(document.querySelector('p')!.lastElementChild).toBe(pending()[0]);
+    await vi.advanceTimersByTimeAsync(800);
+
+    expect(pending()).toHaveLength(0);
+    expect(errors()).toHaveLength(0);
+    expect(translations()[0]).toHaveTextContent('Retried.');
+    expect(translate).toHaveBeenCalledTimes(2);
+    await translator.toggle();
+  });
+});
+
 describe('site rules', () => {
   const withRule = (rule: 'always' | 'never', hostname = 'example.com'): PageSettings => ({
     ...withKey,

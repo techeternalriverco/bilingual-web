@@ -186,6 +186,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     function startPending(paragraph: Element) {
       pendingTimers.set(paragraph, setTimeout(() => {
         pendingTimers.delete(paragraph);
+        clearError(paragraph);
         const spinner = document.createElement('span');
         spinner.setAttribute(PENDING_ATTRIBUTE, '');
         spinner.setAttribute('aria-hidden', 'true');
@@ -205,10 +206,14 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     function send(element: Element) {
       const id = String(nextId++);
       elements.set(id, element);
+      startPending(element);
       batcher.add({ id, text: texts.get(element) ?? '' });
     }
 
-    /** Re-sends one failed paragraph through the batcher; its error stays until the result. */
+    /**
+     * Re-sends a failed paragraph; its disabled error stays until 300 ms, then a spinner replaces
+     * it until the result.
+     */
     function retry(element: Element) {
       if (!ended) send(element);
     }
@@ -261,7 +266,6 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
         if (ended) return;
         // A hover translation follows the mode and style current when it is first sent.
         if (settings) startDisplay(displayOptions(settings));
-        startPending(element);
         send(element);
       },
       startDisplay,
