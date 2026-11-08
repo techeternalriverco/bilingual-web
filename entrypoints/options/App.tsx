@@ -10,18 +10,30 @@ export default function App() {
   const settings = useSettings();
 
   return (
-    <main>
+    <main className="settings-page">
       <h1>{messages.optionsTitle}</h1>
       {settings && (
         <>
-          <ApiKeyField savedKey={settings.apiKey} />
-          <ModelPicker savedModel={settings.model} />
-          <TargetLanguageSelect savedLanguage={settings.targetLanguage} />
-          <RegionSettings savedRegions={settings.translateRegions} />
-          <HoverSettings
-            savedEnabled={settings.hoverEnabled}
-            savedModifier={settings.hoverModifier}
-          />
+          <section className="card" aria-labelledby="account-title">
+            <h2 id="account-title">{messages.accountCardTitle}</h2>
+            <ApiKeyField savedKey={settings.apiKey} />
+            <ModelPicker savedModel={settings.model} />
+          </section>
+          <section className="card" aria-labelledby="translation-title">
+            <h2 id="translation-title">{messages.translationCardTitle}</h2>
+            <TargetLanguageSelect savedLanguage={settings.targetLanguage} />
+          </section>
+          <section className="card" aria-labelledby="regions-title" aria-describedby="translate-regions-hint">
+            <h2 id="regions-title">{messages.regionsCardTitle}</h2>
+            <RegionSettings savedRegions={settings.translateRegions} />
+          </section>
+          <section className="card" aria-labelledby="hover-title">
+            <h2 id="hover-title">{messages.hoverEnabledLabel}</h2>
+            <HoverSettings
+              savedEnabled={settings.hoverEnabled}
+              savedModifier={settings.hoverModifier}
+            />
+          </section>
         </>
       )}
     </main>

@@ -62,12 +62,13 @@ export function ModelPicker({ savedModel }: { savedModel: string }) {
   }
 
   return (
-    <div>
+    <div className="setting-row model-picker">
       <label htmlFor="model" id="model-label">
         {messages.modelLabel}
       </label>
       <input
         id="model"
+        aria-describedby="model-help"
         role="combobox"
         aria-expanded={open}
         aria-controls={open ? 'model-options' : undefined}
@@ -104,6 +105,7 @@ export function ModelPicker({ savedModel }: { savedModel: string }) {
           ))}
         </ul>
       )}
+      <p className="help-text" id="model-help">{messages.modelHelp}</p>
       {list.state === 'failed' && <p>{messages.modelListFailed}</p>}
     </div>
   );

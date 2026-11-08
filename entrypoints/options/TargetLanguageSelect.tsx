@@ -4,10 +4,11 @@ import { saveSettings } from '@/utils/settings';
 
 export function TargetLanguageSelect({ savedLanguage }: { savedLanguage: string }) {
   return (
-    <div>
+    <div className="setting-row">
       <label htmlFor="target-language">{messages.targetLanguageLabel}</label>
       <select
         id="target-language"
+        aria-describedby="target-language-help"
         value={savedLanguage}
         onChange={(event) => void saveSettings({ targetLanguage: event.target.value })}
       >
@@ -17,6 +18,7 @@ export function TargetLanguageSelect({ savedLanguage }: { savedLanguage: string 
           </option>
         ))}
       </select>
+      <p className="help-text" id="target-language-help">{messages.targetLanguageHelp}</p>
     </div>
   );
 }

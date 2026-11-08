@@ -1,4 +1,4 @@
-Status: ready_for_agent
+Status: completed
 # 01: Options page shows settings in four titled cards, styled by a shared light/dark stylesheet
 
 **What to build:** Opening the options page shows a centred column of four cards in the system font, following the system light or dark mode: "OpenRouter account" (API key with its storage note and credit-limit link, and Model), "Translation" (Target language), "Page regions" (the existing region controls and hint), and "Hover translation" (the hover on/off control and the modifier). Each card is a named `region` landmark, and each option has a one-line explanation exposed as its control's accessible description. The model list's highlighted option is visibly highlighted, and every interactive element shows a focus ring when focused by keyboard. Settings save exactly as today; only layout, help text, and styling change. Region and hover on/off controls stay plain checkboxes in this Ticket (Ticket 02 turns them into switches); the per-control "Saved." status is Ticket 03.
@@ -14,13 +14,23 @@ Follow the Spec's Implementation Decisions:
 
 **Blocked by:** None (can start immediately).
 
-- [ ] The options page shows four `region` landmarks named "OpenRouter account", "Translation", "Page regions", "Hover translation", each containing its controls (API key and Model; Target language; the four region controls; hover on/off and Hover modifier key).
-- [ ] Every control (API key, Model, Target language, each region, Hover translation, Hover modifier key) has the accessible description listed above (`toHaveAccessibleDescription`); the storage note and credit-limit link stay next to the key field.
-- [ ] A test reads `assets/ui.css`, extracts the hex colour tokens for light and dark, and asserts in both schemes at least 4.5:1 for: body text on page background and on card background; help text on card; link on card; primary button text on accent; secondary button text on its background; saved status colour on card; error status colour on card; placeholder text on input background; highlighted model option text on its background; and at least 3:1 against the card background for: focus ring, switch track off and on, switch thumb on its track, input and select borders.
-- [ ] A test asserts the stylesheet has a `:focus-visible` rule covering inputs, selects, buttons, links, and switches, a `prefers-color-scheme: dark` block, `color-scheme: light dark`, and the system font stack.
-- [ ] `assets/ui.css` is imported from `entrypoints/options/main.tsx` only; no module reachable from the content script imports it, and no new dependency is added to `package.json`.
-- [ ] Every setting saves the same values as before; existing tests change only for changed text or structure (for example `RegionSettings.test.tsx` no longer finds the `group` legend; the API key note test may no longer require it to be the field's next sibling).
-- [ ] `docs/behavior.md` no longer quotes "Translate these page regions too" and names the "Page regions" card.
+- [x] The options page shows four `region` landmarks named "OpenRouter account", "Translation", "Page regions", "Hover translation", each containing its controls (API key and Model; Target language; the four region controls; hover on/off and Hover modifier key).
+- [x] Every control (API key, Model, Target language, each region, Hover translation, Hover modifier key) has the accessible description listed above (`toHaveAccessibleDescription`); the storage note and credit-limit link stay next to the key field.
+- [x] A test reads `assets/ui.css`, extracts the hex colour tokens for light and dark, and asserts in both schemes at least 4.5:1 for: body text on page background and on card background; help text on card; link on card; primary button text on accent; secondary button text on its background; saved status colour on card; error status colour on card; placeholder text on input background; highlighted model option text on its background; and at least 3:1 against the card background for: focus ring, switch track off and on, switch thumb on its track, input and select borders.
+- [x] A test asserts the stylesheet has a `:focus-visible` rule covering inputs, selects, buttons, links, and switches, a `prefers-color-scheme: dark` block, `color-scheme: light dark`, and the system font stack.
+- [x] `assets/ui.css` is imported from `entrypoints/options/main.tsx` only; no module reachable from the content script imports it, and no new dependency is added to `package.json`.
+- [x] Every setting saves the same values as before; existing tests change only for changed text or structure (for example `RegionSettings.test.tsx` no longer finds the `group` legend; the API key note test may no longer require it to be the field's next sibling).
+- [x] `docs/behavior.md` no longer quotes "Translate these page regions too" and names the "Page regions" card.
+
+## Validation results
+
+- TDD seams are the Spec's agreed RTL roles/names/descriptions and stylesheet source checks. Card and description tests failed before their implementations; contrast and focus tests failed before the stylesheet/ring.
+- `pnpm compile`: passed.
+- `pnpm test`: 19 files, 352 tests passed.
+- `pnpm check:zip`: passed; options CSS is packaged, no content-script CSS is emitted.
+- Import grep: no disallowed matches. Documentation quote grep: passed.
+- Manual Chrome light/dark visual and keyboard checks were not run in this terminal; tracked in the run's backlog before review handoff.
+- The stylesheet test uses JavaScript to read the file with Node fs without adding Node type dependencies.
 
 **Validation:**
 - `pnpm install` — if `node_modules` is missing.

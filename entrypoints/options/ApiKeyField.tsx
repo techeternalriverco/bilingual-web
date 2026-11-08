@@ -15,10 +15,11 @@ export function ApiKeyField({ savedKey }: { savedKey: string }) {
   }
 
   return (
-    <form onSubmit={onSubmit}>
+    <form className="setting-row" onSubmit={onSubmit}>
       <label htmlFor="api-key">{messages.apiKeyLabel}</label>
       <input
         id="api-key"
+        aria-describedby="api-key-help"
         type="password"
         autoComplete="off"
         spellCheck={false}
@@ -28,13 +29,14 @@ export function ApiKeyField({ savedKey }: { savedKey: string }) {
           setSaved(false);
         }}
       />
-      <p>
+      <p className="help-text" id="api-key-help">{messages.apiKeyHelp}</p>
+      <p className="help-text">
         {messages.apiKeyStorageNote}{' '}
         <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener noreferrer">
           {messages.manageOpenRouterKeys}
         </a>
       </p>
-      <button type="submit">{messages.saveApiKey}</button>
+      <button className="primary-button" type="submit">{messages.saveApiKey}</button>
       {saved && <span role="status">{messages.saved}</span>}
     </form>
   );

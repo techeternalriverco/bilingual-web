@@ -11,19 +11,22 @@ export function HoverSettings({
 }) {
   return (
     <div>
-      <div>
+      <div className="setting-row">
         <input
           id="hover-enabled"
+          aria-describedby="hover-enabled-help"
           type="checkbox"
           checked={savedEnabled}
           onChange={(event) => void saveSettings({ hoverEnabled: event.target.checked })}
         />
         <label htmlFor="hover-enabled">{messages.hoverEnabledLabel}</label>
+        <p className="help-text" id="hover-enabled-help">{messages.hoverEnabledHelp}</p>
       </div>
-      <div>
+      <div className="setting-row">
         <label htmlFor="hover-modifier">{messages.hoverModifierLabel}</label>
         <select
           id="hover-modifier"
+          aria-describedby="hover-modifier-help"
           value={savedModifier}
           onChange={(event) =>
             void saveSettings({ hoverModifier: event.target.value as HoverModifier })
@@ -35,6 +38,7 @@ export function HoverSettings({
             </option>
           ))}
         </select>
+        <p className="help-text" id="hover-modifier-help">{messages.hoverModifierHelp}</p>
       </div>
     </div>
   );

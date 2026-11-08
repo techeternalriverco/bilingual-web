@@ -20,7 +20,7 @@ describe('options page regions', () => {
   });
   it('shows four off-by-default region switches with their explanation', async () => {
     render(<App />);
-    expect(await screen.findByRole('group', { name: 'Translate these page regions too' })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Page regions' })).toBeInTheDocument();
     for (const name of ['Header', 'Footer', 'Navigation', 'Sidebar']) {
       expect(screen.getByRole('checkbox', { name })).not.toBeChecked();
     }
