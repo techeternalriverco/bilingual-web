@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 03: Bilingual or translation-only mode, chosen in the popup and applied live
 
 **What to build:** The popup gains a display mode control (Bilingual / Translation only), shown while a key is set. The choice is saved to settings as `displayMode` (`bilingual` | `translationOnly`, default `bilingual`) and is the default for the next page. The content script watches settings and applies a change to the current page at once, with no new request.

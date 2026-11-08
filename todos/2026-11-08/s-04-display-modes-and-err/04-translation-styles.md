@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 04: Three translation styles, chosen in the popup and applied live
 
 **What to build:** The popup gains a translation style control (None / Grey text / Dashed underline), shown while a key is set. The choice is saved to settings as `translationStyle` (`none` | `grey` | `dashedUnderline`, default `none`) and is the default for the next page. The content script applies a change to the current page at once, with no new request. The style is expressed as an extension-owned attribute on the document root and rules in the injected scoped stylesheet from Ticket 03: grey uses a mid-grey colour; dashed underline uses a dashed `text-decoration`; none adds no visual change beyond layout. Styles apply in both display modes. Restore removes the attribute and stylesheet with everything else.

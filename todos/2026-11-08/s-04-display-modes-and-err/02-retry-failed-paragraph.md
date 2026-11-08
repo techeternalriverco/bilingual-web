@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 02: Retry re-sends only the failed paragraph
 
 **What to build:** Pressing Retry on a paragraph's inline error re-sends that paragraph alone, through the same Batcher as viewport-gated paragraphs: paragraphs retried within the 100 ms debounce share one request. While it is pending the error stays (the button may be disabled to stop double sends). On success the error element is replaced by the translation; on failure it is replaced by a fresh error with the new failure's message and a working Retry. Retry belongs to the current translation run: after restore, a pending retry inserts nothing. Paragraphs that already succeeded are never re-sent.

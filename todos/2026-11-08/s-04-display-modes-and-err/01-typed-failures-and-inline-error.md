@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 01: Show a typed inline error on paragraphs whose batch failed
 
 **What to build:** When a batch fails, each of its paragraphs shows, in place of its translation, an inline error element that says briefly what went wrong, plus a Retry button (the button is wired in Ticket 02). Today a failed batch just leaves its paragraphs untranslated with no sign.
