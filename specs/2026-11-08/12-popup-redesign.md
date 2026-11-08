@@ -1,4 +1,4 @@
-Status: ready_for_planning
+Status: planned
 # Popup redesign
 
 Brief: `briefs/2026-11-08/07-redesign-options-and-popup.md`
