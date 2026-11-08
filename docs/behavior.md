@@ -75,7 +75,7 @@ The options page offers a fixed list, each shown as its name followed by its cod
 
 ### Viewport gating
 
-- Translating does not send every paragraph at once. Each collected paragraph is watched with an `IntersectionObserver` using root margin `200px 0px`, so text just below the fold is requested before it scrolls into view.
+- Translating does not send every paragraph at once. Each collected paragraph is watched with an `IntersectionObserver` using root margin `200px 0px 100% 0px`: read ahead one viewport height below the visible area and 200 px above it. In Chrome, the bottom read-ahead follows the current viewport height, including after a resize. This gives requests time to finish before text scrolls into view, at the cost of translating some text the reader never reaches. Root margin does not extend an article's own inner `overflow` scroll container, so those articles get no read-ahead (the previous 200 px margin did not apply there either).
 - Only a paragraph reported intersecting goes through the target-language skip and on to a batch. Each paragraph is sent at most once per translation run, even if it scrolls out and back in.
 - Paragraphs that become visible close together share a request: pending paragraphs are flushed 100 ms after the last one arrives, or immediately once they fill a batch (see Batches and concurrency).
 - Restore stops watching the viewport and drops paragraphs still waiting to be flushed; a later translate watches every paragraph again.
