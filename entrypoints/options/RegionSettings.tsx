@@ -1,3 +1,4 @@
+import { Switch } from '@/components/Switch';
 import { messages } from '@/utils/messages';
 import { PAGE_REGIONS, type Settings, saveTranslateRegion } from '@/utils/settings';
 
@@ -8,15 +9,13 @@ export function RegionSettings({ savedRegions }: { savedRegions: Settings['trans
       <p className="help-text" id="translate-regions-hint">{messages.translateRegionsHint}</p>
       {PAGE_REGIONS.map((region) => (
         <div className="setting-row" key={region}>
-          <input
+          <Switch
             id={`translate-region-${region}`}
-            type="checkbox"
-            aria-describedby={`translate-region-${region}-help`}
+            label={messages.translateRegionNames[region]}
+            help={messages.translateRegionHelp[region]}
             checked={savedRegions[region]}
-            onChange={(event) => void saveTranslateRegion(region, event.target.checked)}
+            onChange={(checked) => void saveTranslateRegion(region, checked)}
           />
-          <label htmlFor={`translate-region-${region}`}>{messages.translateRegionNames[region]}</label>
-          <p className="help-text" id={`translate-region-${region}-help`}>{messages.translateRegionHelp[region]}</p>
         </div>
       ))}
     </div>

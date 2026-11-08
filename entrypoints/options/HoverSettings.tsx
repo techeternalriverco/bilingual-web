@@ -1,3 +1,4 @@
+import { Switch } from '@/components/Switch';
 import { messages } from '@/utils/messages';
 import { HOVER_MODIFIERS, type HoverModifier, saveSettings } from '@/utils/settings';
 
@@ -12,15 +13,13 @@ export function HoverSettings({
   return (
     <div>
       <div className="setting-row">
-        <input
+        <Switch
           id="hover-enabled"
-          aria-describedby="hover-enabled-help"
-          type="checkbox"
+          label={messages.hoverEnabledLabel}
+          help={messages.hoverEnabledHelp}
           checked={savedEnabled}
-          onChange={(event) => void saveSettings({ hoverEnabled: event.target.checked })}
+          onChange={(checked) => void saveSettings({ hoverEnabled: checked })}
         />
-        <label htmlFor="hover-enabled">{messages.hoverEnabledLabel}</label>
-        <p className="help-text" id="hover-enabled-help">{messages.hoverEnabledHelp}</p>
       </div>
       <div className="setting-row">
         <label htmlFor="hover-modifier">{messages.hoverModifierLabel}</label>

@@ -1,4 +1,4 @@
-Status: ready_for_agent
+Status: completed
 # 02: Region and hover on/off options are toggle switches
 
 **What to build:** On the options page, the four page region options (Header, Footer, Navigation, Sidebar) and the "Hover translation" option appear as toggle switches (track and thumb) instead of checkboxes. Each switch keeps its label and help text, is reached with Tab, toggles with Space, shows the focus ring, and announces its on/off state to assistive technology. Each toggle saves the same value through the same save helper as today. The Switch component is reusable so the popup (Spec 12) can use it.
@@ -11,11 +11,21 @@ Follow the Spec's **Switch component** decision: `components/Switch.tsx` renders
 
 **Blocked by:** 01 (Options page shows settings in four titled cards, styled by a shared light/dark stylesheet), which provides the cards and the switch styles.
 
-- [ ] Header, Footer, Navigation, Sidebar, and Hover translation are each `role="switch"` with their existing accessible names and their help text as accessible description; no `role="checkbox"` remains on the options page.
-- [ ] Each switch toggles with Space (via `user-event` keyboard) and with a click, and saves the same value as before (`translateRegions[region]`, `hoverEnabled`); the saved value is shown after reopening the page.
-- [ ] Defaults unchanged: region switches off, hover switch on.
-- [ ] Existing region and hover tests are updated only from `checkbox` to `switch` role queries (and structure); their save and default assertions stay.
-- [ ] `docs/behavior.md` describes the region options as four switches in the "Page regions" card.
+- [x] Header, Footer, Navigation, Sidebar, and Hover translation are each `role="switch"` with their existing accessible names and their help text as accessible description; no `role="checkbox"` remains on the options page.
+- [x] Each switch toggles with Space (via `user-event` keyboard) and with a click, and saves the same value as before (`translateRegions[region]`, `hoverEnabled`); the saved value is shown after reopening the page.
+- [x] Defaults unchanged: region switches off, hover switch on.
+- [x] Existing region and hover tests are updated only from `checkbox` to `switch` role queries (and structure); their save and default assertions stay.
+- [x] `docs/behavior.md` describes the region options as four switches in the "Page regions" card.
+
+## Validation results
+
+- TDD at the Spec's agreed RTL keyboard seam: region switch tests failed before introducing Switch; hover test failed before migrating hover.
+- Tab + Space tests pass for all five switches, including persistence after reopening. Existing click/default/storage assertions remain.
+- `pnpm compile`: passed.
+- `pnpm test`: 19 files, 357 tests passed.
+- `pnpm check:zip`: passed.
+- Page regions documentation grep: passed.
+- Manual real-Chrome appearance/focus checks were not run in this terminal; tracked in the run's backlog before review handoff.
 
 **Validation:**
 - `pnpm compile` — type check passes.

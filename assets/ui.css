@@ -79,7 +79,7 @@ h2 { font-size: 1.1rem; letter-spacing: -0.015em; margin: 0 0 var(--space-3); }
 .setting-row + .setting-row,
 .setting-row + div > .setting-row:first-child { margin-top: var(--space-3); }
 .setting-row { min-width: 0; }
-.setting-row > label { display: block; font-weight: 600; margin-bottom: var(--space-1); }
+.setting-row > label:not(.switch-label) { display: block; font-weight: 600; margin-bottom: var(--space-1); }
 .help-text { color: var(--help); font-size: 0.875rem; margin: var(--space-1) 0 var(--space-2); }
 a { color: var(--link); text-underline-offset: 0.2em; }
 input:not([type="checkbox"]), select {
