@@ -136,8 +136,9 @@ export async function requestTranslation(request: TranslateRequest): Promise<Tra
 }
 
 /** Content script: answers toggle and state requests with `translator`. */
-export function listenForPageMessages(translator: PageTranslator): void {
-  browser.runtime.onMessage.addListener((message: PageMessage, _sender, sendResponse) => {
+export function listenForPageMessages(translator: PageTranslator, signal?: AbortSignal): void {
+  if (signal?.aborted) return;
+  const onMessage: Parameters<typeof browser.runtime.onMessage.addListener>[0] = (message: PageMessage, _sender, sendResponse) => {
     const status = (state: PageState): PageStatus => ({
       state,
       hostname: translator.hostname,
@@ -145,13 +146,19 @@ export function listenForPageMessages(translator: PageTranslator): void {
     });
     if (message?.type === 'getPageStatus') {
       // Answered once the page has read its site rule, so the popup never sees a stale default.
-      void translator.ready.then(() => sendResponse(status(translator.getState())));
+      void translator.ready.then(() => {
+        if (!signal?.aborted) sendResponse(status(translator.getState()));
+      });
       return true;
     }
     if (message?.type !== 'togglePage') return;
-    translator.toggle().then((state) => sendResponse(status(state)));
+    void translator.toggle().then((state) => {
+      if (!signal?.aborted) sendResponse(status(state));
+    });
     return true;
-  });
+  };
+  browser.runtime.onMessage.addListener(onMessage);
+  signal?.addEventListener('abort', () => browser.runtime.onMessage.removeListener(onMessage), { once: true });
 }
 
 async function sendToActiveTab(message: PageMessage): Promise<PageStatus | undefined> {

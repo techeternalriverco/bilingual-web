@@ -63,6 +63,8 @@ The options page offers a fixed list, each shown as its name followed by its cod
 - The popup and options pages use React. The content script is plain TypeScript and adds no UI framework to host pages.
 - Permissions: `storage` and the host permission `https://openrouter.ai/*`.
 - The content script runs on `http://*/*` and `https://*/*` at `document_idle`, so Chrome's install prompt warns that the extension can read and change data on all websites. Content scripts never call OpenRouter; the background service worker sends every request.
+- Only one content script instance stays live in a tab. WXT's `ContentScriptContext` invalidates the older instance when a newer one starts. Invalidation restores the page (every translation, error, spinner, wrapper, extension attribute, and stylesheet), disconnects observers, cancels timers, and removes runtime-message, settings-push, keyboard, and pointer listeners. Work already in flight, including settings reads, automatic `always` startup, hover, and batch replies, starts nothing and inserts nothing afterwards.
+- One-time upgrade limit: the version shipped before this invalidation cleanup keeps its old translations and listeners once after upgrading to this version; reload that tab to clear them. Later updates clean up on their own when the new instance starts.
 
 ## Page translation
 

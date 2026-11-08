@@ -8,7 +8,7 @@ import {
 export default defineContentScript({
   matches: ['http://*/*', 'https://*/*'],
   runAt: 'document_idle',
-  main() {
+  main(ctx) {
     listenForPageMessages(
       createPageTranslator({
         document,
@@ -17,7 +17,9 @@ export default defineContentScript({
         translate: requestTranslation,
         detector: chromeLanguageDetector,
         hostname: location.hostname,
+        signal: ctx.signal,
       }),
+      ctx.signal,
     );
   },
 });
