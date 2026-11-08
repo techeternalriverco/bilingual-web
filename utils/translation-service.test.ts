@@ -1,5 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { IDBFactory } from 'fake-indexeddb';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Settings } from './settings';
+import { createIndexedDbTranslationCache } from './translation-cache';
 import { createTranslationService } from './translation-service';
 
 const settings: Settings = {
@@ -22,8 +24,17 @@ function stubFetch(content: string) {
   return fetchMock;
 }
 
+// A fresh IndexedDB per test; services created in one test share it, like a reloaded worker.
+let indexedDB: IDBFactory;
+beforeEach(() => {
+  indexedDB = new IDBFactory();
+});
+
 function service(overrides: Partial<Settings> = {}) {
-  return createTranslationService({ getSettings: async () => ({ ...settings, ...overrides }) });
+  return createTranslationService({
+    getSettings: async () => ({ ...settings, ...overrides }),
+    cache: createIndexedDbTranslationCache({ indexedDB }),
+  });
 }
 
 const request = {
@@ -136,7 +147,8 @@ describe('translation service', () => {
 
       for (let n = 0; n < 3; n++) void shared.translate(batch('a', n));
       for (let n = 0; n < 3; n++) void shared.translate(batch('b', n));
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+      await new Promise((resolve) => setTimeout(resolve, 50));
 
       expect(fetchMock).toHaveBeenCalledTimes(4);
     });
@@ -146,6 +158,8 @@ describe('translation service', () => {
       const shared = service();
 
       const first = shared.translate(batch('a', 0));
+      // Cache lookups finish in any order, so let the first batch reach fetch before the rest.
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
       for (let n = 1; n < 6; n++) void shared.translate(batch('a', n));
       await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
 
@@ -159,6 +173,8 @@ describe('translation service', () => {
       const shared = service();
 
       const first = shared.translate(batch('a', 0));
+      // Cache lookups finish in any order, so let the first batch reach fetch before the rest.
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
       for (let n = 1; n < 5; n++) void shared.translate(batch('a', n));
       await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
 
@@ -173,5 +189,80 @@ describe('translation service', () => {
 
     await expect(service({ apiKey: ' ' }).translate(request)).rejects.toThrow();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  describe('cache', () => {
+    it('serves a repeated paragraph from the cache, even after a reload', async () => {
+      const fetchMock = stubFetch('["你好，世界。", "借用規則。"]');
+      await service().translate(request);
+      fetchMock.mockClear();
+
+      const translations = await service().translate(request);
+
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(translations).toEqual({ a: '你好，世界。', b: '借用規則。' });
+    });
+
+    it.each([
+      ['model', { model: 'openai/gpt-6-luna' }],
+      ['target language', { targetLanguage: 'ja' }],
+    ])('requests a fresh translation for a different %s', async (_, overrides) => {
+      const fetchMock = stubFetch('["一", "二"]');
+      await service().translate(request);
+      fetchMock.mockClear();
+
+      await service(overrides).translate(request);
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('sends only the uncached paragraphs of a mixed batch', async () => {
+      stubFetch('["你好，世界。"]');
+      await service().translate({ title: 'T', paragraphs: [request.paragraphs[0]!] });
+      const fetchMock = stubFetch('["借用規則。"]');
+
+      const translations = await service().translate(request);
+
+      const user = sentBody(fetchMock).messages.find((m) => m.role === 'user')?.content ?? '';
+      expect(JSON.parse(user)).toEqual([{ n: 1, text: 'Borrowing rules.' }]);
+      expect(translations).toEqual({ a: '你好，世界。', b: '借用規則。' });
+    });
+
+    it('uses the cache again after IndexedDB fails to open once', async () => {
+      const working = new IDBFactory();
+      const failingOpen = {
+        error: new DOMException('open failed'),
+        set onerror(handler: () => void) {
+          queueMicrotask(handler);
+        },
+      };
+      const flaky = {
+        open: vi
+          .fn()
+          .mockReturnValueOnce(failingOpen)
+          .mockImplementation((name: string, version?: number) => working.open(name, version)),
+      } as unknown as IDBFactory;
+      const cached = createTranslationService({
+        getSettings: async () => settings,
+        cache: createIndexedDbTranslationCache({ indexedDB: flaky }),
+      });
+      stubFetch('["你好，世界。", "借用規則。"]');
+      await cached.translate(request);
+      const fetchMock = stubFetch('["你好，世界。", "借用規則。"]');
+
+      await cached.translate(request);
+
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('caches nothing from a failed batch', async () => {
+      stubFetch('Sorry, I cannot help.');
+      await expect(service().translate(request)).rejects.toThrow();
+      const fetchMock = stubFetch('["你好，世界。", "借用規則。"]');
+
+      await service().translate(request);
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
   });
 });

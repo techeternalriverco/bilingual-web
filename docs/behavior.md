@@ -58,13 +58,35 @@ The options page offers a fixed list, each shown as its name followed by its cod
 - The command sends the toggle to the active tab's content script. When no content script answers (`chrome://` pages, the Web Store, tabs opened before the extension loaded), nothing happens.
 - Popup button (shown only while a key is set): on open it asks the active tab's content script for its state and reads "Translate page" when the page shows the original, or "Show original" when it is translated. A click sends the same toggle as `Alt+A` and the label follows the returned state. When no content script answers, the button is disabled and the popup shows "Not available on this page."
 - Key gate: the toggle checks `hasApiKey` first. With no key it does nothing and sends no request.
-- Toggling translates every collected paragraph at once.
+
+### Viewport gating
+
+- Translating does not send every paragraph at once. Each collected paragraph is watched with an `IntersectionObserver` using root margin `200px 0px`, so text just below the fold is requested before it scrolls into view.
+- Only a paragraph reported intersecting goes through the target-language skip and on to a batch. Each paragraph is sent at most once per translation run, even if it scrolls out and back in.
+- Paragraphs that become visible close together share a request: pending paragraphs are flushed 100 ms after the last one arrives, or immediately once they fill a batch (see Batches and concurrency).
+- Restore stops watching the viewport and drops paragraphs still waiting to be flushed; a later translate watches every paragraph again.
+
+### Dynamic content
+
+- While the page is translated, a `MutationObserver` on `document.body` picks up content added later (infinite scroll, SPA navigation). It is not active while the page shows the original.
+- Added subtrees go through the same paragraph rules (tag list, own text, exclusions) and the same viewport gating and target-language skip as the initial page. A paragraph already watched is not watched twice.
+- The extension's own inserted translation nodes are never collected, so inserting a translation does not retrigger collection.
+- Restore stops the `MutationObserver` together with the viewport observer, so content added after restore is ignored.
 
 ### Batches and concurrency
 
-- Paragraphs to translate are grouped, in document order, into batches of at most 20 paragraphs and at most 2,000 characters of source text. A single paragraph longer than 2,000 characters is sent alone.
+- Paragraphs to translate are grouped, in the order they become visible, into batches of at most 20 paragraphs and at most 2,000 characters of source text. A single paragraph longer than 2,000 characters is sent alone.
 - Each batch is one OpenRouter request. At most 4 requests run at once across all tabs: the background service worker holds one shared limiter, and queued batches start as earlier ones settle.
 - A failed batch leaves only its own paragraphs untranslated and frees its slot; other batches still insert their translations.
+
+### Translation cache
+
+- The background Translation service owns the cache. It lives in IndexedDB at the extension origin (database `bilingual-web`, store `translations`), so it survives page reloads and browser restarts and never touches the host page's storage.
+- Key: a SHA-256 hash of the source text + model + target language. Switching model or target language gets fresh translations.
+- The cache is looked up for every paragraph of a batch before the OpenRouter request. Cached paragraphs are answered from it and only the misses are sent; a batch that is fully cached sends no request and takes no concurrency slot.
+- Translations from a successful request are written after that batch. A failed batch writes nothing.
+- If the cache cannot be read or written, translation still works: a read failure counts as all misses, a write failure is ignored, and a failed or closed connection is reopened on next use.
+- No eviction and no UI in v1.
 
 ### Paragraphs
 

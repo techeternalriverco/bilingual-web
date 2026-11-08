@@ -1,6 +1,11 @@
-import { toBatches } from './batcher';
+import { createDebouncedBatcher } from './batcher';
 import { isInTargetLanguage, type LanguageDetector } from './language-check';
-import { collectParagraphs, TRANSLATION_ATTRIBUTE } from './paragraph-collector';
+import {
+  collectParagraphs,
+  collectParagraphsIncludingRoot,
+  TRANSLATION_ATTRIBUTE,
+  type Paragraph,
+} from './paragraph-collector';
 import { hasApiKey, type Settings } from './settings';
 import type { SourceParagraph, TranslateRequest, TranslateResponse } from './translation-service';
 
@@ -19,6 +24,13 @@ export interface PageTranslator {
   getState(): PageState;
 }
 
+/** Text just below the fold is requested before it scrolls into view. */
+export const VIEWPORT_ROOT_MARGIN = '200px 0px';
+
+interface ActiveRun {
+  stop(): void;
+}
+
 export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
   const { document } = deps;
   let state: PageState = 'original';
@@ -26,6 +38,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
   let run = 0;
   // Every element this translator inserted; restore removes exactly these.
   const inserted = new Set<Element>();
+  let activeRun: ActiveRun | undefined;
 
   function insertTranslation(paragraph: Element, text: string) {
     const element = document.createElement('span');
@@ -36,33 +49,82 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     inserted.add(element);
   }
 
-  async function translate(currentRun: number, targetLanguage: string) {
-    const collected = collectParagraphs(document.body);
-    const inTarget = await Promise.all(
-      collected.map((p) => isInTargetLanguage(deps.detector, p.text, targetLanguage)),
-    );
-    if (currentRun !== run) return;
-    const paragraphs = collected.filter((_, index) => !inTarget[index]);
-    if (paragraphs.length === 0) return;
+  /** Starts a translation run: paragraphs are sent only once they enter the viewport. */
+  function startRun(targetLanguage: string): ActiveRun {
+    const currentRun = run;
+    const isCurrent = () => currentRun === run;
     // Ids live only in this Map, never in the DOM, so restore leaves the markup unchanged.
-    const elements = new Map(paragraphs.map((p, index) => [String(index), p.element]));
-    const sources = paragraphs.map((p, index) => ({ id: String(index), text: p.text }));
-    await Promise.all(
-      toBatches(sources).map((batch) =>
-        translateBatch(currentRun, batch, elements).catch(() => {
-          // A failed batch leaves only its own paragraphs untranslated.
-        }),
-      ),
+    const elements = new Map<string, Element>();
+    const texts = new Map<Element, string>();
+    const seen = new Set<Element>();
+    let nextId = 0;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting || !isCurrent()) continue;
+          const element = entry.target;
+          observer.unobserve(element);
+          if (seen.has(element)) continue;
+          seen.add(element);
+          void enqueue(element);
+        }
+      },
+      { rootMargin: VIEWPORT_ROOT_MARGIN },
     );
+
+    async function enqueue(element: Element) {
+      const text = texts.get(element) ?? '';
+      if (await isInTargetLanguage(deps.detector, text, targetLanguage)) return;
+      if (!isCurrent()) return;
+      const id = String(nextId++);
+      elements.set(id, element);
+      batcher.add({ id, text });
+    }
+
+    const batcher = createDebouncedBatcher<SourceParagraph>((batch) => {
+      translateBatch(isCurrent, batch, elements).catch(() => {
+        // A failed batch leaves only its own paragraphs untranslated.
+      });
+    });
+
+    function register(paragraphs: Paragraph[]) {
+      for (const paragraph of paragraphs) {
+        if (texts.has(paragraph.element)) continue;
+        texts.set(paragraph.element, paragraph.text);
+        observer.observe(paragraph.element);
+      }
+    }
+
+    register(collectParagraphs(document.body));
+
+    // Content added later (infinite scroll, SPA navigation) is collected by the same rules.
+    const mutations = new MutationObserver((records) => {
+      if (!isCurrent()) return;
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node instanceof Element) register(collectParagraphsIncludingRoot(node));
+        }
+      }
+    });
+    mutations.observe(document.body, { childList: true, subtree: true });
+
+    return {
+      stop() {
+        mutations.disconnect();
+        observer.disconnect();
+        batcher.cancel();
+      },
+    };
   }
 
   async function translateBatch(
-    currentRun: number,
+    isCurrent: () => boolean,
     batch: SourceParagraph[],
     elements: Map<string, Element>,
   ) {
     const translations = await deps.translate({ title: document.title, paragraphs: batch });
-    if (currentRun !== run) return;
+    if (!isCurrent()) return;
     for (const { id } of batch) {
       const text = translations[id];
       const element = elements.get(id);
@@ -78,6 +140,8 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
   async function toggleNow(): Promise<PageState> {
     if (state === 'translated') {
       run += 1;
+      activeRun?.stop();
+      activeRun = undefined;
       restore();
       state = 'original';
       return state;
@@ -87,7 +151,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     if (!hasApiKey(settings)) return state;
     run += 1;
     state = 'translated';
-    translate(run, settings.targetLanguage).catch(() => {});
+    activeRun = startRun(settings.targetLanguage);
     return state;
   }
 

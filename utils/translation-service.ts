@@ -1,6 +1,7 @@
 import { createConcurrencyLimiter } from './concurrency-limiter';
 import { chatCompletion } from './openrouter-chat';
 import { hasApiKey, type Settings } from './settings';
+import { translationCacheKey, type TranslationCache } from './translation-cache';
 import { buildTranslationPrompt, parseTranslations } from './translation-prompt';
 
 export interface SourceParagraph {
@@ -27,31 +28,52 @@ export const MAX_CONCURRENT_REQUESTS = 4;
 
 /**
  * The background creates one service for all tabs, so its limiter caps requests across tabs.
+ * Paragraphs found in `cache` are answered from it; only the misses go to OpenRouter.
  */
 export function createTranslationService(deps: {
   getSettings: () => Promise<Settings>;
+  cache: TranslationCache;
 }): TranslationService {
   const limiter = createConcurrencyLimiter(MAX_CONCURRENT_REQUESTS);
   return {
     async translate(request) {
       const settings = await deps.getSettings();
       if (!hasApiKey(settings)) throw new Error('No OpenRouter API key is set');
-      const texts = request.paragraphs.map((p) => p.text);
-      const content = await limiter.run(() =>
-        chatCompletion({
-          apiKey: settings.apiKey,
-          model: settings.model,
-          messages: buildTranslationPrompt({
-            targetLanguage: settings.targetLanguage,
-            title: request.title,
-            texts,
+      const keys = await Promise.all(
+        request.paragraphs.map((p) =>
+          translationCacheKey(p.text, settings.model, settings.targetLanguage),
+        ),
+      );
+      // A cache that cannot be read counts as all misses; translation still works without it.
+      const cached = await deps.cache
+        .getMany(keys)
+        .catch(() => keys.map(() => undefined));
+      const misses = request.paragraphs.flatMap((p, i) =>
+        cached[i] === undefined ? [{ index: i, text: p.text }] : [],
+      );
+      const result = [...cached];
+      if (misses.length > 0) {
+        const texts = misses.map((m) => m.text);
+        const content = await limiter.run(() =>
+          chatCompletion({
+            apiKey: settings.apiKey,
+            model: settings.model,
+            messages: buildTranslationPrompt({
+              targetLanguage: settings.targetLanguage,
+              title: request.title,
+              texts,
+            }),
           }),
-        }),
-      );
-      const translations = parseTranslations(content, texts.length);
-      return Object.fromEntries(
-        request.paragraphs.map((p, i) => [p.id, translations[i] as string]),
-      );
+        );
+        const translations = parseTranslations(content, texts.length);
+        misses.forEach((m, j) => (result[m.index] = translations[j]));
+        await deps.cache
+          .setMany(misses.map((m, j) => [keys[m.index] as string, translations[j] as string]))
+          .catch(() => {
+            // A failed write only means the next request for these paragraphs is not cached.
+          });
+      }
+      return Object.fromEntries(request.paragraphs.map((p, i) => [p.id, result[i] as string]));
     },
   };
 }

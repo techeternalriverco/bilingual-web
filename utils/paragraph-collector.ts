@@ -60,7 +60,21 @@ function ownText(element: Element): string {
 
 /** Returns the translatable paragraphs under `root`, in document order. */
 export function collectParagraphs(root: Element): Paragraph[] {
-  return [...root.querySelectorAll(BLOCK_SELECTOR)].flatMap((element) => {
+  return toParagraphs([...root.querySelectorAll(BLOCK_SELECTOR)]);
+}
+
+/**
+ * Returns the translatable paragraphs in a subtree added to the page: `root` itself when it is a
+ * paragraph, then those under it, by the same rules as `collectParagraphs`.
+ */
+export function collectParagraphsIncludingRoot(root: Element): Paragraph[] {
+  const candidates = [...root.querySelectorAll(BLOCK_SELECTOR)];
+  if (root.matches(BLOCK_SELECTOR)) candidates.unshift(root);
+  return toParagraphs(candidates);
+}
+
+function toParagraphs(candidates: Element[]): Paragraph[] {
+  return candidates.flatMap((element) => {
     if (element.closest(EXCLUDED_SELECTOR)) return [];
     const text = ownText(element).replace(/\s+/g, ' ').trim();
     return text ? [{ element, text }] : [];
