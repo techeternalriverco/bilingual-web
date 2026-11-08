@@ -3,10 +3,13 @@ import { isInTargetLanguage, type LanguageDetector } from './language-check';
 import {
   collectParagraphs,
   collectParagraphsIncludingRoot,
+  ERROR_ATTRIBUTE,
   TRANSLATION_ATTRIBUTE,
   type Paragraph,
 } from './paragraph-collector';
+import { failureMessage, messages } from './messages';
 import { hasApiKey, type Settings } from './settings';
+import { TranslationFailure, type Failure } from './translation-failure';
 import type { SourceParagraph, TranslateRequest, TranslateResponse } from './translation-service';
 
 export type PageState = 'original' | 'translated';
@@ -49,6 +52,20 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     inserted.add(element);
   }
 
+  function insertError(paragraph: Element, failure: Failure) {
+    const element = document.createElement('span');
+    element.setAttribute(ERROR_ATTRIBUTE, '');
+    element.style.display = 'block';
+    const text = document.createElement('span');
+    text.textContent = failureMessage(failure);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = messages.retry;
+    element.append(text, ' ', button);
+    paragraph.append(element);
+    inserted.add(element);
+  }
+
   /** Starts a translation run: paragraphs are sent only once they enter the viewport. */
   function startRun(targetLanguage: string): ActiveRun {
     const currentRun = run;
@@ -83,9 +100,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     }
 
     const batcher = createDebouncedBatcher<SourceParagraph>((batch) => {
-      translateBatch(isCurrent, batch, elements).catch(() => {
-        // A failed batch leaves only its own paragraphs untranslated.
-      });
+      void translateBatch(isCurrent, batch, elements);
     });
 
     function register(paragraphs: Paragraph[]) {
@@ -123,7 +138,20 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     batch: SourceParagraph[],
     elements: Map<string, Element>,
   ) {
-    const translations = await deps.translate({ title: document.title, paragraphs: batch });
+    let translations: TranslateResponse;
+    try {
+      translations = await deps.translate({ title: document.title, paragraphs: batch });
+    } catch (error) {
+      if (!isCurrent()) return;
+      // A failed batch shows an inline error on its own paragraphs only.
+      const failure: Failure =
+        error instanceof TranslationFailure ? error.toFailure() : { type: 'network' };
+      for (const { id } of batch) {
+        const element = elements.get(id);
+        if (element) insertError(element, failure);
+      }
+      return;
+    }
     if (!isCurrent()) return;
     for (const { id } of batch) {
       const text = translations[id];

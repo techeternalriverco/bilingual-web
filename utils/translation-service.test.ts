@@ -118,10 +118,69 @@ describe('translation service', () => {
     await expect(service().translate(request)).rejects.toThrow();
   });
 
-  it('fails the batch on a non-OK response', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('rate limited', { status: 429 })));
+  describe('typed failures', () => {
+    it.each([
+      [401, { type: 'invalidKey' }],
+      [403, { type: 'invalidKey' }],
+      [402, { type: 'insufficientCredits' }],
+      [429, { type: 'rateLimited' }],
+      [500, { type: 'http', status: 500 }],
+      [404, { type: 'http', status: 404 }],
+    ])('rejects HTTP %i as %o', async (status, expected) => {
+      vi.stubGlobal('fetch', vi.fn(async () => new Response('error', { status })));
 
-    await expect(service().translate(request)).rejects.toThrow();
+      await expect(service().translate(request)).rejects.toMatchObject(expected);
+    });
+
+    it('rejects a failed fetch as network', async () => {
+      vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))));
+
+      await expect(service().translate(request)).rejects.toMatchObject({ type: 'network' });
+    });
+
+    it('aborts a request still pending after 60 s and rejects it as network', async () => {
+      vi.useFakeTimers();
+      try {
+        let signal: AbortSignal | undefined;
+        vi.stubGlobal(
+          'fetch',
+          vi.fn(
+            (_url: string, init?: RequestInit) =>
+              new Promise<Response>((_resolve, reject) => {
+                signal = init?.signal ?? undefined;
+                signal?.addEventListener('abort', () => reject(signal?.reason));
+              }),
+          ),
+        );
+
+        // An empty in-memory cache: fake-indexeddb does not run under fake timers.
+        const result = createTranslationService({
+          getSettings: async () => settings,
+          cache: { getMany: async (keys) => keys.map(() => undefined), setMany: async () => {} },
+        }).translate(request);
+        const settled = vi.fn();
+        result.catch(settled);
+        await vi.advanceTimersByTimeAsync(59_999);
+        expect(settled).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1);
+
+        await expect(result).rejects.toMatchObject({ type: 'network' });
+        expect(signal?.aborted).toBe(true);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it.each([
+      ['too few items', completion('["你好，世界。"]')],
+      ['not a JSON array', completion('Sorry, I cannot help.')],
+      ['no message content', new Response(JSON.stringify({ choices: [] }), { status: 200 })],
+      ['a body that is not JSON', new Response('<html>', { status: 200 })],
+    ])('rejects a response with %s as badResponse', async (_, response) => {
+      vi.stubGlobal('fetch', vi.fn(async () => response));
+
+      await expect(service().translate(request)).rejects.toMatchObject({ type: 'badResponse' });
+    });
   });
 
   describe('concurrency limit', () => {

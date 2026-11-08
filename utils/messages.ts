@@ -1,4 +1,5 @@
 import type { TargetLanguage } from './languages';
+import type { Failure } from './translation-failure';
 
 /** All extension UI text. Later Specs add their strings here. */
 export const messages = {
@@ -18,6 +19,13 @@ export const messages = {
   notAvailableOnPage: 'Not available on this page.',
   toggleCommandDescription: 'Translate the page or show the original',
   modelListFailed: "Couldn't load the model list. Your saved model is kept.",
+  failureInvalidKey: 'Invalid OpenRouter API key.',
+  failureInsufficientCredits: 'OpenRouter credits exhausted.',
+  failureRateLimited: 'Rate limited by OpenRouter.',
+  failureHttp: (status: number) => `OpenRouter error (HTTP ${status}).`,
+  failureNetwork: 'Network error.',
+  failureBadResponse: 'Unexpected response from the model.',
+  retry: 'Retry',
   languageNames: {
     'zh-TW': 'Traditional Chinese (Taiwan)',
     'zh-CN': 'Simplified Chinese (China)',
@@ -29,3 +37,21 @@ export const messages = {
     de: 'German',
   } satisfies Record<TargetLanguage, string>,
 } as const;
+
+/** The inline error text for a failed batch. */
+export function failureMessage(failure: Failure): string {
+  switch (failure.type) {
+    case 'invalidKey':
+      return messages.failureInvalidKey;
+    case 'insufficientCredits':
+      return messages.failureInsufficientCredits;
+    case 'rateLimited':
+      return messages.failureRateLimited;
+    case 'http':
+      return messages.failureHttp(failure.status);
+    case 'network':
+      return messages.failureNetwork;
+    case 'badResponse':
+      return messages.failureBadResponse;
+  }
+}

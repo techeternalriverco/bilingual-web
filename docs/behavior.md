@@ -77,7 +77,7 @@ The options page offers a fixed list, each shown as its name followed by its cod
 
 - Paragraphs to translate are grouped, in the order they become visible, into batches of at most 20 paragraphs and at most 2,000 characters of source text. A single paragraph longer than 2,000 characters is sent alone.
 - Each batch is one OpenRouter request. At most 4 requests run at once across all tabs: the background service worker holds one shared limiter, and queued batches start as earlier ones settle.
-- A failed batch leaves only its own paragraphs untranslated and frees its slot; other batches still insert their translations.
+- A failed batch shows an inline error on its own paragraphs only (see Errors) and frees its slot; other batches still insert their translations.
 
 ### Translation cache
 
@@ -110,8 +110,23 @@ The options page offers a fixed list, each shown as its name followed by its cod
 - The extension never edits the original paragraph's text nodes or attributes. Paragraph ids and per-paragraph state live in memory (`Map`/`WeakMap`), never in the DOM.
 - Restore removes every inserted element, leaving the page's `body.innerHTML` byte-for-byte as it was before translating.
 - A translation that arrives after restore is dropped.
-- A failed batch (network error, non-OK response, or a reply that is not a JSON array of the right length) leaves its paragraphs untranslated.
+- A failed batch shows, in place of each of its paragraphs' translations, an inline error (see Errors). Restore removes the errors too.
 - The page `<head>`, including the title, is never translated.
+
+### Errors
+
+- The Translation service rejects a failed batch with a typed failure, and the type (plus the status for `http`) travels with the reply from the background to the content script. A reply that is missing or unrecognised, or an error that is not a typed failure, counts as `network`.
+- Each paragraph of the failed batch gets, as its last child, an inline error in place of its translation: a `span` with `display: block` and the attribute `data-bilingual-web-error`, holding the message and a "Retry" button. Like translations, error elements are never collected as paragraphs and their text is never sent.
+- An error for a translation run that was already restored is dropped. A failed batch writes nothing to the cache.
+
+| Type | Cause | Message |
+|---|---|---|
+| `invalidKey` | HTTP 401 or 403 | "Invalid OpenRouter API key." |
+| `insufficientCredits` | HTTP 402 | "OpenRouter credits exhausted." |
+| `rateLimited` | HTTP 429 | "Rate limited by OpenRouter." |
+| `http` | any other non-2xx status | "OpenRouter error (HTTP <status>)." |
+| `network` | `fetch` rejects, or the request is still pending after 60 s (aborted) | "Network error." |
+| `badResponse` | malformed output: no message content, a body that is not JSON, or not a JSON array of strings of the right length | "Unexpected response from the model." |
 
 ### Prompt
 

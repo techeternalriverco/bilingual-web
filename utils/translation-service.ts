@@ -2,6 +2,7 @@ import { createConcurrencyLimiter } from './concurrency-limiter';
 import { chatCompletion } from './openrouter-chat';
 import { hasApiKey, type Settings } from './settings';
 import { translationCacheKey, type TranslationCache } from './translation-cache';
+import { TranslationFailure } from './translation-failure';
 import { buildTranslationPrompt, parseTranslations } from './translation-prompt';
 
 export interface SourceParagraph {
@@ -19,7 +20,10 @@ export interface TranslateRequest {
 export type TranslateResponse = Record<string, string>;
 
 export interface TranslationService {
-  /** Translates one batch. Rejects when the batch fails; no partial result is returned. */
+  /**
+   * Translates one batch. Rejects with a `TranslationFailure` when the batch fails; no partial
+   * result is returned.
+   */
   translate(request: TranslateRequest): Promise<TranslateResponse>;
 }
 
@@ -38,7 +42,7 @@ export function createTranslationService(deps: {
   return {
     async translate(request) {
       const settings = await deps.getSettings();
-      if (!hasApiKey(settings)) throw new Error('No OpenRouter API key is set');
+      if (!hasApiKey(settings)) throw new TranslationFailure({ type: 'invalidKey' });
       const keys = await Promise.all(
         request.paragraphs.map((p) =>
           translationCacheKey(p.text, settings.model, settings.targetLanguage),
@@ -65,7 +69,7 @@ export function createTranslationService(deps: {
             }),
           }),
         );
-        const translations = parseTranslations(content, texts.length);
+        const translations = parseOrFail(content, texts.length);
         misses.forEach((m, j) => (result[m.index] = translations[j]));
         await deps.cache
           .setMany(misses.map((m, j) => [keys[m.index] as string, translations[j] as string]))
@@ -76,4 +80,12 @@ export function createTranslationService(deps: {
       return Object.fromEntries(request.paragraphs.map((p, i) => [p.id, result[i] as string]));
     },
   };
+}
+
+function parseOrFail(content: string, expectedLength: number): string[] {
+  try {
+    return parseTranslations(content, expectedLength);
+  } catch {
+    throw new TranslationFailure({ type: 'badResponse' });
+  }
 }

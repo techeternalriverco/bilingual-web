@@ -1,4 +1,4 @@
-Status: planned
+Status: implementing
 # Display modes, styles, and inline errors
 
 Brief: `briefs/2026-11-07/01-bilingual-web-v1.md`

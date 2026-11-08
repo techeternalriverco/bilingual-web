@@ -1,8 +1,13 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { createPageTranslator } from './page-translator';
-import { TRANSLATION_ATTRIBUTE } from './paragraph-collector';
-import type { TranslateRequest } from './translation-service';
+import { ERROR_ATTRIBUTE, TRANSLATION_ATTRIBUTE } from './paragraph-collector';
+import {
+  createTranslationService,
+  type TranslateRequest,
+  type TranslateResponse,
+} from './translation-service';
 import type { LanguageDetector } from './language-check';
+import { TranslationFailure } from './translation-failure';
 import { DEFAULT_SETTINGS, type Settings } from './settings';
 import {
   currentObserver,
@@ -30,7 +35,7 @@ const fakeDetector: LanguageDetector = {
 function setup(
   options: {
     settings?: Settings;
-    translate?: ReturnType<typeof echoService>;
+    translate?: Mock<(request: TranslateRequest) => Promise<TranslateResponse>>;
     detector?: LanguageDetector;
   } = {},
 ) {
@@ -52,6 +57,22 @@ function scrollAllIntoView() {
 
 function translations(): Element[] {
   return [...document.querySelectorAll(`[${TRANSLATION_ATTRIBUTE}]`)];
+}
+
+function errors(): Element[] {
+  return [...document.querySelectorAll(`[${ERROR_ATTRIBUTE}]`)];
+}
+
+/**
+ * The real Translation service with an empty in-memory cache, so tests can stub `fetch` and see
+ * the typed failure the page translator receives.
+ */
+function realService() {
+  const service = createTranslationService({
+    getSettings: async () => withKey,
+    cache: { getMany: async (keys) => keys.map(() => undefined), setMany: async () => {} },
+  });
+  return vi.fn((request: TranslateRequest) => service.translate(request));
 }
 
 beforeEach(() => {
@@ -460,6 +481,10 @@ describe('page translator', () => {
         (p) => p.querySelector(`[${TRANSLATION_ATTRIBUTE}]`) !== null,
       );
       expect(translated).toEqual([...Array(20).fill(false), ...Array(5).fill(true)]);
+      const errored = [...document.querySelectorAll('p')].map(
+        (p) => p.querySelector(`[${ERROR_ATTRIBUTE}]`) !== null,
+      );
+      expect(errored).toEqual([...Array(20).fill(true), ...Array(5).fill(false)]);
     });
   });
 
@@ -497,18 +522,80 @@ describe('page translator', () => {
     expect(document.body.innerHTML).toBe(snapshot);
   });
 
-  it('leaves the page untranslated when the batch fails', async () => {
-    document.body.innerHTML = '<p>Hello.</p>';
-    const snapshot = document.body.innerHTML;
-    const translate = vi.fn(() => Promise.reject(new Error('batch failed')));
-    const { translator } = setup({ translate });
+  describe('inline errors', () => {
+    it.each([
+      ['HTTP 401', () => Promise.resolve(new Response('', { status: 401 })), 'Invalid OpenRouter API key.'],
+      ['a rejected fetch', () => Promise.reject(new TypeError('Failed to fetch')), 'Network error.'],
+    ])('shows an inline error with Retry on each paragraph after %s', async (_, fetchImpl, message) => {
+      vi.stubGlobal('fetch', vi.fn(fetchImpl));
+      document.body.innerHTML = '<p>Hello.</p><p>World.</p>';
+      const { translator } = setup({ translate: realService() });
 
-    await translator.toggle();
-    scrollAllIntoView();
-    await vi.waitFor(() => expect(translate).toHaveBeenCalled());
-    await new Promise((resolve) => setTimeout(resolve, 0));
+      await translator.toggle();
+      scrollAllIntoView();
+      await vi.waitFor(() => expect(errors()).toHaveLength(2));
 
-    expect(document.body.innerHTML).toBe(snapshot);
+      for (const paragraph of document.querySelectorAll('p')) {
+        const error = paragraph.lastElementChild;
+        expect(error).toHaveAttribute(ERROR_ATTRIBUTE);
+        expect(error).toHaveTextContent(message);
+        expect(error?.querySelector('button')).toHaveTextContent('Retry');
+      }
+      expect(translations()).toHaveLength(0);
+    });
+
+    it('never collects or sends its own error elements', async () => {
+      document.body.innerHTML = '<p>Hello.</p>';
+      const translate = vi.fn(() => Promise.reject(new TranslationFailure({ type: 'rateLimited' })));
+      const { translator } = setup({ translate });
+
+      await translator.toggle();
+      scrollAllIntoView();
+      await vi.waitFor(() => expect(errors()).toHaveLength(1));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      scrollAllIntoView();
+      await new Promise((resolve) => setTimeout(resolve, 150));
+
+      expect(currentObserver()?.observed.size).toBe(0);
+      expect(translate).toHaveBeenCalledTimes(1);
+      expect(errors()[0]).toHaveTextContent('Rate limited by OpenRouter.');
+    });
+
+    it('removes every error on restore, leaving the body byte-for-byte', async () => {
+      document.body.innerHTML = '<p class="a">Hello <b>bold</b>.</p>\n<li>Item</li>';
+      const snapshot = document.body.innerHTML;
+      const translate = vi.fn(() =>
+        Promise.reject(new TranslationFailure({ type: 'http', status: 503 })),
+      );
+      const { translator } = setup({ translate });
+
+      await translator.toggle();
+      scrollAllIntoView();
+      await vi.waitFor(() => expect(errors()).toHaveLength(2));
+      expect(errors()[0]).toHaveTextContent('OpenRouter error (HTTP 503).');
+
+      await translator.toggle();
+      expect(document.body.innerHTML).toBe(snapshot);
+    });
+
+    it('drops an error that arrives after restore', async () => {
+      document.body.innerHTML = '<p>Hello.</p>';
+      const snapshot = document.body.innerHTML;
+      let fail: (error: unknown) => void = () => {};
+      const translate = vi.fn(
+        () => new Promise<TranslateResponse>((_resolve, reject) => (fail = reject)),
+      );
+      const { translator } = setup({ translate });
+
+      await translator.toggle();
+      scrollAllIntoView();
+      await vi.waitFor(() => expect(translate).toHaveBeenCalled());
+      await translator.toggle();
+      fail(new TranslationFailure({ type: 'network' }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(document.body.innerHTML).toBe(snapshot);
+    });
   });
 
   it('never sends the page head or title as a paragraph', async () => {

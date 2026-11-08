@@ -25,8 +25,11 @@ export interface Paragraph {
 
 const BLOCK_SELECTOR = BLOCK_TAGS.join(',');
 
-/** Marks every element the extension inserts into a page. */
+/** Marks every translation the extension inserts into a page. */
 export const TRANSLATION_ATTRIBUTE = 'data-bilingual-web-translation';
+
+/** Marks every inline error the extension inserts into a page in place of a translation. */
+export const ERROR_ATTRIBUTE = 'data-bilingual-web-error';
 
 /** Nothing inside these is ever collected or sent. */
 const EXCLUDED_SELECTOR = [
@@ -41,6 +44,7 @@ const EXCLUDED_SELECTOR = [
   'select',
   '[contenteditable]:not([contenteditable="false"])',
   `[${TRANSLATION_ATTRIBUTE}]`,
+  `[${ERROR_ATTRIBUTE}]`,
 ].join(',');
 
 /** Text of `element`'s text nodes and inline descendants, skipping nested block-tag children. */
