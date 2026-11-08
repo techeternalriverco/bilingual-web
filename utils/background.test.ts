@@ -1,13 +1,44 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { browser } from 'wxt/browser';
 import background from '@/entrypoints/background';
-import { requestPageSettings } from '@/utils/messaging';
+import { requestPageSettings, requestTranslation } from '@/utils/messaging';
 import { saveSettings } from '@/utils/settings';
 
+beforeEach(() => {
+  vi.spyOn(browser.storage.local, 'setAccessLevel').mockResolvedValue();
+  vi.spyOn(browser.commands.onCommand, 'addListener').mockImplementation(() => {});
+});
+
 describe('background startup', () => {
+  it('restricts local storage to trusted contexts before registering listeners', () => {
+    const runtimeListener = vi.spyOn(browser.runtime.onMessage, 'addListener');
+    background.main();
+
+    expect(browser.storage.local.setAccessLevel).toHaveBeenCalledExactlyOnceWith({
+      accessLevel: 'TRUSTED_CONTEXTS',
+    });
+    expect(browser.storage.local.setAccessLevel).toHaveBeenCalledBefore(runtimeListener);
+    expect(browser.storage.local.setAccessLevel).toHaveBeenCalledBefore(vi.mocked(browser.commands.onCommand.addListener));
+  });
+
+  it('logs a restriction failure but still serves settings, translation, and commands', async () => {
+    const error = new Error('Storage access restriction failed');
+    // Keep the rejected platform promise observed while checking the background's own handler.
+    const failed = Promise.reject(error);
+    void failed.catch(() => {});
+    vi.mocked(browser.storage.local.setAccessLevel).mockImplementation(() => failed);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    background.main();
+
+    await vi.waitFor(() => expect(log).toHaveBeenCalledWith('Failed to restrict local storage access', error));
+    expect((await requestPageSettings()).hasApiKey).toBe(false);
+    await expect(requestTranslation({ title: 'Title', paragraphs: [{ id: '0', text: 'Hello.' }] }))
+      .rejects.toMatchObject({ failure: { type: 'invalidKey' } });
+    expect(browser.commands.onCommand.addListener).toHaveBeenCalledOnce();
+  });
+
   it('serves key-free settings to content scripts', async () => {
     await saveSettings({ apiKey: 'sk-or-secret' });
-    vi.spyOn(browser.commands.onCommand, 'addListener').mockImplementation(() => {});
     background.main();
 
     const settings = await requestPageSettings();

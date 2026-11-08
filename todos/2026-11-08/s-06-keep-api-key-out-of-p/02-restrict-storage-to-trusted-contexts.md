@@ -1,4 +1,4 @@
-Status: ready_for_agent
+Status: completed
 # 02: Restrict extension storage to trusted contexts on every background start
 
 **What to build:** Every time the background service worker starts, it restricts `chrome.storage.local` to the extension's trusted contexts (background, popup, options), so a content script calling `chrome.storage.local.get` fails or gets nothing. Translation keeps working because, after Ticket 01, the content script reads nothing from storage.
@@ -11,14 +11,25 @@ Per the Spec: the background calls `browser.storage.local.setAccessLevel({ acces
 
 **Blocked by:** 01 (the content script must stop reading storage before storage is closed to it).
 
-- [ ] A test spies on `browser.storage.local.setAccessLevel` with `vi.spyOn` (WXT's fake browser does not implement it), calls the background default export's `main()`, and sees one call with `{ accessLevel: 'TRUSTED_CONTEXTS' }` before the other listeners are registered.
-- [ ] When `setAccessLevel` rejects, the error is logged and the translate-request listener and command listener are still registered.
-- [ ] `pnpm build` still succeeds (no top-level `browser.*` call).
-- [ ] `docs/behavior.md` states the trusted-contexts rule and the accepted unencrypted local-storage risk.
+- [x] A test spies on `browser.storage.local.setAccessLevel` with `vi.spyOn` (WXT's fake browser does not implement it), calls the background default export's `main()`, and sees one call with `{ accessLevel: 'TRUSTED_CONTEXTS' }` before the other listeners are registered.
+- [x] When `setAccessLevel` rejects, the error is logged and the translate-request listener and command listener are still registered.
+- [x] `pnpm build` still succeeds (no top-level `browser.*` call).
+- [x] `docs/behavior.md` states the trusted-contexts rule and the accepted unencrypted local-storage risk.
 
 **Validation:**
 - `pnpm compile` — type check passes.
 - `pnpm test` — new background test (both criteria above) passes, plus all existing tests.
 - `grep -q 'TRUSTED_CONTEXTS\|trusted contexts' docs/behavior.md && grep -qi 'unencrypted' docs/behavior.md` — behavior doc records the rule and the risk.
 - `pnpm check:zip` — the extension builds and zips.
+
+## Validation results
+
+- TDD: restriction-order test failed before the first startup statement was added, then passed. Rejection/logging test failed before the catch handler, then passed.
+- `pnpm compile`: passed.
+- `pnpm test`: 270 tests passed across 15 files.
+- `pnpm build`: Chrome Manifest V3 build passed; no build-time browser API call.
+- Behavior-document grep checks: passed.
+- `pnpm check:zip`: passed; Manifest V3 ZIP validated.
+- Independent validation evidence: `result:validate-ticket-01#3`.
+- Real Chrome manual checks have not been run; tracked as `2026-11-08-s-06-keep-api-key-out-of-p-01` in `backlog/backlog.jsonl` (backlog commit `9187601`).
 - Manual (after merge, recorded as untested if not run): in real Chrome with the unpacked build, in a page's DevTools select the extension's content-script context, run `chrome.storage.local.get(null)` and see it fail or return nothing; confirm toggle, hover, and a popup style change still work on an open page.

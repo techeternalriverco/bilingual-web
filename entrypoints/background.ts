@@ -6,6 +6,9 @@ import { createIndexedDbTranslationCache } from '@/utils/translation-cache';
 import { createTranslationService } from '@/utils/translation-service';
 
 export default defineBackground(() => {
+  void browser.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' }).catch((error: unknown) => {
+    console.error('Failed to restrict local storage access', error);
+  });
   listenForPageSettings({ getSettings, watchSettings });
   listenForTranslateRequests(
     createTranslationService({ getSettings, cache: createIndexedDbTranslationCache() }),

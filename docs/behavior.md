@@ -6,7 +6,7 @@ Lasting product rules for bilingual-web. When a change adds or modifies a rule, 
 
 Settings types, defaults, and pure helpers live in `utils/settings-values.ts`. The background, popup, and options page use `utils/settings.ts` for storage; the content script uses the background's page-settings channel.
 
-- **Storage:** `chrome.storage.local` only, under the key `settings`. Settings never leave the user's machine except as the OpenRouter request itself.
+- **Storage:** `chrome.storage.local` only, under the key `settings`, readable only by trusted extension contexts (background, popup, and options). Settings never leave the user's machine except as the OpenRouter request itself.
 - **Defaults:** a field that has never been saved reads as its default.
 
 | Field | Type | Default | Meaning |
@@ -22,6 +22,8 @@ Settings types, defaults, and pure helpers live in `utils/settings-values.ts`. T
 
 ## Settings access
 
+- On every background service-worker start, the extension restricts `chrome.storage.local` to `TRUSTED_CONTEXTS`: only the background, popup, and options page may read it. Content-script storage reads fail or return nothing. A restriction failure is logged to the background console without stopping the remaining background startup.
+- The API key is stored unencrypted in the local Chrome profile. This is an accepted risk for a client-only extension: the options page advises setting a credit limit on the key at OpenRouter to limit the cost of a leak.
 - The content script receives only `PageSettings`: all settings except `apiKey`, plus a boolean `hasApiKey`. It never receives the key and never reads extension storage.
 - The background answers page-settings requests and pushes fresh page settings to every open tab whenever settings change. Popup and options saves apply live without reloading pages, including the key being set or cleared, language, model, display, hover, and site-rule settings. A site's rule in effect still changes only on the next page load.
 - An unanswered page-settings request (rejected or invalid reply) is retried once. If both attempts fail, the page follows the default site rule and toggle and hover send nothing.
