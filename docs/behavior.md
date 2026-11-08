@@ -83,7 +83,7 @@ The options page offers a fixed list, each shown as its name followed by its cod
 
 - While the page is translated, a `MutationObserver` on `document.body` picks up content added later (infinite scroll, SPA navigation). It is not active while the page shows the original.
 - Added subtrees go through the same paragraph rules (tag list, own text, exclusions) and the same viewport gating and target-language skip as the initial page. A paragraph already watched is not watched twice.
-- The extension's own inserted translation nodes are never collected, so inserting a translation does not retrigger collection.
+- The extension's own inserted translations, errors, and spinners are never collected, so inserting them does not retrigger collection.
 - Restore stops the `MutationObserver` together with the viewport observer, so content added after restore is ignored.
 
 ### Batches and concurrency
@@ -187,7 +187,7 @@ The options page offers a fixed list, each shown as its name followed by its cod
 - The options page holds the hover controls: a "Hover translation" on/off switch (`hoverEnabled`, on by default) and a "Hover modifier key" choice of Shift, Alt, or Ctrl (`hoverModifier`, Shift by default). Each change is saved at once.
 - A modifier pressed while focus is in an editable field (`input`, `textarea`, `select`, `[contenteditable]`) is typing and triggers nothing. The paragraph under the pointer is forgotten when the pointer leaves the page or the page scrolls, until the pointer moves again.
 - Only the modifier currently in settings counts; the content script follows settings changes live, so switching to Alt makes Shift stop and Alt start, and turning hover off stops it, without reloading the page.
-- The paragraph is the nearest block-tag element containing the pointer, by the same rules as page translation (tag list, own text, exclusions). Over excluded content (for example inline `code`, an `input`, or `.notranslate`) or over the extension's own translations and errors, nothing is sent.
+- The paragraph is the nearest block-tag element containing the pointer, by the same rules as page translation (tag list, own text, exclusions). Over excluded content (for example inline `code`, an `input`, or `.notranslate`) or over the extension's own translations, errors, and spinners, nothing is sent.
 - A hover paragraph takes the same path as page translation: key gate (no key, nothing is sent), target-language skip, the 100 ms batcher, the cache, rendering in the current display mode and style, and inline errors with Retry.
 - A paragraph is sent at most once: hovering a paragraph already translated, pending, or showing an error (by hover or by the page toggle) sends nothing. Use Retry on an error.
 - Hover translations do not change the page state: the page still counts as showing the original, so the popup reads "Translate page". Toggling then translates the rest of the page and never re-sends a hover-translated paragraph.
