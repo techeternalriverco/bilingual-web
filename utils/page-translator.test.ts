@@ -1,0 +1,146 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createPageTranslator, TRANSLATION_ATTRIBUTE, type TranslateRequest } from './page-translator';
+import { DEFAULT_SETTINGS, type Settings } from './settings';
+
+const withKey: Settings = { ...DEFAULT_SETTINGS, apiKey: 'sk-or-123' };
+
+/** A stub translation service that "translates" each paragraph to `[zh] <text>`. */
+function echoService() {
+  return vi.fn(async (request: TranslateRequest) =>
+    Object.fromEntries(request.paragraphs.map((p) => [p.id, `[zh] ${p.text}`])),
+  );
+}
+
+function setup(options: { settings?: Settings; translate?: ReturnType<typeof echoService> } = {}) {
+  const translate = options.translate ?? echoService();
+  const translator = createPageTranslator({
+    document,
+    getSettings: async () => options.settings ?? withKey,
+    translate,
+  });
+  return { translator, translate };
+}
+
+function translations(): Element[] {
+  return [...document.querySelectorAll(`[${TRANSLATION_ATTRIBUTE}]`)];
+}
+
+beforeEach(() => {
+  document.head.innerHTML = '<title>Page title</title>';
+  document.body.innerHTML = '';
+});
+
+describe('page translator', () => {
+  it('inserts one translation as the last child of each paragraph', async () => {
+    document.body.innerHTML = '<p>Hello <em>world</em>.</p><p>Second.</p>';
+    const { translator } = setup();
+
+    expect(await translator.toggle()).toBe('translated');
+
+    await vi.waitFor(() => expect(translations()).toHaveLength(2));
+    const [first, second] = [...document.querySelectorAll('p')];
+    expect(first?.lastElementChild).toHaveAttribute(TRANSLATION_ATTRIBUTE);
+    expect(first?.lastElementChild).toHaveTextContent('[zh] Hello world.');
+    expect(first?.lastElementChild).toHaveStyle({ display: 'block' });
+    expect(second?.lastElementChild).toHaveTextContent('[zh] Second.');
+  });
+
+  it('restores the original body byte-for-byte when toggled again', async () => {
+    document.body.innerHTML =
+      '<article class="post">\n  <p id="a" data-x="1">Hello <a href="/x">link</a>.</p>\n  <p>  Spaced   text </p>\n</article>';
+    const snapshot = document.body.innerHTML;
+    const { translator } = setup();
+
+    await translator.toggle();
+    await vi.waitFor(() => expect(translations()).toHaveLength(2));
+
+    expect(await translator.toggle()).toBe('original');
+    expect(translations()).toHaveLength(0);
+    expect(document.body.innerHTML).toBe(snapshot);
+  });
+
+  it('inserts nothing when a translation arrives after restore', async () => {
+    document.body.innerHTML = '<p>Hello.</p>';
+    const snapshot = document.body.innerHTML;
+    let respond: (value: Record<string, string>) => void = () => {};
+    const translate = vi.fn(
+      () => new Promise<Record<string, string>>((resolve) => (respond = resolve)),
+    );
+    const { translator } = setup({ translate });
+
+    await translator.toggle();
+    await vi.waitFor(() => expect(translate).toHaveBeenCalled());
+    await translator.toggle();
+    respond({ '0': '[zh] Hello.' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(document.body.innerHTML).toBe(snapshot);
+  });
+
+  it.each([
+    ['empty', ''],
+    ['whitespace-only', '   '],
+  ])('does nothing and sends nothing with an %s key', async (_, apiKey) => {
+    document.body.innerHTML = '<p>Hello.</p>';
+    const snapshot = document.body.innerHTML;
+    const { translator, translate } = setup({ settings: { ...withKey, apiKey } });
+
+    expect(await translator.toggle()).toBe('original');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(translate).not.toHaveBeenCalled();
+    expect(document.body.innerHTML).toBe(snapshot);
+  });
+
+  it('leaves the page untranslated when the batch fails', async () => {
+    document.body.innerHTML = '<p>Hello.</p>';
+    const snapshot = document.body.innerHTML;
+    const translate = vi.fn(() => Promise.reject(new Error('batch failed')));
+    const { translator } = setup({ translate });
+
+    await translator.toggle();
+    await vi.waitFor(() => expect(translate).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(document.body.innerHTML).toBe(snapshot);
+  });
+
+  it('never sends the page head or title as a paragraph', async () => {
+    document.head.innerHTML = '<title>Page title</title><meta name="x" content="y">';
+    document.body.innerHTML = '<p>Body text.</p>';
+    const { translator, translate } = setup();
+
+    await translator.toggle();
+    await vi.waitFor(() => expect(translate).toHaveBeenCalled());
+
+    const request = translate.mock.calls[0]?.[0];
+    expect(request?.title).toBe('Page title');
+    expect(request?.paragraphs.map((p) => p.text)).toEqual(['Body text.']);
+    expect(document.title).toBe('Page title');
+  });
+
+  it('handles two rapid toggles as translate then restore', async () => {
+    document.body.innerHTML = '<p>Hello.</p>';
+    const snapshot = document.body.innerHTML;
+    const { translator } = setup();
+
+    const states = await Promise.all([translator.toggle(), translator.toggle()]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(states).toEqual(['translated', 'original']);
+    expect(document.body.innerHTML).toBe(snapshot);
+  });
+
+  it('translates again after a restore', async () => {
+    document.body.innerHTML = '<p>Hello.</p>';
+    const { translator } = setup();
+
+    await translator.toggle();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    await translator.toggle();
+    expect(await translator.toggle()).toBe('translated');
+
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    expect(document.querySelector('p')).toHaveTextContent('Hello.[zh] Hello.');
+  });
+});

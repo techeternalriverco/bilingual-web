@@ -13,6 +13,7 @@ export const messages = {
   saved: 'Saved.',
   modelLabel: 'Model',
   targetLanguageLabel: 'Target language',
+  toggleCommandDescription: 'Translate the page or show the original',
   modelListFailed: "Couldn't load the model list. Your saved model is kept.",
   languageNames: {
     'zh-TW': 'Traditional Chinese (Taiwan)',

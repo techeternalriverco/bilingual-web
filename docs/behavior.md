@@ -47,7 +47,34 @@ The options page offers a fixed list, each shown as its name followed by its cod
 ## Extension surfaces
 
 - The popup and options pages use React. The content script is plain TypeScript and adds no UI framework to host pages.
-- Permissions: `storage` and the host permission `https://openrouter.ai/*`. Later Specs extend the permissions and the content script's `matches`.
+- Permissions: `storage` and the host permission `https://openrouter.ai/*`.
+- The content script runs on `http://*/*` and `https://*/*` at `document_idle`. Content scripts never call OpenRouter; the background service worker sends every request.
+
+## Page translation
+
+### Toggle
+
+- One toggle translates the page or, when it is translated, restores the original. It is triggered by the keyboard command (suggested key `Alt+A`, rebindable at `chrome://extensions/shortcuts`).
+- The command sends the toggle to the active tab's content script. When no content script answers (`chrome://` pages, the Web Store, tabs opened before the extension loaded), nothing happens.
+- Key gate: the toggle checks `hasApiKey` first. With no key it does nothing and sends no request.
+- Toggling translates every collected paragraph at once.
+
+### Insertion and restore
+
+- Each translation is appended as the paragraph's last child: a `span` with `display: block` and the attribute `data-bilingual-web-translation`, so it renders under the original text and stays valid inside `li`, `td`, and headings.
+- The extension never edits the original paragraph's text nodes or attributes. Paragraph ids and per-paragraph state live in memory (`Map`/`WeakMap`), never in the DOM.
+- Restore removes every inserted element, leaving the page's `body.innerHTML` byte-for-byte as it was before translating.
+- A translation that arrives after restore is dropped.
+- A failed batch (network error, non-OK response, or a reply that is not a JSON array of the right length) leaves its paragraphs untranslated.
+- The page `<head>`, including the title, is never translated.
+
+### Prompt
+
+- One fixed system prompt. It names the target language (name and code, for example "German (de)") and tells the model to detect each paragraph's source language itself; the user never picks a source language.
+- When the target is `zh-TW`, it asks for Traditional Chinese in Taiwan usage: Taiwan vocabulary and Taiwan punctuation.
+- It includes the page title as context only.
+- The paragraphs go in as a numbered JSON array of `{"n": number, "text": string}`. The model must reply with a JSON array of strings of the same length, in order; a reply wrapped in a Markdown code fence is accepted. Any other reply fails that batch.
+- Requests go to `https://openrouter.ai/api/v1/chat/completions` with the saved key and model.
 
 ## UI text
 
