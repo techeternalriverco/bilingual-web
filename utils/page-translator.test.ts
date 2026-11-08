@@ -4,6 +4,11 @@ import { TRANSLATION_ATTRIBUTE } from './paragraph-collector';
 import type { TranslateRequest } from './translation-service';
 import type { LanguageDetector } from './language-check';
 import { DEFAULT_SETTINGS, type Settings } from './settings';
+import {
+  currentObserver,
+  installFakeIntersectionObserver,
+  intersect,
+} from './testing/fake-intersection-observer';
 
 const withKey: Settings = { ...DEFAULT_SETTINGS, apiKey: 'sk-or-123' };
 
@@ -39,6 +44,12 @@ function setup(
   return { translator, translate };
 }
 
+/** Reports every paragraph the translator is observing as intersecting the viewport. */
+function scrollAllIntoView() {
+  const observer = currentObserver();
+  if (observer) observer.report([...observer.observed]);
+}
+
 function translations(): Element[] {
   return [...document.querySelectorAll(`[${TRANSLATION_ATTRIBUTE}]`)];
 }
@@ -46,6 +57,113 @@ function translations(): Element[] {
 beforeEach(() => {
   document.head.innerHTML = '<title>Page title</title>';
   document.body.innerHTML = '';
+  installFakeIntersectionObserver();
+});
+
+describe('viewport gating', () => {
+  it('never sends a paragraph that is not reported intersecting', async () => {
+    document.body.innerHTML = '<p>Visible.</p><p>Below the fold.</p>';
+    const { translator, translate } = setup();
+
+    await translator.toggle();
+    await vi.waitFor(() => expect(currentObserver()?.observed.size).toBe(2));
+    intersect(document.querySelectorAll('p')[0]!);
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 150));
+
+    const sent = translate.mock.calls.flatMap(([r]) => r.paragraphs.map((p) => p.text));
+    expect(sent).toEqual(['Visible.']);
+  });
+
+  it('watches the viewport with a 200px vertical root margin', async () => {
+    document.body.innerHTML = '<p>Hello.</p>';
+    const { translator } = setup();
+
+    await translator.toggle();
+
+    expect(currentObserver()?.rootMargin).toBe('200px 0px');
+  });
+
+  it('sends paragraphs that become visible together in one batch after 100 ms', async () => {
+    vi.useFakeTimers();
+    try {
+      document.body.innerHTML = '<p>One.</p><p>Two.</p><p>Three.</p>';
+      const { translator, translate } = setup();
+
+      await translator.toggle();
+      const [one, two] = [...document.querySelectorAll('p')];
+      intersect(one!);
+      await vi.advanceTimersByTimeAsync(50);
+      intersect(two!);
+      await vi.advanceTimersByTimeAsync(99);
+      expect(translate).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect(translate.mock.calls.map(([r]) => r.paragraphs.map((p) => p.text))).toEqual([
+        ['One.', 'Two.'],
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('sends a full batch at once without waiting for the debounce', async () => {
+    vi.useFakeTimers();
+    try {
+      document.body.innerHTML = Array.from({ length: 23 }, (_, i) => `<p>Line ${i}.</p>`).join('');
+      const { translator, translate } = setup();
+
+      await translator.toggle();
+      intersect(...document.querySelectorAll('p'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(translate.mock.calls.map(([r]) => r.paragraphs.length)).toEqual([20]);
+
+      await vi.advanceTimersByTimeAsync(100);
+      expect(translate.mock.calls.map(([r]) => r.paragraphs.length)).toEqual([20, 3]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('sends a paragraph only once when it scrolls out and back in', async () => {
+    document.body.innerHTML = '<p>Hello.</p>';
+    const { translator, translate } = setup();
+
+    await translator.toggle();
+    const paragraph = document.querySelector('p')!;
+    intersect(paragraph);
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    currentObserver()?.report([paragraph], false);
+    intersect(paragraph);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+
+    expect(translate).toHaveBeenCalledTimes(1);
+    expect(translations()).toHaveLength(1);
+  });
+
+  it('stops watching on restore and drops paragraphs still waiting to be sent', async () => {
+    vi.useFakeTimers();
+    try {
+      document.body.innerHTML = '<p>Waiting.</p><p>Later.</p>';
+      const snapshot = document.body.innerHTML;
+      const { translator, translate } = setup();
+
+      await translator.toggle();
+      const observer = currentObserver()!;
+      const [waiting, later] = [...document.querySelectorAll('p')];
+      intersect(waiting!);
+      await vi.advanceTimersByTimeAsync(50);
+      await translator.toggle();
+      observer.report([later!]);
+      await vi.advanceTimersByTimeAsync(500);
+
+      expect(observer.disconnected).toBe(true);
+      expect(translate).not.toHaveBeenCalled();
+      expect(document.body.innerHTML).toBe(snapshot);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('page translator', () => {
@@ -54,6 +172,7 @@ describe('page translator', () => {
     const { translator } = setup();
 
     expect(await translator.toggle()).toBe('translated');
+    scrollAllIntoView();
 
     await vi.waitFor(() => expect(translations()).toHaveLength(2));
     const [first, second] = [...document.querySelectorAll('p')];
@@ -70,6 +189,7 @@ describe('page translator', () => {
     const { translator } = setup();
 
     await translator.toggle();
+    scrollAllIntoView();
     await vi.waitFor(() => expect(translations()).toHaveLength(2));
 
     expect(await translator.toggle()).toBe('original');
@@ -89,6 +209,7 @@ describe('page translator', () => {
     const { translator, translate } = setup();
 
     await translator.toggle();
+    scrollAllIntoView();
     await vi.waitFor(() => expect(translations()).toHaveLength(8));
 
     const sent = translate.mock.calls.flatMap(([request]) => request.paragraphs.map((p) => p.text));
@@ -105,6 +226,7 @@ describe('page translator', () => {
     expect(document.querySelector('li li')?.lastElementChild).toHaveTextContent('[zh] Sub item');
 
     await translator.toggle();
+    scrollAllIntoView();
     expect(document.body.innerHTML).toBe(snapshot);
   });
 
@@ -113,9 +235,11 @@ describe('page translator', () => {
     const { translator, translate } = setup();
 
     await translator.toggle();
+    scrollAllIntoView();
     await vi.waitFor(() => expect(translations()).toHaveLength(2));
     await translator.toggle();
     await translator.toggle();
+    scrollAllIntoView();
     await vi.waitFor(() => expect(translations()).toHaveLength(2));
 
     const sent = translate.mock.calls.flatMap(([request]) => request.paragraphs.map((p) => p.text));
@@ -128,6 +252,7 @@ describe('page translator', () => {
       const { translator, translate } = setup();
 
       await translator.toggle();
+      scrollAllIntoView();
       await vi.waitFor(() => expect(translations()).toHaveLength(2));
 
       const sent = translate.mock.calls.flatMap(([r]) => r.paragraphs.map((p) => p.text));
@@ -140,6 +265,7 @@ describe('page translator', () => {
       const { translator, translate } = setup();
 
       expect(await translator.toggle()).toBe('translated');
+      scrollAllIntoView();
       await new Promise((resolve) => setTimeout(resolve, 0));
 
       expect(translate).not.toHaveBeenCalled();
@@ -153,6 +279,7 @@ describe('page translator', () => {
       const { translator, translate } = setup({ detector });
 
       await translator.toggle();
+      scrollAllIntoView();
       await vi.waitFor(() => expect(translations()).toHaveLength(1));
 
       expect(translate.mock.calls[0]?.[0].paragraphs.map((p) => p.text)).toEqual(['中文。']);
@@ -163,6 +290,7 @@ describe('page translator', () => {
       const { translator, translate } = setup({ settings: { ...withKey, targetLanguage: 'en' } });
 
       await translator.toggle();
+      scrollAllIntoView();
       await vi.waitFor(() => expect(translations()).toHaveLength(1));
 
       expect(translate.mock.calls[0]?.[0].paragraphs.map((p) => p.text)).toEqual(['中文。']);
@@ -175,6 +303,7 @@ describe('page translator', () => {
       const { translator, translate } = setup();
 
       await translator.toggle();
+      scrollAllIntoView();
       await vi.waitFor(() => expect(translations()).toHaveLength(45));
 
       expect(translate.mock.calls.map(([r]) => r.paragraphs.length)).toEqual([20, 20, 5]);
@@ -191,6 +320,7 @@ describe('page translator', () => {
       const { translator } = setup({ translate });
 
       await translator.toggle();
+      scrollAllIntoView();
       await vi.waitFor(() => expect(translations()).toHaveLength(5));
       await new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -211,6 +341,7 @@ describe('page translator', () => {
     const { translator } = setup({ translate });
 
     await translator.toggle();
+    scrollAllIntoView();
     await vi.waitFor(() => expect(translate).toHaveBeenCalled());
     await translator.toggle();
     respond({ '0': '[zh] Hello.' });
@@ -241,6 +372,7 @@ describe('page translator', () => {
     const { translator } = setup({ translate });
 
     await translator.toggle();
+    scrollAllIntoView();
     await vi.waitFor(() => expect(translate).toHaveBeenCalled());
     await new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -253,6 +385,7 @@ describe('page translator', () => {
     const { translator, translate } = setup();
 
     await translator.toggle();
+    scrollAllIntoView();
     await vi.waitFor(() => expect(translate).toHaveBeenCalled());
 
     const request = translate.mock.calls[0]?.[0];
@@ -278,9 +411,11 @@ describe('page translator', () => {
     const { translator } = setup();
 
     await translator.toggle();
+    scrollAllIntoView();
     await vi.waitFor(() => expect(translations()).toHaveLength(1));
     await translator.toggle();
     expect(await translator.toggle()).toBe('translated');
+    scrollAllIntoView();
 
     await vi.waitFor(() => expect(translations()).toHaveLength(1));
     expect(document.querySelector('p')).toHaveTextContent('Hello.[zh] Hello.');

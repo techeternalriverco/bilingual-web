@@ -1,4 +1,4 @@
-Status: planned
+Status: implementing
 # Lazy, dynamic, and cached translation
 
 Brief: `briefs/2026-11-07/01-bilingual-web-v1.md`

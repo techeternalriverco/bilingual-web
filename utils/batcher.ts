@@ -24,3 +24,43 @@ export function toBatches<T extends { text: string }>(paragraphs: T[]): T[][] {
   if (current.length > 0) batches.push(current);
   return batches;
 }
+
+/** Pending paragraphs are flushed this long after the last one arrives. */
+export const BATCH_DEBOUNCE_MS = 100;
+
+/**
+ * Collects paragraphs as they arrive and hands them to `send` as batches: full batches go out
+ * at once, the remainder after a 100 ms debounce. `cancel` drops everything still pending.
+ */
+export function createDebouncedBatcher<T extends { text: string }>(send: (batch: T[]) => void) {
+  let pending: T[] = [];
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  function flush() {
+    timer = undefined;
+    const batches = toBatches(pending);
+    pending = [];
+    batches.forEach(send);
+  }
+
+  return {
+    add(paragraph: T) {
+      pending.push(paragraph);
+      const batches = toBatches(pending);
+      const last = batches.at(-1) ?? [];
+      // Every batch but the last is full; the last is full once it holds the paragraph limit.
+      const full = last.length === MAX_BATCH_PARAGRAPHS ? batches : batches.slice(0, -1);
+      if (full.length > 0) {
+        pending = full.length === batches.length ? [] : last;
+        full.forEach(send);
+      }
+      clearTimeout(timer);
+      timer = pending.length > 0 ? setTimeout(flush, BATCH_DEBOUNCE_MS) : undefined;
+    },
+    cancel() {
+      clearTimeout(timer);
+      timer = undefined;
+      pending = [];
+    },
+  };
+}
