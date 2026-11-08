@@ -79,6 +79,15 @@ The options page offers a fixed list, each shown as its name followed by its cod
 - Each batch is one OpenRouter request. At most 4 requests run at once across all tabs: the background service worker holds one shared limiter, and queued batches start as earlier ones settle.
 - A failed batch leaves only its own paragraphs untranslated and frees its slot; other batches still insert their translations.
 
+### Translation cache
+
+- The background Translation service owns the cache. It lives in IndexedDB at the extension origin (database `bilingual-web`, store `translations`), so it survives page reloads and browser restarts and never touches the host page's storage.
+- Key: a SHA-256 hash of the source text + model + target language. Switching model or target language gets fresh translations.
+- The cache is looked up for every paragraph of a batch before the OpenRouter request. Cached paragraphs are answered from it and only the misses are sent; a batch that is fully cached sends no request and takes no concurrency slot.
+- Translations from a successful request are written after that batch. A failed batch writes nothing.
+- If the cache cannot be read or written, translation still works: a read failure counts as all misses, and a write failure is ignored.
+- No eviction and no UI in v1.
+
 ### Paragraphs
 
 - The whole of `document.body` is considered; there is no main-content detection. `<head>` is never walked.
