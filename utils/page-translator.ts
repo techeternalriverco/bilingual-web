@@ -10,7 +10,7 @@ import {
 import { failureMessage, messages } from './messages';
 import { createPageDisplay, type DisplayOptions } from './page-display';
 import { hasApiKey, type Settings } from './settings';
-import { TranslationFailure, type Failure } from './translation-failure';
+import { toFailure, type Failure } from './translation-failure';
 import type { SourceParagraph, TranslateRequest, TranslateResponse } from './translation-service';
 
 export type PageState = 'original' | 'translated';
@@ -150,6 +150,11 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       shownErrors.delete(element);
     }
 
+    function showError(element: Element, failure: Failure) {
+      clearError(element);
+      shownErrors.set(element, insertError(element, failure, () => retry(element)));
+    }
+
     async function translateBatch(batch: SourceParagraph[]) {
       let translations: TranslateResponse;
       try {
@@ -157,13 +162,10 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       } catch (error) {
         if (!isCurrent()) return;
         // A failed batch shows an inline error on its own paragraphs only.
-        const failure: Failure =
-          error instanceof TranslationFailure ? error.toFailure() : { type: 'network' };
+        const failure = toFailure(error);
         for (const { id } of batch) {
           const element = elements.get(id);
-          if (!element) continue;
-          clearError(element);
-          shownErrors.set(element, insertError(element, failure, () => retry(element)));
+          if (element) showError(element, failure);
         }
         return;
       }
@@ -171,7 +173,12 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       for (const { id } of batch) {
         const text = translations[id];
         const element = elements.get(id);
-        if (text === undefined || !element) continue;
+        if (!element) continue;
+        // A paragraph missing from a successful reply gets an error, so its Retry stays usable.
+        if (text === undefined) {
+          showError(element, { type: 'badResponse' });
+          continue;
+        }
         clearError(element);
         insertTranslation(element, text);
         display.markTranslated(element);

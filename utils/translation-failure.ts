@@ -1,41 +1,28 @@
-/** Why a batch failed. See docs/behavior.md, Errors. */
-export type FailureType =
-  | 'invalidKey'
-  | 'insufficientCredits'
-  | 'rateLimited'
-  | 'http'
-  | 'network'
-  | 'badResponse';
-
-/** A batch failure as it travels from the background to the content script. */
-export type Failure = { type: Exclude<FailureType, 'http'> } | { type: 'http'; status: number };
-
-const FAILURE_TYPES: readonly FailureType[] = [
+/** Every way a batch can fail. See docs/behavior.md, Errors. */
+export const FAILURE_TYPES = [
   'invalidKey',
   'insufficientCredits',
   'rateLimited',
   'http',
   'network',
   'badResponse',
-];
+] as const;
+export type FailureType = (typeof FAILURE_TYPES)[number];
 
-/** The error every failed batch rejects with. Its fields are the `Failure`. */
+/** A batch failure as it travels from the background to the content script. */
+export type Failure = { type: Exclude<FailureType, 'http'> } | { type: 'http'; status: number };
+
+/** The error every failed batch rejects with. */
 export class TranslationFailure extends Error {
-  readonly type: FailureType;
-  readonly status?: number;
-
-  constructor(failure: Failure) {
+  constructor(readonly failure: Failure) {
     super(failure.type === 'http' ? `http ${failure.status}` : failure.type);
     this.name = 'TranslationFailure';
-    this.type = failure.type;
-    if (failure.type === 'http') this.status = failure.status;
   }
+}
 
-  toFailure(): Failure {
-    return this.type === 'http'
-      ? { type: 'http', status: this.status ?? 0 }
-      : { type: this.type };
-  }
+/** The failure behind `error`. An error that is not a typed failure counts as `network`. */
+export function toFailure(error: unknown): Failure {
+  return error instanceof TranslationFailure ? error.failure : { type: 'network' };
 }
 
 /** Maps a non-2xx OpenRouter status to its failure. */
@@ -50,9 +37,7 @@ export function failureForStatus(status: number): Failure {
 export function parseFailure(value: unknown): Failure {
   const candidate = value as { type?: unknown; status?: unknown } | null | undefined;
   const type = candidate?.type;
-  if (typeof type !== 'string' || !FAILURE_TYPES.includes(type as FailureType)) {
-    return { type: 'network' };
-  }
+  if (!FAILURE_TYPES.some((known) => known === type)) return { type: 'network' };
   if (type === 'http') {
     return typeof candidate?.status === 'number'
       ? { type: 'http', status: candidate.status }

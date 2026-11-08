@@ -687,6 +687,23 @@ describe('page translator', () => {
       expect(translations()).toHaveLength(0);
     });
 
+    it('shows an error on a paragraph missing from a successful reply', async () => {
+      document.body.innerHTML = '<p>One.</p><p>Two.</p>';
+      const translate = vi.fn(async (request: TranslateRequest) => ({
+        [request.paragraphs[0]!.id]: '[zh] One.',
+      }));
+      const { translator } = setup({ translate });
+
+      await translator.toggle();
+      scrollAllIntoView();
+      await vi.waitFor(() => expect(errors()).toHaveLength(1));
+
+      expect(translations()).toHaveLength(1);
+      const two = document.querySelectorAll('p')[1]!;
+      expect(two.lastElementChild).toHaveTextContent('Unexpected response from the model.');
+      expect(two.querySelector('button')).toBeEnabled();
+    });
+
     it('never collects or sends its own error elements', async () => {
       document.body.innerHTML = '<p>Hello.</p>';
       const translate = vi.fn(() => Promise.reject(new TranslationFailure({ type: 'rateLimited' })));

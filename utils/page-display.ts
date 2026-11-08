@@ -90,6 +90,7 @@ export function createPageDisplay(document: Document) {
       if (mode === 'translationOnly') wrapText(paragraph);
     },
 
+    /** Applies changed settings to the translated page at once. */
     update(options: DisplayOptions) {
       document.documentElement.setAttribute(STYLE_ATTRIBUTE, options.style);
       const next = options.mode;

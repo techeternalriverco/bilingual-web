@@ -130,13 +130,13 @@ describe('translation service', () => {
     ])('rejects HTTP %i as %o', async (status, expected) => {
       vi.stubGlobal('fetch', vi.fn(async () => new Response('error', { status })));
 
-      await expect(service().translate(request)).rejects.toMatchObject(expected);
+      await expect(service().translate(request)).rejects.toMatchObject({ failure: expected });
     });
 
     it('rejects a failed fetch as network', async () => {
       vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))));
 
-      await expect(service().translate(request)).rejects.toMatchObject({ type: 'network' });
+      await expect(service().translate(request)).rejects.toMatchObject({ failure: { type: 'network' } });
     });
 
     it('aborts a request still pending after 60 s and rejects it as network', async () => {
@@ -165,7 +165,7 @@ describe('translation service', () => {
         expect(settled).not.toHaveBeenCalled();
         await vi.advanceTimersByTimeAsync(1);
 
-        await expect(result).rejects.toMatchObject({ type: 'network' });
+        await expect(result).rejects.toMatchObject({ failure: { type: 'network' } });
         expect(signal?.aborted).toBe(true);
       } finally {
         vi.useRealTimers();
@@ -180,7 +180,7 @@ describe('translation service', () => {
     ])('rejects a response with %s as badResponse', async (_, response) => {
       vi.stubGlobal('fetch', vi.fn(async () => response));
 
-      await expect(service().translate(request)).rejects.toMatchObject({ type: 'badResponse' });
+      await expect(service().translate(request)).rejects.toMatchObject({ failure: { type: 'badResponse' } });
     });
   });
 

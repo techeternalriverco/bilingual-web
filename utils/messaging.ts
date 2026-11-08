@@ -1,6 +1,6 @@
 import { browser } from 'wxt/browser';
 import type { PageState, PageTranslator } from './page-translator';
-import { parseFailure, TranslationFailure, type Failure } from './translation-failure';
+import { parseFailure, toFailure, TranslationFailure, type Failure } from './translation-failure';
 import type { TranslateRequest, TranslateResponse } from './translation-service';
 
 /** Content script → background: translate one batch. */
@@ -35,8 +35,7 @@ export function listenForTranslateRequests(service: {
           ok: false,
           // An error that is not a typed failure (for example, settings that cannot be read)
           // is reported as `network`, the same as a missing reply.
-          failure:
-            error instanceof TranslationFailure ? error.toFailure() : { type: 'network' },
+          failure: toFailure(error),
         } satisfies TranslateReply),
     );
     return true;

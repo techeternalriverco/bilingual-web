@@ -39,13 +39,13 @@ describe('runtime messages', () => {
     const error = await requestTranslation(request).catch((e: unknown) => e);
 
     expect(error).toBeInstanceOf(TranslationFailure);
-    expect((error as TranslationFailure).toFailure()).toEqual(failure);
+    expect((error as TranslationFailure).failure).toEqual(failure);
   });
 
   it('rejects as network when the background fails with an untyped error', async () => {
     listenForTranslateRequests({ translate: async () => Promise.reject(new Error('boom')) });
 
-    await expect(requestTranslation(request)).rejects.toMatchObject({ type: 'network' });
+    await expect(requestTranslation(request)).rejects.toMatchObject({ failure: { type: 'network' } });
   });
 
   it.each([
@@ -57,7 +57,7 @@ describe('runtime messages', () => {
       return true;
     });
 
-    await expect(requestTranslation(request)).rejects.toMatchObject({ type: 'network' });
+    await expect(requestTranslation(request)).rejects.toMatchObject({ failure: { type: 'network' } });
   });
 
   it('answers toggle and state requests from the page translator', async () => {

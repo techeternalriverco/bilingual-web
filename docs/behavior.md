@@ -120,6 +120,16 @@ The options page offers a fixed list, each shown as its name followed by its cod
 - The Translation service rejects a failed batch with a typed failure, and the type (plus the status for `http`) travels with the reply from the background to the content script. A reply that is missing or unrecognised, or an error that is not a typed failure, counts as `network`.
 - Each paragraph of the failed batch gets, as its last child, an inline error in place of its translation: a `span` with `display: block` and the attribute `data-bilingual-web-error`, holding the message and a "Retry" button. Like translations, error elements are never collected as paragraphs and their text is never sent.
 - An error for a translation run that was already restored is dropped. A failed batch writes nothing to the cache.
+- A paragraph missing from an otherwise successful reply shows a `badResponse` error.
+
+| Type | Cause | Message |
+|---|---|---|
+| `invalidKey` | HTTP 401 or 403, or no key set when the service is called | "Invalid OpenRouter API key." |
+| `insufficientCredits` | HTTP 402 | "OpenRouter credits exhausted." |
+| `rateLimited` | HTTP 429 | "Rate limited by OpenRouter." |
+| `http` | any other non-2xx status | "OpenRouter error (HTTP <status>)." |
+| `network` | `fetch` rejects, or the request is still pending after 60 s (aborted) | "Network error." |
+| `badResponse` | malformed output: no message content, a body that is not JSON, or not a JSON array of strings of the right length | "Unexpected response from the model." |
 
 #### Retry
 
@@ -129,20 +139,11 @@ The options page offers a fixed list, each shown as its name followed by its cod
 - Retry belongs to the current translation run: a retry that answers after restore inserts nothing.
 - The click is handled by the extension alone: it does not propagate to host page listeners, and a Retry inside a host link does not navigate.
 
-| Type | Cause | Message |
-|---|---|---|
-| `invalidKey` | HTTP 401 or 403 | "Invalid OpenRouter API key." |
-| `insufficientCredits` | HTTP 402 | "OpenRouter credits exhausted." |
-| `rateLimited` | HTTP 429 | "Rate limited by OpenRouter." |
-| `http` | any other non-2xx status | "OpenRouter error (HTTP <status>)." |
-| `network` | `fetch` rejects, or the request is still pending after 60 s (aborted) | "Network error." |
-| `badResponse` | malformed output: no message content, a body that is not JSON, or not a JSON array of strings of the right length | "Unexpected response from the model." |
-
 ### Display modes
 
 - The popup offers a display mode control (Bilingual / Translation only) while a key is set. The choice is saved as `displayMode` and is the default for the next page.
 - **Bilingual:** each translated paragraph shows its original followed by its translation.
-- **Translation-only:** each paragraph whose translation is shown hides its original child nodes (bare text and inline elements); the paragraph itself and its appended translation stay visible. Nested blocks (their own paragraphs) and excluded content such as inline code, which no translation replaces, stay visible. A paragraph still waiting for its translation, skipped as already in the target language, or showing an inline error keeps its original visible, so no text disappears without a replacement.
+- **Translation-only:** each paragraph whose translation is shown hides its original child nodes (bare text and inline elements); the paragraph itself and its appended translation stay visible. Nested blocks (their own paragraphs) and excluded content such as inline code, which no translation replaces, stay visible. Other inline elements, images included, are hidden with the original text. A paragraph still waiting for its translation, skipped as already in the target language, or showing an inline error keeps its original visible, so no text disappears without a replacement.
 - Rendering: while the page is translated, the document root carries `data-bilingual-web-mode` with the current mode and the page has one injected `<style data-bilingual-web-stylesheet>` scoped to extension-owned selectors. A translated paragraph carries `data-bilingual-web-translated`. In translation-only mode its bare text nodes are wrapped in `<span data-bilingual-web-original>`; switching back to bilingual or restoring moves each original text node back in place of its wrapper.
 - The content script watches settings: a mode change applies to the translated page at once, with no new request. Paragraphs translated later follow the current mode. While the page shows the original, a mode change is only saved.
 - The extension's own wrappers and attribute changes are never collected as new paragraphs.
