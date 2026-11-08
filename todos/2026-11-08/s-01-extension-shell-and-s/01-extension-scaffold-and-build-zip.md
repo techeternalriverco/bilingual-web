@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 01: Extension scaffold and build zip
 
 **What to build:** A friend can clone the repo, run one documented command, and get a zip that loads in Chrome via "Load unpacked" without manifest errors. The loaded extension has a React popup that shows a "Settings" link opening the options page, a React options page shell, and a content script entrypoint that adds no UI framework to host pages. The test stack (Vitest, jsdom, React Testing Library, WXT's fake browser via `wxt/testing`) is set up so later Tickets can write tests immediately.

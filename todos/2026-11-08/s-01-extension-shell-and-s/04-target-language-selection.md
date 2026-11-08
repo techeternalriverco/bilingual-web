@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 04: Target language selection
 
 **What to build:** On the options page, the user sees a target language selector defaulting to Traditional Chinese (zh-TW), chooses another language from a fixed list shown with human-readable names, and the choice persists.

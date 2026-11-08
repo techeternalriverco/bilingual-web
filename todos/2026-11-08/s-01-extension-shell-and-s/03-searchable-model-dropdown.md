@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 03: Searchable OpenRouter model dropdown
 
 **What to build:** On the options page, the user sees a model dropdown filled from OpenRouter's public models endpoint, types to filter it by model id or name (case-insensitive substring), picks a model, and the choice persists. With nothing chosen it shows `openai/gpt-6-luna`. If the model list fails to load, the dropdown still shows the saved (or default) model and an inline note "Couldn't load the model list. Your saved model is kept."

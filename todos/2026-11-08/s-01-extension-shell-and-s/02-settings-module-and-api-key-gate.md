@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 02: Settings module, API key entry, and no-key popup prompt
 
 **What to build:** A user opens the options page, pastes their OpenRouter API key, saves it, and it is still there after a browser restart because it lives in `chrome.storage.local`. Until a key is saved, the popup shows "Set your OpenRouter API key to start translating." with an "Open settings" link to the options page and offers no translate action. One typed settings module, shared by popup, options, background, and content script, owns the full settings schema for this Spec, its defaults, read, write, change subscription, and the single "has API key" check. `docs/behavior.md` is created and records the settings schema and defaults.
