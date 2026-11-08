@@ -61,8 +61,9 @@ The options page offers a fixed list, each shown as its name followed by its cod
 ## Extension surfaces
 
 - The popup and options pages use React. The content script is plain TypeScript and adds no UI framework to host pages.
-- Permissions: `storage` and the host permission `https://openrouter.ai/*`.
+- Permissions: `storage` for local settings and the unchanged host permission `https://openrouter.ai/*` for background translation requests; `scripting` to inject the content script on demand; `activeTab` to grant access to the active tab after the user opens the popup or invokes the keyboard command. The new `scripting` and `activeTab` permissions add no install-time warning and do not broaden host permissions.
 - The content script runs on `http://*/*` and `https://*/*` at `document_idle`, so Chrome's install prompt warns that the extension can read and change data on all websites. Content scripts never call OpenRouter; the background service worker sends every request.
+- Opening the popup, clicking its translate button, or pressing `Alt+A` can inject `content-scripts/content.js` on demand into a tab opened before an install, update, or extension reload; no page reload is needed. Injection is only attempted when the active tab's first message rejects or returns an invalid page status. The retry policy is described in Toggle below; it does not inject into every open tab.
 - Only one content script instance stays live in a tab. WXT's `ContentScriptContext` invalidates the older instance when a newer one starts. Invalidation restores the page (every translation, error, spinner, wrapper, extension attribute, and stylesheet), disconnects observers, cancels timers, and removes runtime-message, settings-push, keyboard, and pointer listeners. Work already in flight, including settings reads, automatic `always` startup, hover, and batch replies, starts nothing and inserts nothing afterwards.
 - One-time upgrade limit: the version shipped before this invalidation cleanup keeps its old translations and listeners once after upgrading to this version; reload that tab to clear them. Later updates clean up on their own when the new instance starts.
 
@@ -71,7 +72,9 @@ The options page offers a fixed list, each shown as its name followed by its cod
 ### Toggle
 
 - One toggle translates the page or, when it is translated, restores the original. It is triggered by the keyboard command (suggested key `Alt+A`, rebindable at `chrome://extensions/shortcuts`) or the popup's button.
-- The command sends the toggle to the active tab's content script. When no content script answers (`chrome://` pages, the Web Store, tabs opened before the extension loaded), nothing happens.
+- The command sends the toggle to the active tab's content script. If that send, the popup's status request, or its toggle rejects or returns an invalid page status, the extension injects the content script into that tab and retries once. The injected script reads settings and applies hover and site rules exactly as on a newly loaded page.
+- After injection the retry first asks `getPageStatus`, which waits for the script to read settings and start an `always` rule. A pending toggle is sent only when that status is `original`; an `always` page already reporting `translated` is not toggled back to the original.
+- Concurrent requests in one extension context share one in-flight injection per tab; popup/command races across contexts follow the single-live-instance and invalidation cleanup rules in Extension surfaces. A normally responding tab is never injected again. If Chrome rejects injection (`chrome://` pages, the Web Store), or the retry fails or returns an invalid status, the page remains unavailable: the command does nothing and the popup still shows "Not available on this page."
 - Popup button (shown only while a key is set): on open it asks the active tab's content script for its state and reads "Translate page" when the page shows the original, or "Show original" when it is translated. A click sends the same toggle as `Alt+A` and the label follows the returned state. When no content script answers, the button is disabled and the popup shows "Not available on this page."
 - Key gate: the toggle checks `hasApiKey` first. With no key it does nothing and sends no request.
 

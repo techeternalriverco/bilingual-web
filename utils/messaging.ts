@@ -1,4 +1,5 @@
 import { browser } from 'wxt/browser';
+import type { ScriptPublicPath } from 'wxt/utils/inject-script';
 import type { PageState, PageTranslator } from './page-translator';
 import {
   DISPLAY_MODES, HOVER_MODIFIERS, PAGE_REGIONS, TRANSLATION_STYLES,
@@ -161,14 +162,55 @@ export function listenForPageMessages(translator: PageTranslator, signal?: Abort
   signal?.addEventListener('abort', () => browser.runtime.onMessage.removeListener(onMessage), { once: true });
 }
 
+function isPageStatus(value: unknown): value is PageStatus {
+  if (!value || typeof value !== 'object') return false;
+  const status = value as Record<string, unknown>;
+  return (status.state === 'original' || status.state === 'translated')
+    && typeof status.hostname === 'string'
+    && (status.siteRule === 'default' || status.siteRule === 'always' || status.siteRule === 'never');
+}
+
+// Each extension context coalesces its own requests; WXT handles cross-context races.
+const injections = new Map<number, Promise<unknown>>();
+
+async function injectContentScript(tabId: number): Promise<void> {
+  let pending = injections.get(tabId);
+  if (!pending) {
+    pending = browser.scripting.executeScript({
+      target: { tabId },
+      // Chrome accepts extension-relative paths; WXT types public paths with a leading slash.
+      files: ['content-scripts/content.js' as ScriptPublicPath],
+    });
+    injections.set(tabId, pending);
+  }
+  try {
+    await pending;
+  } finally {
+    if (injections.get(tabId) === pending) injections.delete(tabId);
+  }
+}
+
 async function sendToActiveTab(message: PageMessage): Promise<PageStatus | undefined> {
   try {
     const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
     if (tab?.id === undefined) return undefined;
-    const reply: PageStatus | undefined = await browser.tabs.sendMessage(tab.id, message);
-    return reply?.state ? reply : undefined;
+    let reply: unknown;
+    try {
+      reply = await browser.tabs.sendMessage(tab.id, message);
+    } catch {
+      // A tab opened before the extension started may not have a receiver yet.
+    }
+    if (isPageStatus(reply)) return reply;
+    await injectContentScript(tab.id);
+    reply = await browser.tabs.sendMessage(tab.id, { type: 'getPageStatus' });
+    if (!isPageStatus(reply)) return undefined;
+    // An always site already translated during startup; never toggle it back after injection.
+    if (message.type === 'togglePage' && reply.state === 'original') {
+      reply = await browser.tabs.sendMessage(tab.id, message);
+    }
+    return isPageStatus(reply) ? reply : undefined;
   } catch {
-    // No content script in this tab (chrome:// pages, the Web Store, tabs opened before install).
+    // Chrome forbids injection on restricted pages; an unanswered retry is also unavailable.
     return undefined;
   }
 }

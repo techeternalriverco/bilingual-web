@@ -58,6 +58,8 @@ describe('content script lifetime', () => {
     })).rejects.toThrow();
     document.querySelector('p')!.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, altKey: true }));
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Alt', bubbles: true }));
+    document.querySelector('p')!.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, shiftKey: true }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', bubbles: true }));
     await new Promise(resolve => setTimeout(resolve, 150));
     expect(vi.mocked(browser.runtime.sendMessage).mock.calls.some(([message]) =>
       (message as unknown as { type: string }).type === 'translateBatch')).toBe(false);

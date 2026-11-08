@@ -207,31 +207,135 @@ describe('runtime messages', () => {
   });
 
   describe('getActiveTabPage', () => {
+    it('injects an unanswered active tab and retries its status once', async () => {
+      const tab = await openTab('https://example.com/article');
+      const reply = { state: 'original', hostname: 'example.com', siteRule: 'default' };
+      const send = vi.spyOn(browser.tabs, 'sendMessage')
+        .mockRejectedValueOnce(new Error('No receiver'))
+        .mockImplementationOnce(async () => reply);
+      const inject = vi.spyOn(browser.scripting, 'executeScript').mockImplementation(async () => []);
+
+      expect(await getActiveTabPage()).toEqual(reply);
+      expect(inject).toHaveBeenCalledExactlyOnceWith({
+        target: { tabId: tab.id }, files: ['content-scripts/content.js'],
+      });
+      expect(send).toHaveBeenCalledTimes(2);
+      expect(send).toHaveBeenNthCalledWith(2, tab.id, { type: 'getPageStatus' });
+    });
+
+    it('shares one in-flight injection between concurrent status requests for a tab', async () => {
+      await openTab('https://example.com/article');
+      const reply = { state: 'original', hostname: 'example.com', siteRule: 'default' };
+      const send = vi.spyOn(browser.tabs, 'sendMessage')
+        .mockRejectedValueOnce(new Error('No receiver'))
+        .mockRejectedValueOnce(new Error('No receiver'))
+        .mockImplementation(async () => reply);
+      let finish!: () => void;
+      const pending = new Promise<void>(resolve => { finish = resolve; });
+      const inject = vi.spyOn(browser.scripting, 'executeScript').mockImplementation(async () => {
+        await pending;
+        return [];
+      });
+      const first = getActiveTabPage();
+      const second = getActiveTabPage();
+      await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+      finish();
+
+      expect(await Promise.all([first, second])).toEqual([reply, reply]);
+      expect(inject).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      undefined, { state: 'loading' }, { state: 'original' },
+      { state: 'original', hostname: 'example.com', siteRule: 'sometimes' },
+      { state: 'original', hostname: 123, siteRule: 'default' },
+    ])('injects after an invalid first status reply (%j)', async (invalid) => {
+      await openTab('https://example.com/article');
+      const reply = { state: 'original', hostname: 'example.com', siteRule: 'default' };
+      vi.spyOn(browser.tabs, 'sendMessage').mockImplementationOnce(async () => invalid)
+        .mockImplementationOnce(async () => reply);
+      const inject = vi.spyOn(browser.scripting, 'executeScript').mockImplementation(async () => []);
+      expect(await getActiveTabPage()).toEqual(reply);
+      expect(inject).toHaveBeenCalledTimes(1);
+    });
+
     it("returns the active tab's state, hostname, and site rule", async () => {
       const tab = await openTab('https://example.com/article');
       const reply = { state: 'original', hostname: 'example.com', siteRule: 'always' };
       const sendMessage = vi
         .spyOn(fakeBrowser.tabs, 'sendMessage')
         .mockImplementation(async () => reply);
+      const inject = vi.spyOn(browser.scripting, 'executeScript');
 
       expect(await getActiveTabPage()).toEqual(reply);
       expect(sendMessage).toHaveBeenCalledWith(tab.id, { type: 'getPageStatus' });
+      expect(inject).not.toHaveBeenCalled();
     });
 
-    it('returns undefined when no content script answers', async () => {
-      await openTab('chrome://extensions');
-      vi.spyOn(fakeBrowser.tabs, 'sendMessage').mockRejectedValue(new Error('No receiver'));
+    it.each(['chrome://extensions', 'https://chromewebstore.google.com/detail/example'])(
+      'returns unavailable without a retry when Chrome rejects injection on %s', async (url) => {
+        await openTab(url);
+        const send = vi.spyOn(browser.tabs, 'sendMessage').mockRejectedValue(new Error('No receiver'));
+        const inject = vi.spyOn(browser.scripting, 'executeScript').mockRejectedValue(new Error('Cannot access this page'));
 
+        expect(await getActiveTabPage()).toBeUndefined();
+        expect(inject).toHaveBeenCalledTimes(1);
+        expect(send).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it.each(['rejected', 'invalid'] as const)('stops after an injected status retry is %s', async (kind) => {
+      await openTab('https://example.com/article');
+      const send = vi.spyOn(browser.tabs, 'sendMessage').mockRejectedValueOnce(new Error('No receiver'));
+      if (kind === 'rejected') send.mockRejectedValue(new Error('Still no receiver'));
+      else send.mockImplementation(async () => ({ state: 'unknown' }));
+      const inject = vi.spyOn(browser.scripting, 'executeScript').mockImplementation(async () => []);
       expect(await getActiveTabPage()).toBeUndefined();
+      expect(send).toHaveBeenCalledTimes(2);
+      expect(inject).toHaveBeenCalledTimes(1);
+    });
+
+    it('allows another injection after a failed one instead of retaining a failed promise', async () => {
+      await openTab('https://example.com/article');
+      const reply = { state: 'original', hostname: 'example.com', siteRule: 'default' };
+      vi.spyOn(browser.tabs, 'sendMessage')
+        .mockRejectedValueOnce(new Error('No receiver'))
+        .mockRejectedValueOnce(new Error('No receiver'))
+        .mockImplementation(async () => reply);
+      const inject = vi.spyOn(browser.scripting, 'executeScript')
+        .mockRejectedValueOnce(new Error('Injection failed'))
+        .mockImplementation(async () => []);
+      expect(await getActiveTabPage()).toBeUndefined();
+      expect(await getActiveTabPage()).toEqual(reply);
+      expect(inject).toHaveBeenCalledTimes(2);
     });
   });
 
   describe('toggleActiveTab', () => {
+    it.each(['original', 'translated'] as const)(
+      'checks readiness after injection and only toggles an original page (%s)',
+      async (state) => {
+        const tab = await openTab('https://example.com');
+        const send = vi.spyOn(browser.tabs, 'sendMessage')
+          .mockRejectedValueOnce(new Error('No receiver'))
+          .mockImplementationOnce(async () => ({ state, hostname: 'example.com', siteRule: state === 'translated' ? 'always' : 'default' }))
+          .mockImplementationOnce(async () => ({ state: 'translated', hostname: 'example.com', siteRule: 'default' }));
+        const inject = vi.spyOn(browser.scripting, 'executeScript').mockImplementation(async () => []);
+
+        expect(await toggleActiveTab()).toBe('translated');
+        expect(inject).toHaveBeenCalledTimes(1);
+        expect(send).toHaveBeenNthCalledWith(1, tab.id, { type: 'togglePage' });
+        expect(send).toHaveBeenNthCalledWith(2, tab.id, { type: 'getPageStatus' });
+        expect(send).toHaveBeenCalledTimes(state === 'original' ? 3 : 2);
+        if (state === 'original') expect(send).toHaveBeenNthCalledWith(3, tab.id, { type: 'togglePage' });
+      },
+    );
+
     it('sends a toggle to the active tab and returns its new state', async () => {
       const tab = await openTab('https://example.com');
       const sendMessage = vi
         .spyOn(fakeBrowser.tabs, 'sendMessage')
-        .mockImplementation(async () => ({ state: 'translated' }));
+        .mockImplementation(async () => ({ state: 'translated', hostname: 'example.com', siteRule: 'default' }));
 
       expect(await toggleActiveTab()).toBe('translated');
       expect(sendMessage).toHaveBeenCalledWith(tab.id, { type: 'togglePage' });

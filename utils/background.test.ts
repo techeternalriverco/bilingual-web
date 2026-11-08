@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { browser } from 'wxt/browser';
+import { fakeBrowser } from 'wxt/testing/fake-browser';
+import { TOGGLE_COMMAND } from './commands';
 import background from '@/entrypoints/background';
 import { requestPageSettings, requestTranslation } from '@/utils/messaging';
 import { saveSettings } from '@/utils/settings';
@@ -10,6 +12,27 @@ beforeEach(() => {
 });
 
 describe('background startup', () => {
+  it.each(['original', 'translated'] as const)(
+    'Alt+A injects an unanswered tab and ends translated after ready reports %s', async (state) => {
+      await fakeBrowser.windows.create({ focused: true });
+      const tab = await fakeBrowser.tabs.create({ url: 'https://example.com', active: true });
+      const send = vi.spyOn(browser.tabs, 'sendMessage')
+        .mockRejectedValueOnce(new Error('No receiver'))
+        .mockImplementationOnce(async () => ({ state, hostname: 'example.com', siteRule: state === 'translated' ? 'always' : 'default' }))
+        .mockImplementation(async () => ({ state: 'translated', hostname: 'example.com', siteRule: 'default' }));
+      const inject = vi.spyOn(browser.scripting, 'executeScript').mockImplementation(async () => []);
+      background.main();
+      const onCommand = vi.mocked(browser.commands.onCommand.addListener).mock.calls[0]![0];
+      onCommand(TOGGLE_COMMAND);
+
+      await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(state === 'original' ? 3 : 2));
+      expect(inject).toHaveBeenCalledExactlyOnceWith({ target: { tabId: tab.id }, files: ['content-scripts/content.js'] });
+      expect(send).toHaveBeenNthCalledWith(2, tab.id, { type: 'getPageStatus' });
+      const toggles = send.mock.calls.filter(([, message]) => (message as { type: string }).type === 'togglePage');
+      expect(toggles).toHaveLength(state === 'original' ? 2 : 1);
+    },
+  );
+
   it('restricts local storage to trusted contexts before registering listeners', () => {
     const runtimeListener = vi.spyOn(browser.runtime.onMessage, 'addListener');
     background.main();

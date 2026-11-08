@@ -8,7 +8,7 @@ export default defineConfig({
     name: messages.extensionName,
     description: messages.extensionDescription,
     action: { default_title: messages.extensionName },
-    permissions: ['storage'],
+    permissions: ['storage', 'scripting', 'activeTab'],
     host_permissions: ['https://openrouter.ai/*'],
     commands: {
       [TOGGLE_COMMAND]: {

@@ -1,4 +1,4 @@
-Status: ready_for_agent
+Status: completed
 # 02: Popup and `Alt+A` inject the content script into a tab that has none
 
 **What to build:** When the popup opens, the popup's translate button is clicked, or `Alt+A` is pressed, and the active tab's content script does not answer, the extension injects the content script into that tab and tries again, so a tab opened before the extension was installed, updated, or reloaded works without a page reload. The popup then shows its normal controls (translate button, site rule control) and `Alt+A` translates the page. On an `always` site the injected script translates on start, and `Alt+A` ends `translated` rather than toggling back. Pages Chrome forbids (`chrome://`, the Web Store) still show "Not available on this page" and nothing else happens there. The only new permissions are `scripting` and `activeTab`, which add no install-time warning.
@@ -15,14 +15,14 @@ Follow the Spec's Implementation Decisions exactly:
 
 **Blocked by:** 01 (A newer content script instance takes over the tab and the older one cleans up), so injection can never leave two live instances.
 
-- [ ] With WXT's fake browser: first `tabs.sendMessage` rejects, `scripting.executeScript` resolves, second send answers: status and toggle results are the normal ones, and `executeScript` was called once with the active tab id and `files: ['content-scripts/content.js']`.
-- [ ] Injection rejects (restricted page): the result is unavailable, no second send happens, and the popup shows "Not available on this page".
-- [ ] First send answers: `executeScript` is not called.
-- [ ] Two concurrent status requests on a tab with no content script cause exactly one `executeScript` call.
-- [ ] `Alt+A` on a tab with no content script whose page reports `translated` after injection (an `always` site) sends no toggle and ends `translated`; one that reports `original` gets one toggle and ends `translated`.
-- [ ] The popup, rendered against a tab with no content script that answers after injection, shows the translate button and site rule control instead of "Not available on this page".
-- [ ] The manifest has `scripting` and `activeTab` in `permissions` and unchanged `host_permissions`; `pnpm check:zip` enforces this and the `content-scripts/content.js` entry.
-- [ ] `docs/behavior.md` records the injection rule and the new permissions with their reasons; the old "tabs opened before the extension loaded, nothing happens" wording is gone.
+- [x] With WXT's fake browser: first `tabs.sendMessage` rejects, `scripting.executeScript` resolves, second send answers: status and toggle results are the normal ones, and `executeScript` was called once with the active tab id and `files: ['content-scripts/content.js']`.
+- [x] Injection rejects (restricted page): the result is unavailable, no second send happens, and the popup shows "Not available on this page".
+- [x] First send answers: `executeScript` is not called.
+- [x] Two concurrent status requests on a tab with no content script cause exactly one `executeScript` call.
+- [x] `Alt+A` on a tab with no content script whose page reports `translated` after injection (an `always` site) sends no toggle and ends `translated`; one that reports `original` gets one toggle and ends `translated`.
+- [x] The popup, rendered against a tab with no content script that answers after injection, shows the translate button and site rule control instead of "Not available on this page".
+- [x] The manifest has `scripting` and `activeTab` in `permissions` and unchanged `host_permissions`; `pnpm check:zip` enforces this and the `content-scripts/content.js` entry.
+- [x] `docs/behavior.md` records the injection rule and the new permissions with their reasons; the old "tabs opened before the extension loaded, nothing happens" wording is gone.
 
 **Validation:**
 - `pnpm install` — if `node_modules` is missing.
@@ -32,3 +32,16 @@ Follow the Spec's Implementation Decisions exactly:
 - `unzip -l .output/*-chrome.zip | grep -q 'content-scripts/content.js'` — the injected file path exists in the built zip.
 - `grep -q 'activeTab' docs/behavior.md && grep -q 'scripting' docs/behavior.md && ! grep -q 'tabs opened before the extension loaded), nothing happens' docs/behavior.md` — docs updated.
 - Manual (after merge, recorded as untested if not run): with an X post open, reload the extension at `chrome://extensions`, open the popup on that tab: normal controls show and translating works without reloading; press `Alt+A` several times and confirm one set of translations; open the popup on `chrome://extensions` and see "Not available on this page"; confirm Chrome shows no new permission warning on update.
+
+## Validation results
+
+- Dependencies already installed by Ticket 01; no second install needed.
+- TDD: unanswered-tab recovery, invalid-status recovery, concurrent injection, and post-injection toggling each failed before their corresponding implementation and passed afterwards. The extended zip checker first rejected the old manifest for missing `scripting` and `activeTab`, then passed after the manifest change.
+- Final validation by a separate validator (`result:validate-injection#1`): all commands exited 0.
+- `pnpm compile`: passed.
+- `pnpm test`: passed (18 files, 345 tests), including popup recovery, command recovery for original/always sites, restricted-page injection rejection, invalid replies, shared injection, and failed-injection cleanup.
+- `pnpm check:zip`: passed. The built manifest has exactly `storage`, `scripting`, and `activeTab` permissions and `host_permissions: ["https://openrouter.ai/*"]`.
+- `unzip -l .output/*-chrome.zip | grep -q 'content-scripts/content.js'`: passed.
+- Both Tickets' behavior-document grep commands: passed.
+- Real Chrome/X recovery and permission UI were not run; tracked in backlog `2026-11-08-s-10-inject-into-open-tabs-02`. Cross-reload cleanup is separately tracked in `2026-11-08-s-10-inject-into-open-tabs-01`.
+- Pipeline review remains the separate Review Agent stage.

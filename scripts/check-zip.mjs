@@ -14,9 +14,15 @@ const manifest = JSON.parse(
 
 const problems = [];
 if (manifest.manifest_version !== 3) problems.push('manifest_version is not 3');
-if (!manifest.permissions?.includes('storage')) problems.push('missing permission "storage"');
-if (!manifest.host_permissions?.includes('https://openrouter.ai/*')) {
-  problems.push('missing host permission "https://openrouter.ai/*"');
+for (const permission of ['storage', 'scripting', 'activeTab']) {
+  if (!manifest.permissions?.includes(permission)) problems.push(`missing permission "${permission}"`);
+}
+if (JSON.stringify(manifest.host_permissions) !== JSON.stringify(['https://openrouter.ai/*'])) {
+  problems.push('host_permissions must be exactly ["https://openrouter.ai/*"]');
+}
+const entries = execFileSync('unzip', ['-Z1', `.output/${zips[0]}`], { encoding: 'utf8' }).split('\n');
+if (!entries.includes('content-scripts/content.js')) {
+  problems.push('missing content script "content-scripts/content.js"');
 }
 
 if (problems.length > 0) {
