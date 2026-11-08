@@ -45,3 +45,12 @@ Follow the Spec's Implementation Decisions exactly:
 - Both Tickets' behavior-document grep commands: passed.
 - Real Chrome/X recovery and permission UI were not run; tracked in backlog `2026-11-08-s-10-inject-into-open-tabs-02`. Cross-reload cleanup is separately tracked in `2026-11-08-s-10-inject-into-open-tabs-01`.
 - Pipeline review remains the separate Review Agent stage.
+
+## Review round 1 fixes and revalidation
+
+- Settled accepted page-message channels immediately with `undefined` on invalidation, including when settings or a toggle remain pending; late completion cannot send a second reply or mutate the page.
+- TDD: both new `getPageStatus` / `togglePage` invalidation tests failed before the fix and passed afterwards. They exercise the real content entrypoint and WXT context through the browser listener boundary.
+- Clarified popup and site-rule control docs to apply unavailable behavior only after injection/retry failure; pinned the toggle injection target and file in its test.
+- Reused runtime `PAGE_STATES` and `SITE_RULE_CHOICES` choices and named the built content-script path. The remaining messaging-module Divergent Change smell is tracked as backlog `2026-11-08-s-10-inject-into-open-tabs-03`.
+- Revalidation by `result:validate-injection#2`: `pnpm compile`, `pnpm test` (18 files, 347 tests), `pnpm check:zip`, the built-script grep, both Tickets' doc checks, and zip manifest inspection all exited 0.
+- Manual Chrome checks remain untested and tracked by the existing backlog records; no claim of real-browser verification.

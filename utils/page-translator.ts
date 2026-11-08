@@ -21,7 +21,8 @@ import {
 import { toFailure, type Failure } from './translation-failure';
 import type { SourceParagraph, TranslateRequest, TranslateResponse } from './translation-service';
 
-export type PageState = 'original' | 'translated';
+export const PAGE_STATES = ['original', 'translated'] as const;
+export type PageState = (typeof PAGE_STATES)[number];
 
 export interface PageTranslatorDeps {
   document: Document;

@@ -1,8 +1,8 @@
 import { browser } from 'wxt/browser';
 import type { ScriptPublicPath } from 'wxt/utils/inject-script';
-import type { PageState, PageTranslator } from './page-translator';
+import { PAGE_STATES, type PageState, type PageTranslator } from './page-translator';
 import {
-  DISPLAY_MODES, HOVER_MODIFIERS, PAGE_REGIONS, TRANSLATION_STYLES,
+  DISPLAY_MODES, HOVER_MODIFIERS, PAGE_REGIONS, SITE_RULE_CHOICES, TRANSLATION_STYLES,
   toPageSettings, type PageSettings, type Settings, type SiteRuleChoice,
 } from './settings-values';
 import { parseFailure, toFailure, TranslationFailure, type Failure } from './translation-failure';
@@ -140,22 +140,30 @@ export async function requestTranslation(request: TranslateRequest): Promise<Tra
 export function listenForPageMessages(translator: PageTranslator, signal?: AbortSignal): void {
   if (signal?.aborted) return;
   const onMessage: Parameters<typeof browser.runtime.onMessage.addListener>[0] = (message: PageMessage, _sender, sendResponse) => {
-    const status = (state: PageState): PageStatus => ({
-      state,
-      hostname: translator.hostname,
-      siteRule: translator.getSiteRule(),
-    });
-    if (message?.type === 'getPageStatus') {
-      // Answered once the page has read its site rule, so the popup never sees a stale default.
-      void translator.ready.then(() => {
-        if (!signal?.aborted) sendResponse(status(translator.getState()));
-      });
+    if (message?.type !== 'getPageStatus' && message?.type !== 'togglePage') return;
+    let answered = false;
+    const answer = (state?: PageState) => {
+      if (answered) return;
+      answered = true;
+      signal?.removeEventListener('abort', onAbort);
+      sendResponse(state === undefined || signal?.aborted ? undefined : {
+        state,
+        hostname: translator.hostname,
+        siteRule: translator.getSiteRule(),
+      } satisfies PageStatus);
+    };
+    // Returning true keeps the channel open: close it even if pending settings never settle.
+    const onAbort = () => answer();
+    signal?.addEventListener('abort', onAbort, { once: true });
+    if (signal?.aborted) {
+      answer();
       return true;
     }
-    if (message?.type !== 'togglePage') return;
-    void translator.toggle().then((state) => {
-      if (!signal?.aborted) sendResponse(status(state));
-    });
+    // Status waits for the site rule, so the popup never sees a stale default.
+    const pending = message.type === 'getPageStatus'
+      ? translator.ready.then(() => translator.getState())
+      : translator.toggle();
+    void pending.then(answer, () => answer());
     return true;
   };
   browser.runtime.onMessage.addListener(onMessage);
@@ -165,10 +173,13 @@ export function listenForPageMessages(translator: PageTranslator, signal?: Abort
 function isPageStatus(value: unknown): value is PageStatus {
   if (!value || typeof value !== 'object') return false;
   const status = value as Record<string, unknown>;
-  return (status.state === 'original' || status.state === 'translated')
+  return PAGE_STATES.some((state) => state === status.state)
     && typeof status.hostname === 'string'
-    && (status.siteRule === 'default' || status.siteRule === 'always' || status.siteRule === 'never');
+    && SITE_RULE_CHOICES.some((choice) => choice === status.siteRule);
 }
+
+// Chrome accepts extension-relative paths; WXT types public paths with a leading slash.
+const CONTENT_SCRIPT_FILE = 'content-scripts/content.js' as ScriptPublicPath;
 
 // Each extension context coalesces its own requests; WXT handles cross-context races.
 const injections = new Map<number, Promise<unknown>>();
@@ -178,8 +189,7 @@ async function injectContentScript(tabId: number): Promise<void> {
   if (!pending) {
     pending = browser.scripting.executeScript({
       target: { tabId },
-      // Chrome accepts extension-relative paths; WXT types public paths with a leading slash.
-      files: ['content-scripts/content.js' as ScriptPublicPath],
+      files: [CONTENT_SCRIPT_FILE],
     });
     injections.set(tabId, pending);
   }

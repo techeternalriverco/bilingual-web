@@ -323,7 +323,9 @@ describe('runtime messages', () => {
         const inject = vi.spyOn(browser.scripting, 'executeScript').mockImplementation(async () => []);
 
         expect(await toggleActiveTab()).toBe('translated');
-        expect(inject).toHaveBeenCalledTimes(1);
+        expect(inject).toHaveBeenCalledExactlyOnceWith({
+          target: { tabId: tab.id }, files: ['content-scripts/content.js'],
+        });
         expect(send).toHaveBeenNthCalledWith(1, tab.id, { type: 'togglePage' });
         expect(send).toHaveBeenNthCalledWith(2, tab.id, { type: 'getPageStatus' });
         expect(send).toHaveBeenCalledTimes(state === 'original' ? 3 : 2);

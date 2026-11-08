@@ -46,6 +46,32 @@ afterEach(() => {
 });
 
 describe('content script lifetime', () => {
+  it.each(['getPageStatus', 'togglePage'] as const)(
+    'settles an accepted %s request on invalidation before settings finish', async (type) => {
+      const original = document.body.innerHTML;
+      let finish!: (value: typeof settings) => void;
+      const pendingSettings = new Promise<typeof settings>(resolve => { finish = resolve; });
+      vi.mocked(browser.runtime.sendMessage).mockImplementation(async () => pendingSettings);
+      const register = vi.spyOn(browser.runtime.onMessage, 'addListener');
+      const ctx = start();
+      const listener = register.mock.calls.at(-1)![0];
+      const respond = vi.fn();
+      expect(listener({ type }, {}, respond)).toBe(true);
+
+      ctx.notifyInvalidated();
+
+      expect(respond).toHaveBeenCalledExactlyOnceWith(undefined);
+      expect(document.body.innerHTML).toBe(original);
+      finish(settings);
+      // Flush the settings/ready/toggle continuations; none may reply or translate again.
+      await vi.waitFor(() => expect(document.querySelector('[data-bilingual-web-stylesheet]')).toBeNull());
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(respond).toHaveBeenCalledTimes(1);
+      expect(document.body.innerHTML).toBe(original);
+      expect(currentObserver()).toBeUndefined();
+    },
+  );
+
   it('removes page-message and settings listeners and ignores hover after invalidation', async () => {
     const ctx = start();
     await send('getPageStatus');
