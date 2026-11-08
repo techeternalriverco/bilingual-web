@@ -10,9 +10,9 @@ spec="${1:-}" brief="${2:-}"
 main="$(git rev-parse --show-toplevel)"
 cd "$main"
 # check.sh is the one definition of the preconditions; it prints the Spec's
-# and Brief's paths from the repo root and the ship branch.
+# and Brief's paths from the repo root, the ship branch, and the implement agent.
 checked="$("$SCRIPTS_DIR/check.sh" "$spec" "$brief")" || exit 1
-IFS=$'\t' read -r spec target brief <<<"$checked"
+IFS=$'\t' read -r spec target brief implement_agent implement_model <<<"$checked"
 
 slug="$(basename "$spec" .md | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+|-+$//g' | cut -c1-24 | sed -E 's/-+$//')"
 [[ "$slug" =~ ^[a-z] ]] || slug="s-$slug"
@@ -53,6 +53,8 @@ SPEC=$(printf %q "$spec")
 SPEC_SHA=$(printf %q "$spec_sha")
 BRIEF=$(printf %q "$brief")
 TODO_DIR=$(printf %q "$todo_dir")
+IMPLEMENT_AGENT=$(printf %q "$implement_agent")
+IMPLEMENT_MODEL=$(printf %q "$implement_model")
 STATUS_FILE=$(printf %q "$status_file")
 TAB=$(printf %q "$tab")
 FIRSTMATE_PANE=$(printf %q "$HERDR_PANE_ID")

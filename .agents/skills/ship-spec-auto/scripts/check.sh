@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Check that a Spec can ship, and print "<spec>\t<target>\t<brief>": the Spec's
-# and its Brief's paths from the repo root and the ship branch. Internal to
+# Check that a Spec can ship, and print
+# "<spec>\t<target>\t<brief>\t<implement-agent>\t<implement-model>": the Spec's
+# and its Brief's paths from the repo root, the ship branch, and the agent kind
+# and model that implement the Tickets. Internal to
 # ship-spec-auto: launch.sh runs it before creating anything.
 # Usage: check.sh <spec-path> <brief-path>   (relative to the repo root, or absolute)
 set -euo pipefail
@@ -34,6 +36,13 @@ conf="$repo/.agents/ship-spec.conf"
 [ -f "$conf" ] || die "no $conf; set target= there"
 target="$(sed -nE 's/^target=([A-Za-z0-9._\/-]+)[[:space:]]*$/\1/p' "$conf" | head -n1)"
 [ -n "$target" ] || die "no target= in $conf"
+# The implement stage runs on implement_agent (pi or claude, default pi).
+# implement_model is passed to pi as --model; claude ignores it.
+implement_agent="$(sed -nE 's/^implement_agent=([a-z]+)[[:space:]]*$/\1/p' "$conf" | head -n1)"
+implement_agent="${implement_agent:-pi}"
+case "$implement_agent" in pi|claude) ;; *) die "implement_agent must be pi or claude in $conf" ;; esac
+implement_model="$(sed -nE 's/^implement_model=([A-Za-z0-9._:\/-]+)[[:space:]]*$/\1/p' "$conf" | head -n1)"
+implement_model="${implement_model:-openai-codex/gpt-6.1-sol:high}"
 git -C "$repo" show-ref --verify --quiet "refs/heads/$target" || die "ship branch '$target' does not exist"
 [ "$(git -C "$repo" branch --show-current)" = "$target" ] || die "main checkout must be on '$target'"
 
@@ -42,4 +51,4 @@ git -C "$repo" cat-file -e "HEAD:$spec" 2>/dev/null || die "spec is not committe
 [ "$(git -C "$repo" show "HEAD:$spec" | head -n1)" = "Status: ready_for_planning" ] || die "spec status must be ready_for_planning"
 git -C "$repo" cat-file -e "HEAD:$brief" 2>/dev/null || die "brief is not committed on $target: $brief"
 
-printf '%s\t%s\t%s\n' "$spec" "$target" "$brief"
+printf '%s\t%s\t%s\t%s\t%s\n' "$spec" "$target" "$brief" "$implement_agent" "$implement_model"
