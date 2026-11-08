@@ -30,3 +30,5 @@ pnpm zip
 - `pnpm dev` runs the extension with hot reload.
 - `pnpm compile` type-checks the project.
 - `pnpm test` runs the Vitest suite.
+
+Product rules (settings, defaults) live in [`docs/behavior.md`](docs/behavior.md).
