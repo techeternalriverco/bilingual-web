@@ -1,4 +1,4 @@
-Status: implementing
+Status: completed
 # Keep the API key out of web pages
 
 Brief: `briefs/2026-11-08/02-keep-api-key-out-of-pages.md`
