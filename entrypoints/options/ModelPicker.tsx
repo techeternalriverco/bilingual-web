@@ -19,7 +19,11 @@ export function ModelPicker({ savedModel }: { savedModel: string }) {
   useEffect(() => {
     let active = true;
     fetchModels().then(
-      (models) => active && setList({ state: 'loaded', models }),
+      (models) => {
+        if (!active) return;
+        setList({ state: 'loaded', models });
+        setActiveIndex(-1);
+      },
       () => active && setList({ state: 'failed' }),
     );
     return () => {
@@ -28,10 +32,6 @@ export function ModelPicker({ savedModel }: { savedModel: string }) {
   }, []);
 
   const options = filterModels(availableModels(list, savedModel), query);
-
-  function openList() {
-    setOpen(true);
-  }
 
   function closeList() {
     setOpen(false);
@@ -47,10 +47,11 @@ export function ModelPicker({ savedModel }: { savedModel: string }) {
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === 'ArrowDown') {
       event.preventDefault();
-      openList();
+      setOpen(true);
       setActiveIndex((index) => Math.min(index + 1, options.length - 1));
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
+      setOpen(true);
       setActiveIndex((index) => Math.max(index - 1, 0));
     } else if (event.key === 'Enter' && open && options[activeIndex]) {
       event.preventDefault();
@@ -76,13 +77,13 @@ export function ModelPicker({ savedModel }: { savedModel: string }) {
         spellCheck={false}
         placeholder={savedModel}
         value={open ? query : savedModel}
-        onClick={openList}
+        onClick={() => setOpen(true)}
         onBlur={closeList}
         onKeyDown={onKeyDown}
         onChange={(event) => {
           setQuery(event.target.value);
           setActiveIndex(-1);
-          openList();
+          setOpen(true);
         }}
       />
       {open && (
@@ -92,8 +93,8 @@ export function ModelPicker({ savedModel }: { savedModel: string }) {
               key={model.id}
               id={optionId(index)}
               role="option"
-              aria-selected={model.id === savedModel}
-              data-active={index === activeIndex || undefined}
+              aria-selected={index === activeIndex}
+              data-saved={model.id === savedModel || undefined}
               // Keep focus in the input so its blur does not close the list before the click.
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => void choose(model)}

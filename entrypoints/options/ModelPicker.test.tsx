@@ -10,8 +10,8 @@ const models = [
   { id: 'google/gemini-4-pro', name: 'Google: Gemini 4 Pro' },
 ];
 
-function stubModelList(response: Promise<Response>) {
-  const fetchMock = vi.fn(() => response);
+function stubModelList(respond: () => Promise<Response>) {
+  const fetchMock = vi.fn(respond);
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
 }
@@ -35,11 +35,11 @@ function optionNames(listbox: HTMLElement) {
 
 describe('options page model dropdown', () => {
   beforeEach(() => {
-    stubModelList(okResponse());
+    stubModelList(okResponse);
   });
 
   it("lists the models from OpenRouter's models endpoint", async () => {
-    const fetchMock = stubModelList(okResponse());
+    const fetchMock = stubModelList(okResponse);
     render(<App />);
 
     const { listbox } = await openModelList();
@@ -69,6 +69,19 @@ describe('options page model dropdown', () => {
     expect(optionNames(listbox)).toEqual([
       'Anthropic: Claude Opus 5.5 (anthropic/claude-opus-5-5)',
     ]);
+  });
+
+  it('lists a model that has no name by its id', async () => {
+    stubModelList(() =>
+      Promise.resolve(Response.json({ data: [...models, { id: 'acme/nameless' }] })),
+    );
+    render(<App />);
+    const { user, combobox, listbox } = await openModelList();
+    await within(listbox).findByRole('option', { name: /claude-opus-5-5/ });
+
+    await user.type(combobox, 'nameless');
+
+    expect(optionNames(listbox)).toEqual(['acme/nameless']);
   });
 
   it('shows openai/gpt-6-luna when no model has been chosen', async () => {
@@ -116,7 +129,7 @@ describe('options page model dropdown', () => {
   ])('when %s', (_, failedResponse) => {
     it('keeps the saved model and shows the failure note', async () => {
       await saveSettings({ model: 'anthropic/claude-opus-5-5' });
-      stubModelList(failedResponse());
+      stubModelList(failedResponse);
       render(<App />);
 
       expect(
@@ -131,7 +144,7 @@ describe('options page model dropdown', () => {
     });
 
     it('shows the default model when none was saved', async () => {
-      stubModelList(failedResponse());
+      stubModelList(failedResponse);
       render(<App />);
 
       await screen.findByText("Couldn't load the model list. Your saved model is kept.");

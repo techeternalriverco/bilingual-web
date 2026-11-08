@@ -29,6 +29,17 @@ describe('settings', () => {
     expect(settings.model).toBe('anthropic/claude-opus-5-5');
   });
 
+  it('keeps both changes when saves overlap', async () => {
+    await Promise.all([
+      saveSettings({ model: 'anthropic/claude-opus-5-5' }),
+      saveSettings({ targetLanguage: 'ja' }),
+    ]);
+
+    const settings = await getSettings();
+    expect(settings.model).toBe('anthropic/claude-opus-5-5');
+    expect(settings.targetLanguage).toBe('ja');
+  });
+
   it('notifies subscribers with the full settings after a change', async () => {
     const listener = vi.fn();
     watchSettings(listener);

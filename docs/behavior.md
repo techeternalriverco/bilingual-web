@@ -17,11 +17,11 @@ All settings live in one typed module, `utils/settings.ts`, shared by the popup,
 
 ## Target language choices
 
-The options page offers a fixed list. The stored value is the BCP 47 code.
+The options page offers a fixed list, each shown as its name followed by its code (for example "Traditional Chinese (Taiwan) (zh-TW)"). The stored value is the BCP 47 code. The default is `zh-TW`.
 
 | Code | Shown as |
 |---|---|
-| `zh-TW` | Traditional Chinese (Taiwan) — default |
+| `zh-TW` | Traditional Chinese (Taiwan) |
 | `zh-CN` | Simplified Chinese (China) |
 | `en` | English |
 | `ja` | Japanese |
@@ -42,6 +42,11 @@ The options page offers a fixed list. The stored value is the BCP 47 code.
 - While no key is set, the popup shows "Set your OpenRouter API key to start translating." with an "Open settings" link to the options page, and offers no translate action.
 - Every translate path checks `hasApiKey` before sending any request; no request is sent without a key.
 - The popup always shows a "Settings" link to the options page.
+
+## Extension surfaces
+
+- The popup and options pages use React. The content script is plain TypeScript and adds no UI framework to host pages.
+- Permissions: `storage` and the host permission `https://openrouter.ai/*`. Later Specs extend the permissions and the content script's `matches`.
 
 ## UI text
 

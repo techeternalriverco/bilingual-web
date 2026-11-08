@@ -1,3 +1,5 @@
+import type { TargetLanguage } from './languages';
+
 /** All extension UI text. Later Specs add their strings here. */
 export const messages = {
   settingsLink: 'Settings',
@@ -10,4 +12,14 @@ export const messages = {
   modelLabel: 'Model',
   targetLanguageLabel: 'Target language',
   modelListFailed: "Couldn't load the model list. Your saved model is kept.",
+  languageNames: {
+    'zh-TW': 'Traditional Chinese (Taiwan)',
+    'zh-CN': 'Simplified Chinese (China)',
+    en: 'English',
+    ja: 'Japanese',
+    ko: 'Korean',
+    es: 'Spanish',
+    fr: 'French',
+    de: 'German',
+  } satisfies Record<TargetLanguage, string>,
 } as const;

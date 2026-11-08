@@ -30,5 +30,6 @@ pnpm zip
 - `pnpm dev` runs the extension with hot reload.
 - `pnpm compile` type-checks the project.
 - `pnpm test` runs the Vitest suite.
+- `pnpm check:zip` builds the zip and checks that it holds a valid Manifest V3 `manifest.json`.
 
 Product rules (settings, defaults) live in [`docs/behavior.md`](docs/behavior.md).

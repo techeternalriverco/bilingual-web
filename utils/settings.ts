@@ -18,18 +18,29 @@ const settingsItem = storage.defineItem<Partial<Settings>>('local:settings', {
   fallback: {},
 });
 
-export async function getSettings(): Promise<Settings> {
-  return { ...DEFAULT_SETTINGS, ...(await settingsItem.getValue()) };
+function withDefaults(stored: Partial<Settings>): Settings {
+  return { ...DEFAULT_SETTINGS, ...stored };
 }
 
-export async function saveSettings(changes: Partial<Settings>): Promise<void> {
-  await settingsItem.setValue({ ...(await settingsItem.getValue()), ...changes });
+export async function getSettings(): Promise<Settings> {
+  return withDefaults(await settingsItem.getValue());
+}
+
+// Saves are read-modify-write, so they run one at a time to keep overlapping changes.
+let pendingSave: Promise<void> = Promise.resolve();
+
+export function saveSettings(changes: Partial<Settings>): Promise<void> {
+  const save = pendingSave.then(async () => {
+    await settingsItem.setValue({ ...(await settingsItem.getValue()), ...changes });
+  });
+  pendingSave = save.catch(() => {});
+  return save;
 }
 
 /** Calls `listener` with the full settings whenever they change. Returns an unsubscribe function. */
 export function watchSettings(listener: (settings: Settings) => void): () => void {
   return settingsItem.watch((stored) => {
-    listener({ ...DEFAULT_SETTINGS, ...stored });
+    listener(withDefaults(stored));
   });
 }
 

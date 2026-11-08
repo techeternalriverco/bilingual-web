@@ -11,9 +11,9 @@ export function TargetLanguageSelect({ savedLanguage }: { savedLanguage: string 
         value={savedLanguage}
         onChange={(event) => void saveSettings({ targetLanguage: event.target.value })}
       >
-        {TARGET_LANGUAGES.map((language) => (
-          <option key={language.code} value={language.code}>
-            {language.name} ({language.code})
+        {TARGET_LANGUAGES.map((code) => (
+          <option key={code} value={code}>
+            {messages.languageNames[code]} ({code})
           </option>
         ))}
       </select>
