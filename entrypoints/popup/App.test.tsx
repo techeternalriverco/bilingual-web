@@ -151,4 +151,24 @@ describe('popup', () => {
       expect(screen.queryByRole('combobox', { name: 'Display mode' })).not.toBeInTheDocument();
     });
   });
+
+  describe('translation style control', () => {
+    it('shows the saved style and writes a change to settings', async () => {
+      await saveSettings({ apiKey: 'sk-or-123' });
+      await openPage('translated');
+      render(<App />);
+
+      const select = await screen.findByRole('combobox', { name: 'Translation style' });
+      expect(select).toHaveValue('none');
+      expect(screen.getByRole('option', { name: 'None' })).toBeInTheDocument();
+      expect(screen.getByRole('option', { name: 'Grey text' })).toBeInTheDocument();
+
+      await userEvent.selectOptions(select, 'Dashed underline');
+
+      await vi.waitFor(async () =>
+        expect((await getSettings()).translationStyle).toBe('dashedUnderline'),
+      );
+      expect(select).toHaveValue('dashedUnderline');
+    });
+  });
 });

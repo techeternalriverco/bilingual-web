@@ -943,3 +943,60 @@ describe('display mode', () => {
     expect(translate).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('translation style', () => {
+  const STYLE_ATTRIBUTE = 'data-bilingual-web-translation-style';
+
+  async function translateOne(settings: Settings = withKey) {
+    document.body.innerHTML = '<p>Hello.</p>';
+    const result = setup({ settings });
+    await result.translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    return result;
+  }
+
+  const GREY = 'rgb(128, 128, 128)';
+
+  it.each([
+    ['none', { grey: false, dashed: false }],
+    ['grey', { grey: true, dashed: false }],
+    ['dashedUnderline', { grey: false, dashed: true }],
+  ] as const)('gives translations the %s look', async (style, expected) => {
+    await translateOne({ ...withKey, translationStyle: style });
+
+    expect(document.documentElement.getAttribute(STYLE_ATTRIBUTE)).toBe(style);
+    const computed = getComputedStyle(translations()[0]!);
+    expect(computed.color === GREY).toBe(expected.grey);
+    expect(computed.textDecorationStyle === 'dashed').toBe(expected.dashed);
+    expect(computed.textDecorationLine === 'underline').toBe(expected.dashed);
+  });
+
+  it('restyles live without a request, in translation-only mode too', async () => {
+    const { translate, changeSettings } = await translateOne({
+      ...withKey,
+      displayMode: 'translationOnly',
+    });
+
+    changeSettings({ translationStyle: 'grey' });
+    expect(document.documentElement.getAttribute(STYLE_ATTRIBUTE)).toBe('grey');
+    expect(getComputedStyle(translations()[0]!).color).toBe(GREY);
+    expect(translations()[0]).toBeVisible();
+
+    changeSettings({ translationStyle: 'dashedUnderline' });
+    expect(getComputedStyle(translations()[0]!).textDecorationStyle).toBe('dashed');
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(translate).toHaveBeenCalledTimes(1);
+  });
+
+  it('removes the style attribute and stylesheet on restore', async () => {
+    const { translator } = await translateOne({ ...withKey, translationStyle: 'grey' });
+
+    await translator.toggle();
+
+    expect(document.documentElement.attributes).toHaveLength(0);
+    expect(document.body.innerHTML).toBe('<p>Hello.</p>');
+    expect(document.querySelector('style')).toBeNull();
+  });
+});
+

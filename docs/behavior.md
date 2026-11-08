@@ -15,6 +15,7 @@ All settings live in one typed module, `utils/settings.ts`, shared by the popup,
 | `model` | string | `openai/gpt-6-luna` | OpenRouter model id used for translation. |
 | `targetLanguage` | BCP 47 code | `zh-TW` | Language that pages are translated into. |
 | `displayMode` | `bilingual` \| `translationOnly` | `bilingual` | Whether a translated page shows originals with their translations, or translations only. See Display modes. |
+| `translationStyle` | `none` \| `grey` \| `dashedUnderline` | `none` | How translations look. See Translation styles. |
 
 ## Target language choices
 
@@ -142,10 +143,19 @@ The options page offers a fixed list, each shown as its name followed by its cod
 - The popup offers a display mode control (Bilingual / Translation only) while a key is set. The choice is saved as `displayMode` and is the default for the next page.
 - **Bilingual:** each translated paragraph shows its original followed by its translation.
 - **Translation-only:** each paragraph whose translation is shown hides its original child nodes (bare text and inline elements); the paragraph itself and its appended translation stay visible. Nested blocks (their own paragraphs) and excluded content such as inline code, which no translation replaces, stay visible. A paragraph still waiting for its translation, skipped as already in the target language, or showing an inline error keeps its original visible, so no text disappears without a replacement.
-- Rendering: while the page is translated, the document root carries `data-bilingual-web-mode` with the current mode and the page has one injected `<style data-bilingual-web-style>` scoped to extension-owned selectors. A translated paragraph carries `data-bilingual-web-translated`. In translation-only mode its bare text nodes are wrapped in `<span data-bilingual-web-original>`; switching back to bilingual or restoring moves each original text node back in place of its wrapper.
+- Rendering: while the page is translated, the document root carries `data-bilingual-web-mode` with the current mode and the page has one injected `<style data-bilingual-web-stylesheet>` scoped to extension-owned selectors. A translated paragraph carries `data-bilingual-web-translated`. In translation-only mode its bare text nodes are wrapped in `<span data-bilingual-web-original>`; switching back to bilingual or restoring moves each original text node back in place of its wrapper.
 - The content script watches settings: a mode change applies to the translated page at once, with no new request. Paragraphs translated later follow the current mode. While the page shows the original, a mode change is only saved.
 - The extension's own wrappers and attribute changes are never collected as new paragraphs.
 - Restore brings the originals back in either mode (see Insertion and restore).
+
+### Translation styles
+
+- The popup offers a translation style control (None / Grey text / Dashed underline) while a key is set. The choice is saved as `translationStyle` and is the default for the next page.
+- **None:** translations look like normal page text; no visual change beyond their own line.
+- **Grey text:** translations use a mid-grey colour (`#808080`).
+- **Dashed underline:** translations get a dashed underline (`text-decoration: underline dashed`) without changing colour.
+- Rendering: while the page is translated, the document root carries `data-bilingual-web-translation-style` with the current style, and the injected stylesheet styles `[data-bilingual-web-translation]` by it. Styles apply in both display modes.
+- A style change applies to the translated page at once, with no new request; while the page shows the original it is only saved. Restore removes the attribute and stylesheet with everything else.
 
 ### Prompt
 

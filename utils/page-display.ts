@@ -4,10 +4,13 @@ import {
   EXCLUDED_SELECTOR,
   TRANSLATION_ATTRIBUTE,
 } from './paragraph-collector';
-import type { DisplayMode } from './settings';
+import type { DisplayMode, TranslationStyle } from './settings';
 
 /** On the document root while the page is translated: the current display mode. */
 export const MODE_ATTRIBUTE = 'data-bilingual-web-mode';
+
+/** On the document root while the page is translated: the current translation style. */
+export const STYLE_ATTRIBUTE = 'data-bilingual-web-translation-style';
 
 /** On a paragraph whose translation is shown. */
 export const TRANSLATED_ATTRIBUTE = 'data-bilingual-web-translated';
@@ -16,7 +19,7 @@ export const TRANSLATED_ATTRIBUTE = 'data-bilingual-web-translated';
 export const ORIGINAL_TEXT_ATTRIBUTE = 'data-bilingual-web-original';
 
 /** On the injected stylesheet. */
-export const STYLESHEET_ATTRIBUTE = 'data-bilingual-web-style';
+export const STYLESHEET_ATTRIBUTE = 'data-bilingual-web-stylesheet';
 
 /**
  * In translation-only mode, a translated paragraph hides its original child nodes: wrapped bare
@@ -27,10 +30,22 @@ const STYLESHEET = `
 html[${MODE_ATTRIBUTE}="translationOnly"] [${TRANSLATED_ATTRIBUTE}] > :not([${TRANSLATION_ATTRIBUTE}], [${ERROR_ATTRIBUTE}], ${BLOCK_SELECTOR}, ${EXCLUDED_SELECTOR}) {
   display: none !important;
 }
+html[${STYLE_ATTRIBUTE}="grey"] [${TRANSLATION_ATTRIBUTE}] {
+  color: #808080 !important;
+}
+html[${STYLE_ATTRIBUTE}="dashedUnderline"] [${TRANSLATION_ATTRIBUTE}] {
+  text-decoration: underline dashed !important;
+}
 `;
 
+/** The display settings the page follows. */
+export interface DisplayOptions {
+  mode: DisplayMode;
+  style: TranslationStyle;
+}
+
 /**
- * Applies the display mode to the page through extension-owned attributes, wrappers, and one
+ * Applies the display mode and translation style to the page through extension-owned attributes, wrappers, and one
  * scoped stylesheet. `clear` removes all of them, leaving the original markup unchanged.
  */
 export function createPageDisplay(document: Document) {
@@ -57,14 +72,15 @@ export function createPageDisplay(document: Document) {
   }
 
   return {
-    /** Starts showing the page in `initialMode`. */
-    start(initialMode: DisplayMode) {
-      mode = initialMode;
+    /** Starts showing the page with `options`. */
+    start(options: DisplayOptions) {
+      mode = options.mode;
       stylesheet = document.createElement('style');
       stylesheet.setAttribute(STYLESHEET_ATTRIBUTE, '');
       stylesheet.textContent = STYLESHEET;
       (document.head ?? document.documentElement).append(stylesheet);
       document.documentElement.setAttribute(MODE_ATTRIBUTE, mode);
+      document.documentElement.setAttribute(STYLE_ATTRIBUTE, options.style);
     },
 
     /** Marks `paragraph` as showing its translation. */
@@ -74,7 +90,9 @@ export function createPageDisplay(document: Document) {
       if (mode === 'translationOnly') wrapText(paragraph);
     },
 
-    setMode(next: DisplayMode) {
+    update(options: DisplayOptions) {
+      document.documentElement.setAttribute(STYLE_ATTRIBUTE, options.style);
+      const next = options.mode;
       if (next === mode) return;
       mode = next;
       document.documentElement.setAttribute(MODE_ATTRIBUTE, mode);
@@ -89,6 +107,7 @@ export function createPageDisplay(document: Document) {
       stylesheet?.remove();
       stylesheet = undefined;
       document.documentElement.removeAttribute(MODE_ATTRIBUTE);
+      document.documentElement.removeAttribute(STYLE_ATTRIBUTE);
     },
   };
 }

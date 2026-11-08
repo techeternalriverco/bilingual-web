@@ -1,5 +1,5 @@
 import type { TargetLanguage } from './languages';
-import type { DisplayMode } from './settings';
+import type { DisplayMode, TranslationStyle } from './settings';
 import type { Failure } from './translation-failure';
 
 /** All extension UI text. Later Specs add their strings here. */
@@ -32,6 +32,12 @@ export const messages = {
     bilingual: 'Bilingual',
     translationOnly: 'Translation only',
   } satisfies Record<DisplayMode, string>,
+  translationStyleLabel: 'Translation style',
+  translationStyleNames: {
+    none: 'None',
+    grey: 'Grey text',
+    dashedUnderline: 'Dashed underline',
+  } satisfies Record<TranslationStyle, string>,
   languageNames: {
     'zh-TW': 'Traditional Chinese (Taiwan)',
     'zh-CN': 'Simplified Chinese (China)',

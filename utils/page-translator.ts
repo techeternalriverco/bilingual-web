@@ -8,7 +8,7 @@ import {
   type Paragraph,
 } from './paragraph-collector';
 import { failureMessage, messages } from './messages';
-import { createPageDisplay } from './page-display';
+import { createPageDisplay, type DisplayOptions } from './page-display';
 import { hasApiKey, type Settings } from './settings';
 import { TranslationFailure, type Failure } from './translation-failure';
 import type { SourceParagraph, TranslateRequest, TranslateResponse } from './translation-service';
@@ -47,9 +47,15 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
   let activeRun: ActiveRun | undefined;
   const display = createPageDisplay(document);
 
-  // Mode changes apply live to a translated page; while it shows the original they are only saved.
+  const displayOptions = (settings: Settings): DisplayOptions => ({
+    mode: settings.displayMode,
+    style: settings.translationStyle,
+  });
+
+  // Mode and style changes apply live to a translated page; while it shows the original they are
+  // only saved.
   deps.watchSettings((settings) => {
-    if (state === 'translated') display.setMode(settings.displayMode);
+    if (state === 'translated') display.update(displayOptions(settings));
   });
 
   function insertTranslation(paragraph: Element, text: string) {
@@ -226,7 +232,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     if (!hasApiKey(settings)) return state;
     run += 1;
     state = 'translated';
-    display.start(settings.displayMode);
+    display.start(displayOptions(settings));
     activeRun = startRun(settings.targetLanguage);
     return state;
   }
