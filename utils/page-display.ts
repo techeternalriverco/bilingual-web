@@ -4,7 +4,7 @@ import {
   EXCLUDED_SELECTOR,
   TRANSLATION_ATTRIBUTE,
 } from './paragraph-collector';
-import type { DisplayMode, TranslationStyle } from './settings';
+import type { DisplayMode, TranslationStyle } from './settings-values';
 
 /** On the document root while the page is translated: the current display mode. */
 export const MODE_ATTRIBUTE = 'data-bilingual-web-mode';

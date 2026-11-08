@@ -11,12 +11,11 @@ import {
 import { failureMessage, messages } from './messages';
 import { createPageDisplay, type DisplayOptions } from './page-display';
 import {
-  hasApiKey,
   siteRuleFor,
   type HoverModifier,
-  type Settings,
+  type PageSettings,
   type SiteRuleChoice,
-} from './settings';
+} from './settings-values';
 import { toFailure, type Failure } from './translation-failure';
 import type { SourceParagraph, TranslateRequest, TranslateResponse } from './translation-service';
 
@@ -24,9 +23,9 @@ export type PageState = 'original' | 'translated';
 
 export interface PageTranslatorDeps {
   document: Document;
-  getSettings: () => Promise<Settings>;
-  /** Calls the listener with the full settings on every change; returns an unsubscribe function. */
-  watchSettings: (listener: (settings: Settings) => void) => () => void;
+  getSettings: () => Promise<PageSettings>;
+  /** Calls the listener with page settings on every change; returns an unsubscribe function. */
+  watchSettings: (listener: (settings: PageSettings) => void) => () => void;
   translate: (request: TranslateRequest) => Promise<TranslateResponse>;
   detector: LanguageDetector;
   /** The page's `location.hostname`, which keys its site rule. */
@@ -85,12 +84,12 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
   const { document } = deps;
   let state: PageState = 'original';
   // The latest settings, for hover, which reacts to events synchronously.
-  let settings: Settings | undefined;
+  let settings: PageSettings | undefined;
   let session: Session | undefined;
   let pageRun: PageRun | undefined;
   const display = createPageDisplay(document);
 
-  const displayOptions = (current: Settings): DisplayOptions => ({
+  const displayOptions = (current: PageSettings): DisplayOptions => ({
     mode: current.displayMode,
     style: current.translationStyle,
   });
@@ -312,8 +311,8 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     if (siteRule === 'never') return state;
     // Key gate: with no key, nothing is sent. Hover translations already on the page are still
     // removed, so restore stays reachable through the toggle.
-    const current = await deps.getSettings();
-    if (!hasApiKey(current)) {
+    const current = await deps.getSettings().catch(() => undefined);
+    if (!current?.hasApiKey) {
       restore();
       return state;
     }
@@ -327,7 +326,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
   /** Translates just the paragraph containing `target`, if hover translation applies to it. */
   function hoverAt(target: EventTarget | null) {
     if (siteRule === undefined || siteRule === 'never') return;
-    if (!settings?.hoverEnabled || !hasApiKey(settings)) return;
+    if (!settings?.hoverEnabled || !settings.hasApiKey) return;
     if (!(target instanceof Element)) return;
     const paragraph = paragraphAt(target);
     if (!paragraph) return;

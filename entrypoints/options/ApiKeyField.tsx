@@ -28,6 +28,12 @@ export function ApiKeyField({ savedKey }: { savedKey: string }) {
           setSaved(false);
         }}
       />
+      <p>
+        {messages.apiKeyStorageNote}{' '}
+        <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener noreferrer">
+          {messages.manageOpenRouterKeys}
+        </a>
+      </p>
       <button type="submit">{messages.saveApiKey}</button>
       {saved && <span role="status">{messages.saved}</span>}
     </form>
