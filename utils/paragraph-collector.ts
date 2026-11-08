@@ -1,0 +1,68 @@
+/** Block tags that can be paragraphs. A fixed list, not computed `display`. See docs/behavior.md. */
+const BLOCK_TAGS = [
+  'p',
+  'li',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'blockquote',
+  'dd',
+  'dt',
+  'td',
+  'th',
+  'figcaption',
+  'div',
+];
+
+export interface Paragraph {
+  element: Element;
+  /** The element's own text, whitespace collapsed. */
+  text: string;
+}
+
+const BLOCK_SELECTOR = BLOCK_TAGS.join(',');
+
+/** Marks every element the extension inserts into a page. */
+export const TRANSLATION_ATTRIBUTE = 'data-bilingual-web-translation';
+
+/** Nothing inside these is ever collected or sent. */
+const EXCLUDED_SELECTOR = [
+  'code',
+  'pre',
+  'script',
+  'style',
+  '.notranslate',
+  '[translate="no"]',
+  'input',
+  'textarea',
+  'select',
+  '[contenteditable]:not([contenteditable="false"])',
+  `[${TRANSLATION_ATTRIBUTE}]`,
+].join(',');
+
+/** Text of `element`'s text nodes and inline descendants, skipping nested block-tag children. */
+function ownText(element: Element): string {
+  let text = '';
+  for (const child of element.childNodes) {
+    if (child.nodeType === Node.TEXT_NODE) {
+      text += child.nodeValue ?? '';
+    } else if (child instanceof Element) {
+      // A nested block is its own paragraph and excluded text is never sent;
+      // a space keeps the text on either side apart.
+      text += child.matches(BLOCK_SELECTOR) || child.matches(EXCLUDED_SELECTOR) ? ' ' : ownText(child);
+    }
+  }
+  return text;
+}
+
+/** Returns the translatable paragraphs under `root`, in document order. */
+export function collectParagraphs(root: Element): Paragraph[] {
+  return [...root.querySelectorAll(BLOCK_SELECTOR)].flatMap((element) => {
+    if (element.closest(EXCLUDED_SELECTOR)) return [];
+    const text = ownText(element).replace(/\s+/g, ' ').trim();
+    return text ? [{ element, text }] : [];
+  });
+}

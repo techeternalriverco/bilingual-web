@@ -1,4 +1,4 @@
-Status: ready_for_planning
+Status: completed
 # Page translation toggle
 
 Brief: `briefs/2026-11-07/01-bilingual-web-v1.md`

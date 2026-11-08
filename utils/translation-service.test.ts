@@ -1,0 +1,177 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { Settings } from './settings';
+import { createTranslationService } from './translation-service';
+
+const settings: Settings = {
+  apiKey: 'sk-or-123',
+  model: 'anthropic/claude-opus-5-5',
+  targetLanguage: 'zh-TW',
+};
+
+/** An OpenRouter chat completions response whose message content is `content`. */
+function completion(content: string): Response {
+  return new Response(JSON.stringify({ choices: [{ message: { content } }] }), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+function stubFetch(content: string) {
+  const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => completion(content));
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}
+
+function service(overrides: Partial<Settings> = {}) {
+  return createTranslationService({ getSettings: async () => ({ ...settings, ...overrides }) });
+}
+
+const request = {
+  title: 'Rust ownership explained',
+  paragraphs: [
+    { id: 'a', text: 'Hello world.' },
+    { id: 'b', text: 'Borrowing rules.' },
+  ],
+};
+
+function sentBody(fetchMock: ReturnType<typeof stubFetch>) {
+  return JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as {
+    model: string;
+    messages: { role: string; content: string }[];
+  };
+}
+
+describe('translation service', () => {
+  it('calls OpenRouter chat completions with the saved key and model', async () => {
+    const fetchMock = stubFetch('["你好，世界。", "借用規則。"]');
+
+    const translations = await service().translate(request);
+
+    expect(translations).toEqual({ a: '你好，世界。', b: '借用規則。' });
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    expect(url).toBe('https://openrouter.ai/api/v1/chat/completions');
+    expect(init?.method).toBe('POST');
+    expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer sk-or-123');
+    expect(sentBody(fetchMock).model).toBe('anthropic/claude-opus-5-5');
+  });
+
+  it('asks for Traditional Chinese in Taiwan usage with the page title as context', async () => {
+    const fetchMock = stubFetch('["你好，世界。", "借用規則。"]');
+
+    await service().translate(request);
+
+    const system = sentBody(fetchMock).messages.find((m) => m.role === 'system')?.content ?? '';
+    expect(system).toContain('zh-TW');
+    expect(system).toContain('Traditional Chinese');
+    expect(system).toMatch(/Taiwan vocabulary/);
+    expect(system).toMatch(/Taiwan punctuation/);
+    expect(system).toContain('Rust ownership explained');
+  });
+
+  it('names other target languages without the Taiwan instruction', async () => {
+    const fetchMock = stubFetch('["Hallo Welt.", "Ausleihregeln."]');
+
+    await service({ targetLanguage: 'de' }).translate(request);
+
+    const system = sentBody(fetchMock).messages.find((m) => m.role === 'system')?.content ?? '';
+    expect(system).toContain('German (de)');
+    expect(system).not.toMatch(/Taiwan/);
+  });
+
+  it('sends the paragraphs as a numbered JSON array', async () => {
+    const fetchMock = stubFetch('["你好，世界。", "借用規則。"]');
+
+    await service().translate(request);
+
+    const user = sentBody(fetchMock).messages.find((m) => m.role === 'user')?.content ?? '';
+    expect(JSON.parse(user)).toEqual([
+      { n: 1, text: 'Hello world.' },
+      { n: 2, text: 'Borrowing rules.' },
+    ]);
+  });
+
+  it('accepts a JSON array wrapped in a Markdown code fence', async () => {
+    stubFetch('```json\n["你好，世界。", "借用規則。"]\n```');
+
+    expect(await service().translate(request)).toEqual({ a: '你好，世界。', b: '借用規則。' });
+  });
+
+  it.each([
+    ['too few items', '["你好，世界。"]'],
+    ['too many items', '["一", "二", "三"]'],
+    ['not a JSON array', 'Sorry, I cannot help.'],
+    ['non-string items', '[1, 2]'],
+  ])('fails the batch when the response has %s', async (_, content) => {
+    stubFetch(content);
+
+    await expect(service().translate(request)).rejects.toThrow();
+  });
+
+  it('fails the batch on a non-OK response', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('rate limited', { status: 429 })));
+
+    await expect(service().translate(request)).rejects.toThrow();
+  });
+
+  describe('concurrency limit', () => {
+    /** A fetch that stays pending until the test settles it. */
+    function pendingFetch() {
+      const settle: ((response: Response) => void)[] = [];
+      const fetchMock = vi.fn(
+        (_url: string, _init?: RequestInit) =>
+          new Promise<Response>((resolve) => settle.push(resolve)),
+      );
+      vi.stubGlobal('fetch', fetchMock);
+      return { fetchMock, settle };
+    }
+
+    const batch = (tab: string, n: number) => ({
+      title: `Tab ${tab}`,
+      paragraphs: [{ id: `${tab}${n}`, text: `Paragraph ${n}.` }],
+    });
+
+    it('starts at most 4 requests at once across all tabs', async () => {
+      const { fetchMock } = pendingFetch();
+      const shared = service();
+
+      for (let n = 0; n < 3; n++) void shared.translate(batch('a', n));
+      for (let n = 0; n < 3; n++) void shared.translate(batch('b', n));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(fetchMock).toHaveBeenCalledTimes(4);
+    });
+
+    it('starts the next queued request when one settles', async () => {
+      const { fetchMock, settle } = pendingFetch();
+      const shared = service();
+
+      const first = shared.translate(batch('a', 0));
+      for (let n = 1; n < 6; n++) void shared.translate(batch('a', n));
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+
+      settle[0]?.(completion('["譯文"]'));
+      expect(await first).toEqual({ a0: '譯文' });
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(5));
+    });
+
+    it('frees the slot of a failed batch', async () => {
+      const { fetchMock, settle } = pendingFetch();
+      const shared = service();
+
+      const first = shared.translate(batch('a', 0));
+      for (let n = 1; n < 5; n++) void shared.translate(batch('a', n));
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+
+      settle[0]?.(completion('["one", "too many"]'));
+      await expect(first).rejects.toThrow();
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(5));
+    });
+  });
+
+  it('sends no request without a key', async () => {
+    const fetchMock = stubFetch('[]');
+
+    await expect(service({ apiKey: ' ' }).translate(request)).rejects.toThrow();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

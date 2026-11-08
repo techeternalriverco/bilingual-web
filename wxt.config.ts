@@ -1,4 +1,5 @@
 import { defineConfig } from 'wxt';
+import { TOGGLE_COMMAND } from './utils/commands';
 import { messages } from './utils/messages';
 
 export default defineConfig({
@@ -9,5 +10,11 @@ export default defineConfig({
     action: { default_title: messages.extensionName },
     permissions: ['storage'],
     host_permissions: ['https://openrouter.ai/*'],
+    commands: {
+      [TOGGLE_COMMAND]: {
+        suggested_key: { default: 'Alt+A' },
+        description: messages.toggleCommandDescription,
+      },
+    },
   },
 });

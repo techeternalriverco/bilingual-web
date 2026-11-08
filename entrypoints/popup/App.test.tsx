@@ -1,10 +1,27 @@
 import { act, render, screen } from '@testing-library/react';
 import { browser } from 'wxt/browser';
-import { describe, expect, it } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { fakeBrowser } from 'wxt/testing/fake-browser';
+import { describe, expect, it, vi } from 'vitest';
+import type { PageState } from '@/utils/page-translator';
 import { saveSettings } from '@/utils/settings';
 import App from './App';
 
 const optionsUrl = browser.runtime.getURL('/options.html');
+
+/** Opens a page in the active tab whose content script starts in `initial` state. */
+async function openPage(initial: PageState) {
+  await fakeBrowser.windows.create({ focused: true });
+  const tab = await fakeBrowser.tabs.create({ url: 'https://example.com/article', active: true });
+  let state = initial;
+  const sendMessage = vi
+    .spyOn(fakeBrowser.tabs, 'sendMessage')
+    .mockImplementation((async (_tabId: number, message: { type: string }) => {
+      if (message.type === 'togglePage') state = state === 'original' ? 'translated' : 'original';
+      return { state };
+    }) as never);
+  return { tab, sendMessage };
+}
 
 describe('popup', () => {
   it('always shows a Settings link to the options page', async () => {
@@ -44,5 +61,70 @@ describe('popup', () => {
     expect(
       screen.queryByText('Set your OpenRouter API key to start translating.'),
     ).not.toBeInTheDocument();
+  });
+
+  describe('translate button', () => {
+    it.each([
+      ['original', 'Translate page'],
+      ['translated', 'Show original'],
+    ] as const)('reads the page state %s as "%s"', async (initial, label) => {
+      await saveSettings({ apiKey: 'sk-or-123' });
+      await openPage(initial);
+      render(<App />);
+
+      expect(await screen.findByRole('button', { name: label })).toBeEnabled();
+    });
+
+    it('sends the toggle to the active tab and follows the new state', async () => {
+      await saveSettings({ apiKey: 'sk-or-123' });
+      const { tab, sendMessage } = await openPage('original');
+      render(<App />);
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Translate page' }));
+
+      expect(await screen.findByRole('button', { name: 'Show original' })).toBeEnabled();
+      expect(sendMessage).toHaveBeenCalledWith(tab.id, { type: 'togglePage' });
+
+      await userEvent.click(screen.getByRole('button', { name: 'Show original' }));
+      expect(await screen.findByRole('button', { name: 'Translate page' })).toBeEnabled();
+    });
+
+    it('is disabled while a toggle is pending, so a second click sends nothing', async () => {
+      await saveSettings({ apiKey: 'sk-or-123' });
+      await openPage('original');
+      let reply: (value: { state: PageState }) => void = () => {};
+      const sendMessage = vi
+        .spyOn(fakeBrowser.tabs, 'sendMessage')
+        .mockImplementation((async (_tabId: number, message: { type: string }) =>
+          message.type === 'togglePage'
+            ? new Promise((resolve) => (reply = resolve))
+            : { state: 'original' }) as never);
+      render(<App />);
+      const button = await screen.findByRole('button', { name: 'Translate page' });
+
+      await userEvent.click(button);
+      expect(button).toBeDisabled();
+      await userEvent.click(button);
+      reply({ state: 'translated' });
+
+      expect(await screen.findByRole('button', { name: 'Show original' })).toBeEnabled();
+      const toggles = sendMessage.mock.calls.filter(
+        ([, message]) => (message as { type: string }).type === 'togglePage',
+      );
+      expect(toggles).toHaveLength(1);
+    });
+
+    it('is disabled with a note when no content script answers', async () => {
+      await saveSettings({ apiKey: 'sk-or-123' });
+      await fakeBrowser.windows.create({ focused: true });
+      await fakeBrowser.tabs.create({ url: 'chrome://extensions', active: true });
+      vi.spyOn(fakeBrowser.tabs, 'sendMessage').mockRejectedValue(
+        new Error('Could not establish connection. Receiving end does not exist.'),
+      );
+      render(<App />);
+
+      expect(await screen.findByText('Not available on this page.')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Translate page' })).toBeDisabled();
+    });
   });
 });

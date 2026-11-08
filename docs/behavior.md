@@ -47,7 +47,57 @@ The options page offers a fixed list, each shown as its name followed by its cod
 ## Extension surfaces
 
 - The popup and options pages use React. The content script is plain TypeScript and adds no UI framework to host pages.
-- Permissions: `storage` and the host permission `https://openrouter.ai/*`. Later Specs extend the permissions and the content script's `matches`.
+- Permissions: `storage` and the host permission `https://openrouter.ai/*`.
+- The content script runs on `http://*/*` and `https://*/*` at `document_idle`, so Chrome's install prompt warns that the extension can read and change data on all websites. Content scripts never call OpenRouter; the background service worker sends every request.
+
+## Page translation
+
+### Toggle
+
+- One toggle translates the page or, when it is translated, restores the original. It is triggered by the keyboard command (suggested key `Alt+A`, rebindable at `chrome://extensions/shortcuts`) or the popup's button.
+- The command sends the toggle to the active tab's content script. When no content script answers (`chrome://` pages, the Web Store, tabs opened before the extension loaded), nothing happens.
+- Popup button (shown only while a key is set): on open it asks the active tab's content script for its state and reads "Translate page" when the page shows the original, or "Show original" when it is translated. A click sends the same toggle as `Alt+A` and the label follows the returned state. When no content script answers, the button is disabled and the popup shows "Not available on this page."
+- Key gate: the toggle checks `hasApiKey` first. With no key it does nothing and sends no request.
+- Toggling translates every collected paragraph at once.
+
+### Batches and concurrency
+
+- Paragraphs to translate are grouped, in document order, into batches of at most 20 paragraphs and at most 2,000 characters of source text. A single paragraph longer than 2,000 characters is sent alone.
+- Each batch is one OpenRouter request. At most 4 requests run at once across all tabs: the background service worker holds one shared limiter, and queued batches start as earlier ones settle.
+- A failed batch leaves only its own paragraphs untranslated and frees its slot; other batches still insert their translations.
+
+### Paragraphs
+
+- The whole of `document.body` is considered; there is no main-content detection. `<head>` is never walked.
+- A paragraph is an element from the fixed tag list `p, li, h1, h2, h3, h4, h5, h6, blockquote, dd, dt, td, th, figcaption, div` whose own text is non-empty after trimming. The list is fixed, not computed `display`.
+- Own text is the element's text nodes and inline descendants (`a`, `em`, `span`, …), excluding nested block-tag children and excluded contexts. Whitespace is collapsed. A nested block is its own paragraph, so an outer element's translation covers only its own text.
+- Excluded: anything inside `code`, `pre`, `script`, `style`, `.notranslate`, `[translate="no"]`, `input`, `textarea`, `select`, `[contenteditable]` (any value except `false`), and the extension's own inserted nodes. An element that itself matches is not collected, and excluded inline text (for example inline `code`) is left out of the surrounding paragraph's source text.
+
+### Target-language skip
+
+- Before a paragraph is sent, its language is detected with `chrome.i18n.detectLanguage` (top language). The user never picks a source language.
+- A paragraph is skipped when detection is reliable and the detected language matches the target language. When detection is unreliable or fails, the paragraph is translated.
+- Matching compares primary language subtags (`en-US` matches `en`), except Chinese, which compares by script:
+  - target `zh-TW` matches `zh-TW` and `zh-Hant`;
+  - target `zh-CN` matches `zh`, `zh-CN`, and `zh-Hans`.
+- So Simplified Chinese (`zh`, `zh-CN`, `zh-Hans`) is translated when the target is `zh-TW`, and Traditional Chinese (`zh-TW`, `zh-Hant`) is translated when the target is `zh-CN`.
+
+### Insertion and restore
+
+- Each translation is appended as the paragraph's last child: a `span` with `display: block` and the attribute `data-bilingual-web-translation`, so it renders under the original text and stays valid inside `li`, `td`, and headings.
+- The extension never edits the original paragraph's text nodes or attributes. Paragraph ids and per-paragraph state live in memory (`Map`/`WeakMap`), never in the DOM.
+- Restore removes every inserted element, leaving the page's `body.innerHTML` byte-for-byte as it was before translating.
+- A translation that arrives after restore is dropped.
+- A failed batch (network error, non-OK response, or a reply that is not a JSON array of the right length) leaves its paragraphs untranslated.
+- The page `<head>`, including the title, is never translated.
+
+### Prompt
+
+- One fixed system prompt. It names the target language (name and code, for example "German (de)") and tells the model to detect each paragraph's source language itself; the user never picks a source language.
+- When the target is `zh-TW`, it asks for Traditional Chinese in Taiwan usage: Taiwan vocabulary and Taiwan punctuation.
+- It includes the page title as context only.
+- The paragraphs go in as a numbered JSON array of `{"n": number, "text": string}`. The model must reply with a JSON array of strings of the same length, in order; a reply wrapped in a Markdown code fence is accepted. Any other reply fails that batch.
+- Requests go to `https://openrouter.ai/api/v1/chat/completions` with the saved key and model.
 
 ## UI text
 
