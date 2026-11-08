@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 02: Turn hover translation on or off and pick its modifier on the options page
 
 **What to build:** The options page gains a hover translation on/off switch and a modifier choice (Shift / Alt / Ctrl). Both show the saved value (defaults: on, Shift) and write changes to settings as `hoverEnabled` and `hoverModifier`; the content script already follows those settings live (Ticket 01), so a change on the options page takes effect on open pages without reload. All new labels live in the messages module.

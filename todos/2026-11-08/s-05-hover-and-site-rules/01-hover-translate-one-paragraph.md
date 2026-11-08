@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 01: Hold the modifier over a paragraph to translate just that paragraph
 
 **What to build:** With hover translation on, holding the chosen modifier key while the pointer is over an untranslated paragraph translates only that paragraph. Settings gain `hoverEnabled` (boolean, default `true`) and `hoverModifier` (`shift` | `alt` | `ctrl`, default `shift`). The content script tracks the element under the pointer and reacts to `keydown` of the chosen modifier, and to `mousemove` with that modifier held. It resolves the nearest paragraph by the same collection rules as page translation (tag list, own text, exclusions; extension-owned nodes never count). If that paragraph is untranslated and not excluded, it goes through the same path as page translation: key gate (no key → nothing sent), target-language skip, the debounced batcher, the cache, rendering in the current display mode and style, and inline errors with Retry. Only the modifier currently in settings counts, and the content script follows settings changes live (switching to Alt makes Shift stop and Alt start; turning hover off stops it).

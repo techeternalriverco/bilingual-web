@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 03: Apply a site's always/never rule when its page loads
 
 **What to build:** Settings gain `siteRules`: a map from hostname (`location.hostname`) to `always` | `never`; a hostname with no entry follows the default behaviour. Rules persist in `chrome.storage.local` with the other settings, so they survive restarts. When the content script starts on a page, it reads the rule for that hostname once:

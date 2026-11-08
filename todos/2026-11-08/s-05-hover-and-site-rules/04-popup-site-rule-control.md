@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 04: Set a site's rule from the popup
 
 **What to build:** The popup, while a key is set and a content script answers, shows "This site:" with the hostname it got from the content script (no `tabs` permission is added) and a three-way control: "Default", "Always translate", "Never translate". It shows the saved rule for that hostname; choosing "Always translate" or "Never translate" saves that rule under the hostname in `siteRules`, and choosing "Default" removes the hostname's entry. When the rule in effect for the open page (as reported by its content script) is `never`, the translate button is disabled and the popup shows "Translation is off for this site." When no content script answers, the site-rule control is not shown. All strings live in the messages module.
