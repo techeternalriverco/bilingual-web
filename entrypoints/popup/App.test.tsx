@@ -1,13 +1,15 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { browser } from 'wxt/browser';
 import userEvent from '@testing-library/user-event';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PageState } from '@/utils/page-translator';
 import { getSettings, saveSettings, type SiteRuleChoice } from '@/utils/settings';
 import App from './App';
 
 const optionsUrl = browser.runtime.getURL('/options.html');
+
+afterEach(() => vi.useRealTimers());
 
 /**
  * Opens a page on example.com in the active tab whose content script starts in `initial` state
@@ -27,6 +29,125 @@ async function openPage(initial: PageState, siteRule: SiteRuleChoice = 'default'
 }
 
 describe('popup', () => {
+  describe('save feedback', () => {
+    it.each([
+      ['Display mode', 'translationOnly'],
+      ['Translation style', 'dashedUnderline'],
+      ['This site: example.com', 'always'],
+    ])('keeps a failed %s save visible until its next change', async (name, value) => {
+      await saveSettings({ apiKey: 'sk-or-123' });
+      await openPage('original');
+      render(<App />);
+      await screen.findByRole('combobox', { name: /This site:/ });
+      const select = screen.getByRole('combobox', { name });
+      const status = within(select.parentElement!).getByRole('status');
+      const set = vi.spyOn(fakeBrowser.storage.local, 'set')
+        .mockRejectedValueOnce(new Error('storage unavailable'));
+      vi.useFakeTimers();
+
+      await act(async () => { fireEvent.change(select, { target: { value } }); });
+      expect(status).toHaveTextContent("Couldn't save. Try again.");
+      expect(screen.getAllByText("Couldn't save. Try again.")).toHaveLength(1);
+      await act(async () => vi.advanceTimersByTime(10000));
+      expect(status).toHaveTextContent("Couldn't save. Try again.");
+
+      let finishSave!: () => void;
+      set.mockImplementationOnce(
+        () => new Promise<void>((resolve) => { finishSave = resolve; }),
+      );
+      await act(async () => { fireEvent.change(select, { target: { value } }); });
+      expect(status).toBeEmptyDOMElement();
+      await act(async () => finishSave());
+      expect(status).toHaveTextContent('Saved.');
+    });
+
+    it.each([
+      ['Display mode', 'translationOnly'],
+      ['Translation style', 'dashedUnderline'],
+      ['This site: example.com', 'always'],
+    ])('confirms %s only after saving and clears after two seconds', async (name, value) => {
+      await saveSettings({ apiKey: 'sk-or-123' });
+      await openPage('original');
+      render(<App />);
+      await screen.findByRole('combobox', { name: /This site:/ });
+      const select = screen.getByRole('combobox', { name });
+      const status = within(select.parentElement!).getByRole('status');
+      expect(status).toBeEmptyDOMElement();
+
+      let finishSave!: () => void;
+      vi.spyOn(fakeBrowser.storage.local, 'set').mockImplementationOnce(
+        () => new Promise<void>((resolve) => { finishSave = resolve; }),
+      );
+      vi.useFakeTimers();
+      await act(async () => { fireEvent.change(select, { target: { value } }); });
+      expect(status).toBeEmptyDOMElement();
+      await act(async () => finishSave());
+      expect(status).toHaveTextContent('Saved.');
+      expect(status).toHaveAttribute('aria-live', 'polite');
+      expect(screen.getAllByText('Saved.')).toHaveLength(1);
+      await act(async () => vi.advanceTimersByTime(1999));
+      expect(status).toHaveTextContent('Saved.');
+      await act(async () => vi.advanceTimersByTime(1));
+      expect(status).toBeEmptyDOMElement();
+    });
+  });
+
+  it('keeps the primary action above the same selects while page status loads', async () => {
+    await saveSettings({ apiKey: 'sk-or-123' });
+    const { sendMessage } = await openPage('original');
+    let finishStatus!: (status: {
+      state: PageState; hostname: string; siteRule: SiteRuleChoice;
+    }) => void;
+    sendMessage.mockImplementationOnce(
+      () => new Promise((resolve) => { finishStatus = resolve; }),
+    );
+    render(<App />);
+
+    const displayMode = await screen.findByRole('combobox', { name: 'Display mode' });
+    const style = screen.getByRole('combobox', { name: 'Translation style' });
+    const settings = screen.getByRole('link', { name: 'Settings' });
+    const main = screen.getByRole('main');
+    const pending = screen.getByRole('button', { name: 'Translate page' });
+    expect(pending).toBeDisabled();
+    expect(pending).toHaveClass('primary-button');
+    expect([...main.querySelectorAll('button, select, a')]).toEqual([
+      pending, displayMode, style, settings,
+    ]);
+
+    await act(async () => finishStatus({
+      state: 'original', hostname: 'example.com', siteRule: 'default',
+    }));
+    const button = screen.getByRole('button', { name: 'Translate page' });
+    expect(button).toBeEnabled();
+    expect([...main.querySelectorAll('button, select, a')]).toEqual([
+      button, displayMode, style,
+      screen.getByRole('combobox', { name: /This site:/ }), settings,
+    ]);
+  });
+
+  it('orders keyboard controls from the primary action through settings', async () => {
+    await saveSettings({ apiKey: 'sk-or-123' });
+    await openPage('original');
+    render(<App />);
+
+    await screen.findByRole('combobox', { name: /This site:/ });
+    const controls = [...screen.getByRole('main').querySelectorAll('button, select, a')];
+    expect(controls).toEqual([
+      screen.getByRole('button', { name: 'Translate page' }),
+      screen.getByRole('combobox', { name: 'Display mode' }),
+      screen.getByRole('combobox', { name: 'Translation style' }),
+      screen.getByRole('combobox', { name: /This site:/ }),
+      screen.getByRole('link', { name: 'Settings' }),
+    ]);
+    const user = userEvent.setup();
+    for (const control of controls) {
+      await user.tab();
+      expect(control).toHaveFocus();
+    }
+    expect(screen.getByRole('main')).toHaveClass('popup');
+    expect(controls[0]).toHaveClass('primary-button');
+  });
+
   it('always shows a Settings link to the options page', async () => {
     await saveSettings({ apiKey: 'sk-or-123' });
     render(<App />);
@@ -41,7 +162,7 @@ describe('popup', () => {
 
       expect(
         await screen.findByText('Set your OpenRouter API key to start translating.'),
-      ).toBeInTheDocument();
+      ).toHaveClass('notice');
       expect(screen.getByRole('link', { name: 'Open settings' })).toHaveAttribute(
         'href',
         optionsUrl,
@@ -75,7 +196,7 @@ describe('popup', () => {
       await openPage(initial);
       render(<App />);
 
-      expect(await screen.findByRole('button', { name: label })).toBeEnabled();
+      await waitFor(() => expect(screen.getByRole('button', { name: label })).toBeEnabled());
     });
 
     it('sends the toggle to the active tab and follows the new state', async () => {
@@ -83,7 +204,8 @@ describe('popup', () => {
       const { tab, sendMessage } = await openPage('original');
       render(<App />);
 
-      await userEvent.click(await screen.findByRole('button', { name: 'Translate page' }));
+      await screen.findByRole('combobox', { name: /This site:/ });
+      await userEvent.click(screen.getByRole('button', { name: 'Translate page' }));
 
       expect(await screen.findByRole('button', { name: 'Show original' })).toBeEnabled();
       expect(sendMessage).toHaveBeenCalledWith(tab.id, { type: 'togglePage' });
@@ -103,7 +225,8 @@ describe('popup', () => {
             ? new Promise((resolve) => (reply = resolve))
             : { state: 'original', hostname: 'example.com', siteRule: 'default' }) as never);
       render(<App />);
-      const button = await screen.findByRole('button', { name: 'Translate page' });
+      await screen.findByRole('combobox', { name: /This site:/ });
+      const button = screen.getByRole('button', { name: 'Translate page' });
 
       await userEvent.click(button);
       expect(button).toBeDisabled();
@@ -124,9 +247,9 @@ describe('popup', () => {
       const inject = vi.spyOn(browser.scripting, 'executeScript').mockImplementation(async () => []);
       render(<App />);
 
-      const button = await screen.findByRole('button', { name: 'Translate page' });
-      expect(button).toBeEnabled();
       expect(await screen.findByRole('combobox', { name: /This site:/ })).toHaveValue('default');
+      const button = screen.getByRole('button', { name: 'Translate page' });
+      expect(button).toBeEnabled();
       expect(screen.queryByText('Not available on this page.')).not.toBeInTheDocument();
       expect(inject).toHaveBeenCalledExactlyOnceWith({
         target: { tabId: tab.id }, files: ['content-scripts/content.js'],
@@ -146,7 +269,7 @@ describe('popup', () => {
       vi.spyOn(browser.scripting, 'executeScript').mockRejectedValue(new Error('Cannot access this page'));
       render(<App />);
 
-      expect(await screen.findByText('Not available on this page.')).toBeInTheDocument();
+      expect(await screen.findByText('Not available on this page.')).toHaveClass('notice');
       expect(screen.getByRole('button', { name: 'Translate page' })).toBeDisabled();
       expect(send).toHaveBeenCalledTimes(1);
     });
@@ -253,7 +376,7 @@ describe('popup', () => {
       await openPage('original', 'never');
       render(<App />);
 
-      expect(await screen.findByText('Translation is off for this site.')).toBeInTheDocument();
+      expect(await screen.findByText('Translation is off for this site.')).toHaveClass('notice');
       expect(screen.getByRole('button', { name: 'Translate page' })).toBeDisabled();
     });
 

@@ -3,8 +3,6 @@ import { messages } from '@/utils/messages';
 import { hasApiKey } from '@/utils/settings';
 import { useSettings } from '@/utils/useSettings';
 import { ActivePageControls } from './ActivePageControls';
-import { DisplayModeSelect } from './DisplayModeSelect';
-import { TranslationStyleSelect } from './TranslationStyleSelect';
 
 const optionsUrl = browser.runtime.getURL('/options.html');
 
@@ -12,9 +10,9 @@ export default function App() {
   const settings = useSettings();
 
   return (
-    <main>
+    <main className="popup">
       {settings && !hasApiKey(settings) && (
-        <p>
+        <p className="notice">
           {messages.noApiKeyPrompt}{' '}
           <a href={optionsUrl} target="_blank" rel="noreferrer">
             {messages.openSettingsLink}
@@ -22,13 +20,9 @@ export default function App() {
         </p>
       )}
       {settings && hasApiKey(settings) && (
-        <>
-          <ActivePageControls siteRules={settings.siteRules} />
-          <DisplayModeSelect savedMode={settings.displayMode} />
-          <TranslationStyleSelect savedStyle={settings.translationStyle} />
-        </>
+        <ActivePageControls settings={settings} />
       )}
-      <a href={optionsUrl} target="_blank" rel="noreferrer">
+      <a className="settings-link" href={optionsUrl} target="_blank" rel="noreferrer">
         {messages.settingsLink}
       </a>
     </main>
