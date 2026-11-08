@@ -15,6 +15,7 @@ export default defineContentScript({
         watchSettings,
         translate: requestTranslation,
         detector: chromeLanguageDetector,
+        hostname: location.hostname,
       }),
     );
   },

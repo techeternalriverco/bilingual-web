@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { getSettings, hasApiKey, saveSettings, watchSettings } from './settings';
+import { getSettings, hasApiKey, saveSettings, saveSiteRule, watchSettings } from './settings';
 
 describe('settings', () => {
   it('returns the defaults when nothing is stored', async () => {
@@ -9,6 +9,9 @@ describe('settings', () => {
       targetLanguage: 'zh-TW',
       displayMode: 'bilingual',
       translationStyle: 'none',
+      hoverEnabled: true,
+      hoverModifier: 'shift',
+      siteRules: {},
     });
   });
 
@@ -21,7 +24,44 @@ describe('settings', () => {
       targetLanguage: 'zh-TW',
       displayMode: 'bilingual',
       translationStyle: 'none',
+      hoverEnabled: true,
+      hoverModifier: 'shift',
+      siteRules: {},
     });
+  });
+
+  it('reads saved site rules back on a later read', async () => {
+    await saveSettings({ siteRules: { 'example.com': 'always', 'news.example.org': 'never' } });
+
+    expect((await getSettings()).siteRules).toEqual({
+      'example.com': 'always',
+      'news.example.org': 'never',
+    });
+  });
+
+  it('saves one site rule and keeps the rules for other hostnames', async () => {
+    await saveSettings({ siteRules: { 'other.example': 'never' } });
+
+    await saveSiteRule('example.com', 'always');
+
+    expect((await getSettings()).siteRules).toEqual({
+      'other.example': 'never',
+      'example.com': 'always',
+    });
+  });
+
+  it('removes a hostname entry when its rule is set back to default', async () => {
+    await saveSettings({ siteRules: { 'example.com': 'never', 'other.example': 'always' } });
+
+    await saveSiteRule('example.com', 'default');
+
+    expect((await getSettings()).siteRules).toEqual({ 'other.example': 'always' });
+  });
+
+  it('keeps both site rules when two saves overlap', async () => {
+    await Promise.all([saveSiteRule('a.example', 'always'), saveSiteRule('b.example', 'never')]);
+
+    expect((await getSettings()).siteRules).toEqual({ 'a.example': 'always', 'b.example': 'never' });
   });
 
   it('merges successive saves', async () => {
@@ -56,7 +96,10 @@ describe('settings', () => {
         model: 'openai/gpt-6-luna',
         targetLanguage: 'ja',
         displayMode: 'bilingual',
-      translationStyle: 'none',
+        translationStyle: 'none',
+        hoverEnabled: true,
+        hoverModifier: 'shift',
+        siteRules: {},
       }),
     );
   });

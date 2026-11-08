@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { createPageTranslator } from './page-translator';
 import { ERROR_ATTRIBUTE, TRANSLATION_ATTRIBUTE } from './paragraph-collector';
 import {
@@ -32,16 +32,27 @@ const fakeDetector: LanguageDetector = {
       : { language: 'en', reliable: true },
 };
 
+// Every translator listens on the shared test document; each test detaches the ones it made.
+const translatorsToDetach = new Set<AbortController>();
+
+afterEach(() => {
+  for (const controller of translatorsToDetach) controller.abort();
+  translatorsToDetach.clear();
+});
+
 function setup(
   options: {
     settings?: Settings;
     translate?: Mock<(request: TranslateRequest) => Promise<TranslateResponse>>;
     detector?: LanguageDetector;
+    hostname?: string;
   } = {},
 ) {
   const translate = options.translate ?? echoService();
   let current = options.settings ?? withKey;
   const listeners = new Set<(settings: Settings) => void>();
+  const controller = new AbortController();
+  translatorsToDetach.add(controller);
   const translator = createPageTranslator({
     document,
     getSettings: async () => current,
@@ -51,6 +62,8 @@ function setup(
     },
     translate,
     detector: options.detector ?? fakeDetector,
+    signal: controller.signal,
+    hostname: options.hostname ?? 'example.com',
   });
   /** Saves `changes` and notifies watchers, like a change made in the popup. */
   function changeSettings(changes: Partial<Settings>) {
@@ -1014,6 +1027,493 @@ describe('translation style', () => {
     expect(document.documentElement.attributes).toHaveLength(0);
     expect(document.body.innerHTML).toBe('<p>Hello.</p>');
     expect(document.querySelector('style')).toBeNull();
+  });
+});
+
+
+type Modifier = 'shift' | 'alt' | 'ctrl';
+
+const MODIFIER_KEYS: Record<Modifier, string> = { shift: 'Shift', alt: 'Alt', ctrl: 'Control' };
+
+/** Moves the pointer over `element` with `modifier` held (or none). */
+function movePointer(element: Element, modifier?: Modifier) {
+  element.dispatchEvent(
+    new MouseEvent('mousemove', {
+      bubbles: true,
+      shiftKey: modifier === 'shift',
+      altKey: modifier === 'alt',
+      ctrlKey: modifier === 'ctrl',
+    }),
+  );
+}
+
+/** Presses `modifier` down while the pointer stays where it is. */
+function pressModifier(modifier: Modifier) {
+  document.dispatchEvent(
+    new KeyboardEvent('keydown', {
+      bubbles: true,
+      key: MODIFIER_KEYS[modifier],
+      shiftKey: modifier === 'shift',
+      altKey: modifier === 'alt',
+      ctrlKey: modifier === 'ctrl',
+    }),
+  );
+}
+
+function sentTexts(translate: Mock<(request: TranslateRequest) => Promise<TranslateResponse>>) {
+  return translate.mock.calls.flatMap(([r]) => r.paragraphs.map((p) => p.text));
+}
+
+/** Long enough for the 100 ms debounce to flush and the stub service to answer. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 150));
+
+describe('hover translation', () => {
+  it('translates only the paragraph under the pointer while Shift is held', async () => {
+    document.body.innerHTML = '<p>First.</p><p>Second.</p><p>Third.</p>';
+    const { translator, translate } = setup();
+    await translator.ready;
+
+    const second = document.querySelectorAll('p')[1]!;
+    movePointer(second);
+    pressModifier('shift');
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    await settle();
+
+    expect(sentTexts(translate)).toEqual(['Second.']);
+    expect(second.lastElementChild).toHaveAttribute(TRANSLATION_ATTRIBUTE);
+    expect(second.lastElementChild).toHaveTextContent('[zh] Second.');
+  });
+
+  it.each(['alt', 'ctrl'] as const)(
+    'follows a modifier changed to %s: Shift stops and the new key starts',
+    async (modifier) => {
+      document.body.innerHTML = '<p>Hello.</p>';
+      const { translator, translate, changeSettings } = setup();
+      await translator.ready;
+      changeSettings({ hoverModifier: modifier });
+
+      const paragraph = document.querySelector('p')!;
+      movePointer(paragraph, 'shift');
+      pressModifier('shift');
+      await settle();
+      expect(translate).not.toHaveBeenCalled();
+
+      movePointer(paragraph, modifier);
+      await vi.waitFor(() => expect(translations()).toHaveLength(1));
+      expect(sentTexts(translate)).toEqual(['Hello.']);
+    },
+  );
+
+  it('reads the saved modifier when the content script starts', async () => {
+    document.body.innerHTML = '<p>Hello.</p>';
+    const { translator, translate } = setup({ settings: { ...withKey, hoverModifier: 'alt' } });
+    await translator.ready;
+
+    const paragraph = document.querySelector('p')!;
+    movePointer(paragraph, 'shift');
+    await settle();
+    expect(translate).not.toHaveBeenCalled();
+    movePointer(paragraph);
+    pressModifier('alt');
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+  });
+
+  it('sends nothing while hover translation is off, and starts when it is turned on', async () => {
+    document.body.innerHTML = '<p>Hello.</p>';
+    const { translator, translate, changeSettings } = setup({
+      settings: { ...withKey, hoverEnabled: false },
+    });
+    await translator.ready;
+
+    const paragraph = document.querySelector('p')!;
+    movePointer(paragraph, 'shift');
+    pressModifier('shift');
+    await settle();
+    expect(translate).not.toHaveBeenCalled();
+
+    changeSettings({ hoverEnabled: true });
+    movePointer(paragraph, 'shift');
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+  });
+
+  it('sends a paragraph once however often the modifier fires over it', async () => {
+    document.body.innerHTML = '<p>Hello.</p>';
+    const { translator, translate } = setup();
+    await translator.ready;
+
+    const paragraph = document.querySelector('p')!;
+    movePointer(paragraph, 'shift');
+    movePointer(paragraph, 'shift');
+    pressModifier('shift');
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    movePointer(paragraph, 'shift');
+    pressModifier('shift');
+    await settle();
+
+    expect(translate).toHaveBeenCalledTimes(1);
+    expect(translations()).toHaveLength(1);
+  });
+
+  it('does not re-send a paragraph the page toggle already translated', async () => {
+    document.body.innerHTML = '<p>Hello.</p>';
+    const { translator, translate } = setup();
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+
+    movePointer(document.querySelector('p')!, 'shift');
+    await settle();
+
+    expect(translate).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['inline code', '<p>Text <code id="t">x = 1</code></p>'],
+    ['a pre block', '<pre id="t">Some code.</pre>'],
+    ['an input', '<p>Name <input id="t"></p>'],
+    ['contenteditable', '<div contenteditable id="t">Editable text.</div>'],
+    ['.notranslate', '<p class="notranslate" id="t">Brand.</p>'],
+  ])('sends nothing over %s', async (_name, html) => {
+    document.body.innerHTML = html;
+    const { translator, translate } = setup();
+    await translator.ready;
+
+    movePointer(document.getElementById('t')!, 'shift');
+    await settle();
+
+    expect(translate).not.toHaveBeenCalled();
+  });
+
+  it("sends nothing over the extension's own translation or error", async () => {
+    document.body.innerHTML = '<p>Hello.</p><p>World.</p>';
+    const translate = vi.fn(async (request: TranslateRequest) => {
+      if (request.paragraphs.some((p) => p.text === 'World.')) {
+        throw new TranslationFailure({ type: 'network' });
+      }
+      return Object.fromEntries(request.paragraphs.map((p) => [p.id, `[zh] ${p.text}`]));
+    });
+    const { translator } = setup({ translate });
+    await translator.ready;
+    const [hello, world] = [...document.querySelectorAll('p')];
+    movePointer(hello!, 'shift');
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    movePointer(world!, 'shift');
+    await vi.waitFor(() => expect(errors()).toHaveLength(1));
+    translate.mockClear();
+
+    movePointer(translations()[0]!, 'shift');
+    movePointer(errors()[0]!.firstElementChild!, 'shift');
+    await settle();
+
+    expect(translate).not.toHaveBeenCalled();
+  });
+
+  it('sends nothing over a paragraph already in the target language', async () => {
+    document.body.innerHTML = '<p>這是中文段落。</p>';
+    const { translator, translate } = setup();
+    await translator.ready;
+
+    movePointer(document.querySelector('p')!, 'shift');
+    await settle();
+
+    expect(translate).not.toHaveBeenCalled();
+  });
+
+  it('sends nothing without an API key', async () => {
+    document.body.innerHTML = '<p>Hello.</p>';
+    const { translator, translate } = setup({ settings: DEFAULT_SETTINGS });
+    await translator.ready;
+
+    movePointer(document.querySelector('p')!, 'shift');
+    await settle();
+
+    expect(translate).not.toHaveBeenCalled();
+    expect(document.body.innerHTML).toBe('<p>Hello.</p>');
+  });
+
+  it.each([
+    ['an input', '<input id="field">'],
+    ['a textarea', '<textarea id="field"></textarea>'],
+    ['a contenteditable element', '<div contenteditable id="field">Draft</div>'],
+  ])('ignores the modifier pressed while typing in %s', async (_name, field) => {
+    document.body.innerHTML = `<p>Hello.</p>${field}`;
+    const { translator, translate } = setup();
+    await translator.ready;
+
+    movePointer(document.querySelector('p')!);
+    document.getElementById('field')!.dispatchEvent(
+      new KeyboardEvent('keydown', { bubbles: true, key: 'Shift', shiftKey: true }),
+    );
+    await settle();
+
+    expect(translate).not.toHaveBeenCalled();
+  });
+
+  it('forgets the paragraph under the pointer once the pointer leaves the page', async () => {
+    document.body.innerHTML = '<p>Hello.</p>';
+    const { translator, translate } = setup();
+    await translator.ready;
+
+    const paragraph = document.querySelector('p')!;
+    movePointer(paragraph);
+    paragraph.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: null }));
+    pressModifier('shift');
+    await settle();
+
+    expect(translate).not.toHaveBeenCalled();
+  });
+
+  it('forgets the paragraph under the pointer when the page scrolls', async () => {
+    document.body.innerHTML = '<p>Hello.</p>';
+    const { translator, translate } = setup();
+    await translator.ready;
+
+    movePointer(document.querySelector('p')!);
+    document.dispatchEvent(new Event('scroll'));
+    pressModifier('shift');
+    await settle();
+
+    expect(translate).not.toHaveBeenCalled();
+  });
+
+  it('translates the paragraph containing an inline element under the pointer', async () => {
+    document.body.innerHTML = '<ul><li>Item <em>one</em>.</li><li>Item two.</li></ul>';
+    const { translator, translate } = setup();
+    await translator.ready;
+
+    movePointer(document.querySelector('em')!, 'shift');
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+
+    expect(sentTexts(translate)).toEqual(['Item one.']);
+  });
+
+  describe('with the page display', () => {
+    const MODE = 'data-bilingual-web-mode';
+    const STYLE = 'data-bilingual-web-translation-style';
+    const rootAttributes = () =>
+      [...document.documentElement.attributes].map((a) => `${a.name}=${a.value}`);
+
+    it('renders a hover translation in the current mode and style', async () => {
+      document.body.innerHTML = '<p>Hello <em>there</em>.</p>';
+      const { translator } = setup({
+        settings: { ...withKey, displayMode: 'translationOnly', translationStyle: 'grey' },
+      });
+      await translator.ready;
+
+      const paragraph = document.querySelector('p')!;
+      movePointer(paragraph, 'shift');
+      await vi.waitFor(() => expect(translations()).toHaveLength(1));
+
+      expect(document.documentElement.getAttribute(MODE)).toBe('translationOnly');
+      expect(document.documentElement.getAttribute(STYLE)).toBe('grey');
+      expect(paragraph.querySelector('em')).not.toBeVisible();
+      expect(translations()[0]).toBeVisible();
+      expect(getComputedStyle(translations()[0]!).color).toBe('rgb(128, 128, 128)');
+    });
+
+    it('applies a mode or style change live to hover translations while the page is original', async () => {
+      document.body.innerHTML = '<p>Hello <em>there</em>.</p>';
+      const { translator, translate, changeSettings } = setup();
+      await translator.ready;
+      const paragraph = document.querySelector('p')!;
+      movePointer(paragraph, 'shift');
+      await vi.waitFor(() => expect(translations()).toHaveLength(1));
+
+      changeSettings({ displayMode: 'translationOnly', translationStyle: 'dashedUnderline' });
+
+      expect(translator.getState()).toBe('original');
+      expect(document.documentElement.getAttribute(MODE)).toBe('translationOnly');
+      expect(document.documentElement.getAttribute(STYLE)).toBe('dashedUnderline');
+      expect(paragraph.querySelector('em')).not.toBeVisible();
+      expect(translate).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows an inline error on a failed hover request, with a working Retry', async () => {
+      document.body.innerHTML = '<p>Hello.</p>';
+      const translate = vi
+        .fn<(request: TranslateRequest) => Promise<TranslateResponse>>()
+        .mockRejectedValueOnce(new TranslationFailure({ type: 'rateLimited' }))
+        .mockImplementation(async (request) =>
+          Object.fromEntries(request.paragraphs.map((p) => [p.id, `[zh] ${p.text}`])),
+        );
+      const { translator } = setup({ translate });
+      await translator.ready;
+
+      movePointer(document.querySelector('p')!, 'shift');
+      await vi.waitFor(() => expect(errors()).toHaveLength(1));
+      expect(errors()[0]).toHaveTextContent('Rate limited by OpenRouter.');
+
+      errors()[0]!.querySelector('button')!.click();
+      await vi.waitFor(() => expect(translations()).toHaveLength(1));
+      expect(errors()).toHaveLength(0);
+      expect(translate).toHaveBeenCalledTimes(2);
+    });
+
+    it('leaves the page original, and the toggle translates the rest then restores everything', async () => {
+      document.body.innerHTML = '<h1>Title.</h1><p>Hovered.</p><p>Other.</p>';
+      document.documentElement.setAttribute('lang', 'en');
+      const body = document.body.innerHTML;
+      const root = rootAttributes();
+      const { translator, translate } = setup({
+        settings: { ...withKey, displayMode: 'translationOnly' },
+      });
+      await translator.ready;
+
+      movePointer(document.querySelectorAll('p')[0]!, 'shift');
+      await vi.waitFor(() => expect(translations()).toHaveLength(1));
+      expect(translator.getState()).toBe('original');
+
+      expect(await translator.toggle()).toBe('translated');
+      scrollAllIntoView();
+      await vi.waitFor(() => expect(translations()).toHaveLength(3));
+      expect(sentTexts(translate).sort()).toEqual(['Hovered.', 'Other.', 'Title.']);
+
+      expect(await translator.toggle()).toBe('original');
+      expect(document.body.innerHTML).toBe(body);
+      expect(rootAttributes()).toEqual(root);
+      expect(document.querySelector('[data-bilingual-web-stylesheet]')).toBeNull();
+    });
+
+    it('restores hover translations with the toggle once the API key is removed', async () => {
+      document.body.innerHTML = '<p>Hello.</p><p>Other.</p>';
+      const body = document.body.innerHTML;
+      const root = rootAttributes();
+      const { translator, translate, changeSettings } = setup();
+      await translator.ready;
+      movePointer(document.querySelector('p')!, 'shift');
+      await vi.waitFor(() => expect(translations()).toHaveLength(1));
+
+      changeSettings({ apiKey: '' });
+      expect(await translator.toggle()).toBe('original');
+      scrollAllIntoView();
+      await settle();
+
+      expect(document.body.innerHTML).toBe(body);
+      expect(rootAttributes()).toEqual(root);
+      expect(translate).toHaveBeenCalledTimes(1);
+    });
+
+    it('inserts nothing when a hover result arrives after restore', async () => {
+      document.body.innerHTML = '<p>Slow.</p><p>Other.</p>';
+      const body = document.body.innerHTML;
+      let answer: (response: TranslateResponse) => void = () => {};
+      const translate = vi
+        .fn<(request: TranslateRequest) => Promise<TranslateResponse>>()
+        .mockImplementation(
+          (request) =>
+            new Promise((resolve) => {
+              answer = () => resolve({ [request.paragraphs[0]!.id]: '[zh] Slow.' });
+            }),
+        );
+      const { translator } = setup({ translate });
+      await translator.ready;
+
+      movePointer(document.querySelectorAll('p')[0]!, 'shift');
+      await vi.waitFor(() => expect(translate).toHaveBeenCalledTimes(1));
+      await translator.toggle();
+      await translator.toggle();
+      answer({});
+      await settle();
+
+      expect(translations()).toHaveLength(0);
+      expect(document.body.innerHTML).toBe(body);
+    });
+  });
+});
+
+describe('site rules', () => {
+  const withRule = (rule: 'always' | 'never', hostname = 'example.com'): Settings => ({
+    ...withKey,
+    siteRules: { [hostname]: rule },
+  });
+
+  it('translates the page on load when the site is set to always', async () => {
+    document.body.innerHTML = '<p>Hello.</p><p>World.</p>';
+    const { translator, translate } = setup({ settings: withRule('always') });
+    await translator.ready;
+
+    expect(translator.getState()).toBe('translated');
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(2));
+    expect(sentTexts(translate)).toEqual(['Hello.', 'World.']);
+    expect(translator.getSiteRule()).toBe('always');
+  });
+
+  it('sends nothing on load for an always site without an API key', async () => {
+    document.body.innerHTML = '<p>Hello.</p>';
+    const { translator, translate } = setup({
+      settings: { ...DEFAULT_SETTINGS, siteRules: { 'example.com': 'always' } },
+    });
+    await translator.ready;
+    scrollAllIntoView();
+    await settle();
+
+    expect(translator.getState()).toBe('original');
+    expect(translate).not.toHaveBeenCalled();
+  });
+
+  it('makes the toggle and hover do nothing on a never site', async () => {
+    document.body.innerHTML = '<p>Hello.</p>';
+    const body = document.body.innerHTML;
+    const { translator, translate } = setup({ settings: withRule('never') });
+    await translator.ready;
+
+    expect(await translator.toggle()).toBe('original');
+    scrollAllIntoView();
+    movePointer(document.querySelector('p')!, 'shift');
+    pressModifier('shift');
+    await settle();
+
+    expect(translate).not.toHaveBeenCalled();
+    expect(document.body.innerHTML).toBe(body);
+    expect(translator.getSiteRule()).toBe('never');
+  });
+
+  it('ignores a rule for another hostname', async () => {
+    document.body.innerHTML = '<p>Hello.</p>';
+    const { translator, translate } = setup({ settings: withRule('never', 'other.example') });
+    await translator.ready;
+
+    expect(translator.getState()).toBe('original');
+    expect(translator.getSiteRule()).toBe('default');
+    expect(await translator.toggle()).toBe('translated');
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translate).toHaveBeenCalledTimes(1));
+  });
+
+  it('keeps the open page on the rule read at load when the rule changes', async () => {
+    document.body.innerHTML = '<p>Hello.</p>';
+    const { translator, translate, changeSettings } = setup();
+    await translator.ready;
+
+    changeSettings({ siteRules: { 'example.com': 'never' } });
+
+    expect(translator.getSiteRule()).toBe('default');
+    expect(await translator.toggle()).toBe('translated');
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translate).toHaveBeenCalledTimes(1));
+  });
+
+  it('keeps hover working on the open page after the rule changes to never', async () => {
+    document.body.innerHTML = '<p>Hello.</p>';
+    const { translator, changeSettings } = setup();
+    await translator.ready;
+
+    changeSettings({ siteRules: { 'example.com': 'never' } });
+    movePointer(document.querySelector('p')!, 'shift');
+
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+  });
+
+  it('runs a toggle pressed before the settings load after the always start', async () => {
+    document.body.innerHTML = '<p>Hello.</p>';
+    const { translator } = setup({ settings: withRule('always') });
+
+    const pressed = translator.toggle();
+
+    expect(await pressed).toBe('original');
+    await translator.ready;
+    expect(translator.getState()).toBe('original');
   });
 });
 

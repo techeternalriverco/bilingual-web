@@ -1,22 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { messages } from '@/utils/messages';
+import type { PageStatus } from '@/utils/messaging';
 import type { PageState } from '@/utils/page-translator';
-import { getActiveTabState, toggleActiveTab } from '@/utils/messaging';
+import { toggleActiveTab } from '@/utils/messaging';
 
 /** `unavailable`: no content script answers in the active tab. */
 type ButtonState = PageState | 'unavailable';
 
-/** Translate/restore toggle for the active tab, labeled by the page's current state. */
-export function TranslateButton() {
-  const [state, setState] = useState<ButtonState>();
+/**
+ * Translate/restore toggle for the active tab, labeled by the page's current state. Disabled on a
+ * page whose content script runs under the `never` site rule.
+ */
+export function TranslateButton({ page }: { page: PageStatus | 'unavailable' }) {
+  const [state, setState] = useState<ButtonState>(page === 'unavailable' ? page : page.state);
   // Disabled while a toggle is in flight, so a second click cannot queue another toggle.
   const [pending, setPending] = useState(false);
-
-  useEffect(() => {
-    getActiveTabState().then((pageState) => setState(pageState ?? 'unavailable'));
-  }, []);
-
-  if (!state) return null;
+  const offForSite = page !== 'unavailable' && page.siteRule === 'never';
 
   async function toggle() {
     setPending(true);
@@ -26,10 +25,15 @@ export function TranslateButton() {
 
   return (
     <>
-      <button type="button" disabled={pending || state === 'unavailable'} onClick={toggle}>
+      <button
+        type="button"
+        disabled={pending || state === 'unavailable' || offForSite}
+        onClick={toggle}
+      >
         {state === 'translated' ? messages.showOriginal : messages.translatePage}
       </button>
       {state === 'unavailable' && <p>{messages.notAvailableOnPage}</p>}
+      {offForSite && <p>{messages.translationOffForSite}</p>}
     </>
   );
 }
