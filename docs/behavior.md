@@ -92,6 +92,17 @@ The options page offers a fixed list, each shown as its name followed by its cod
 - Each batch is one OpenRouter request. At most 4 requests run at once across all tabs: the background service worker holds one shared limiter, and queued batches start as earlier ones settle.
 - A failed batch shows an inline error on its own paragraphs only (see Errors) and frees its slot; other batches still insert their translations.
 
+### Pending spinner
+
+- A paragraph handed to the batcher that still has no translation or inline error after 300 ms shows a small spinner. The timer includes the 100 ms batch debounce. A result reaching the page before then cancels the timer, so fast results do not flash a spinner.
+- This applies to page toggle, an `always` site rule, content added later, and hover translation. The injected stylesheet is present for all of these paths.
+- The rule is per batch result: a fully cached batch answers quickly and shows no spinner; a cached paragraph sharing a batch with cache misses arrives with that batch and may show one. Batching and caching are unchanged.
+- The spinner is an empty `span` with `display: block`, `data-bilingual-web-pending`, and `aria-hidden="true"`, appended as the paragraph's last child where its translation or inline error will appear. The result removes the spinner before inserting its translation or error.
+- A CSS-only ring about `1em` tall and wide uses the paragraph's `currentColor` at opacity `0.4`. With `prefers-reduced-motion: reduce`, a static "…" replaces the ring and no animation runs. Both visuals use CSS pseudo-elements, not text nodes; the spinner is hidden from assistive technology.
+- Timers and spinner references live only in memory. Pending marks are excluded from paragraph collection and hover targeting; inserting one never queues new content or adds text to a request.
+- Translation-only mode keeps the original visible while the spinner shows; only a shown translation marks the paragraph translated and hides its original.
+- Restore cancels every pending timer and removes every spinner. A result arriving after restore inserts nothing.
+
 ### Translation cache
 
 - The background Translation service owns the cache. It lives in IndexedDB at the extension origin (database `bilingual-web`, store `translations`), so it survives page reloads and browser restarts and never touches the host page's storage.
@@ -121,7 +132,7 @@ The options page offers a fixed list, each shown as its name followed by its cod
 
 - Each translation is appended as the paragraph's last child: a `span` with `display: block` and the attribute `data-bilingual-web-translation`, so it renders under the original text and stays valid inside `li`, `td`, and headings.
 - In bilingual mode the extension never edits the original paragraph's text nodes. Paragraph ids and per-paragraph state live in memory (`Map`/`WeakMap`), never in the DOM. The only marks on host elements are the extension-owned display attributes and wrappers described in Display modes, and restore removes them.
-- Restore removes every inserted element, wrapper, and extension attribute, and the injected stylesheet, leaving the page's `body.innerHTML` and the root element's attributes byte-for-byte as they were before translating, in either display mode.
+- Restore removes every inserted element (translations, inline errors, and pending spinners), wrapper, and extension attribute, and the injected stylesheet, leaving the page's `body.innerHTML` and the root element's attributes byte-for-byte as they were before translating, in either display mode.
 - A translation that arrives after restore is dropped.
 - A failed batch shows, in place of each of its paragraphs' translations, an inline error (see Errors). Restore removes the errors too.
 - The page `<head>`, including the title, is never translated.

@@ -4,6 +4,7 @@ import {
   collectParagraphs,
   collectParagraphsIncludingRoot,
   ERROR_ATTRIBUTE,
+  PENDING_ATTRIBUTE,
   paragraphAt,
   TRANSLATION_ATTRIBUTE,
   type Paragraph,
@@ -123,10 +124,13 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     const texts = new Map<Element, string>();
     // The inline error each paragraph currently shows, replaced by its next result.
     const shownErrors = new Map<Element, Element>();
+    const pendingTimers = new Map<Element, ReturnType<typeof setTimeout>>();
+    const shownPending = new Map<Element, Element>();
     let nextId = 0;
     let displayStarted = false;
 
     function insertTranslation(paragraph: Element, text: string) {
+      clearPending(paragraph);
       const element = document.createElement('span');
       element.setAttribute(TRANSLATION_ATTRIBUTE, '');
       element.style.display = 'block';
@@ -168,7 +172,32 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       shownErrors.delete(element);
     }
 
+    function clearPending(paragraph: Element) {
+      clearTimeout(pendingTimers.get(paragraph));
+      pendingTimers.delete(paragraph);
+      const spinner = shownPending.get(paragraph);
+      if (spinner) {
+        spinner.remove();
+        inserted.delete(spinner);
+        shownPending.delete(paragraph);
+      }
+    }
+
+    function startPending(paragraph: Element) {
+      pendingTimers.set(paragraph, setTimeout(() => {
+        pendingTimers.delete(paragraph);
+        const spinner = document.createElement('span');
+        spinner.setAttribute(PENDING_ATTRIBUTE, '');
+        spinner.setAttribute('aria-hidden', 'true');
+        spinner.style.display = 'block';
+        paragraph.append(spinner);
+        inserted.add(spinner);
+        shownPending.set(paragraph, spinner);
+      }, 300));
+    }
+
     function showError(element: Element, failure: Failure) {
+      clearPending(element);
       clearError(element);
       shownErrors.set(element, insertError(element, failure, () => retry(element)));
     }
@@ -232,6 +261,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
         if (ended) return;
         // A hover translation follows the mode and style current when it is first sent.
         if (settings) startDisplay(displayOptions(settings));
+        startPending(element);
         send(element);
       },
       startDisplay,
@@ -241,6 +271,9 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       end() {
         ended = true;
         batcher.cancel();
+        for (const timer of pendingTimers.values()) clearTimeout(timer);
+        pendingTimers.clear();
+        shownPending.clear();
         for (const element of inserted) element.remove();
         inserted.clear();
         if (displayStarted) display.clear();

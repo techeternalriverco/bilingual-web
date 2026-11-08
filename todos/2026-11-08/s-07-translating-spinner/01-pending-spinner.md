@@ -1,4 +1,4 @@
-Status: ready_for_agent
+Status: completed
 # 01: A paragraph waiting past 300 ms shows a pending spinner where its translation will appear
 
 **What to build:** On every translation path (page toggle, `always` site rule on load, content added later, hover), a paragraph handed to the batcher that still has no translation or inline error after 300 ms shows a small spinner as its last child, exactly where its translation will appear. The translation or inline error replaces it when the batch is answered; a result within 300 ms (for example a fully cached batch) shows no spinner at all. Restore removes every spinner and cancels every pending timer, so the page is byte-for-byte as before. Spinners are never collected as paragraphs and never make the dynamic-content observer queue new requests. Retry behavior is Ticket 02; this Ticket leaves Retry working as today.
@@ -18,15 +18,15 @@ Follow the Spec's Implementation Decisions exactly:
 
 **Blocked by:** None (can start immediately).
 
-- [ ] With fake timers and a stub resolving after 1 s: no spinner before 300 ms; after 300 ms a `[data-bilingual-web-pending]` span is the paragraph's last child; on resolve the translation takes its place at the same position and no spinner remains.
-- [ ] With a stub resolving within 200 ms of the batch flush: no spinner appears at any point (MutationObserver or per-tick check).
-- [ ] A batch failing after 300 ms: the spinner is replaced by the inline error.
-- [ ] Hover, an `always` site rule on load, and content appended after toggling each show the spinner past 300 ms.
-- [ ] Restore while spinners show and timers are pending: no spinner afterwards, none appears when the timers would have fired, and `body.innerHTML` and root attributes are byte-for-byte as before.
-- [ ] A paragraph collector test shows the pending mark is never collected; a page translator test shows inserting spinners queues no extra `translate` calls.
-- [ ] The spinner has `aria-hidden="true"` and empty `textContent`; the injected stylesheet contains a `prefers-reduced-motion: reduce` rule that removes the animation (string assertion).
-- [ ] In translation-only mode, a pending paragraph's original text stays visible (not matched by the stylesheet's hide selector) while its spinner shows.
-- [ ] `docs/behavior.md` has a "Pending spinner" section, and "Insertion and restore" mentions the spinner.
+- [x] With fake timers and a stub resolving after 1 s: no spinner before 300 ms; after 300 ms a `[data-bilingual-web-pending]` span is the paragraph's last child; on resolve the translation takes its place at the same position and no spinner remains.
+- [x] With a stub resolving within 200 ms of the batch flush: no spinner appears at any point (MutationObserver or per-tick check).
+- [x] A batch failing after 300 ms: the spinner is replaced by the inline error.
+- [x] Hover, an `always` site rule on load, and content appended after toggling each show the spinner past 300 ms.
+- [x] Restore while spinners show and timers are pending: no spinner afterwards, none appears when the timers would have fired, and `body.innerHTML` and root attributes are byte-for-byte as before.
+- [x] A paragraph collector test shows the pending mark is never collected; a page translator test shows inserting spinners queues no extra `translate` calls.
+- [x] The spinner has `aria-hidden="true"` and empty `textContent`; the injected stylesheet contains a `prefers-reduced-motion: reduce` rule that removes the animation (string assertion).
+- [x] In translation-only mode, a pending paragraph's original text stays visible (not matched by the stylesheet's hide selector) while its spinner shows.
+- [x] `docs/behavior.md` has a "Pending spinner" section, and "Insertion and restore" mentions the spinner.
 
 **Validation:**
 - `pnpm install` — the worktree has no `node_modules` yet.
@@ -34,3 +34,15 @@ Follow the Spec's Implementation Decisions exactly:
 - `pnpm test` — new page-translator, page-display, and paragraph-collector tests for each criterion above pass, plus all existing tests.
 - `grep -q 'Pending spinner' docs/behavior.md && grep -q 'data-bilingual-web-pending' docs/behavior.md` — behavior doc records the rules.
 - `pnpm check:zip` — the extension still builds and zips.
+
+## Validation results
+
+- Approved seams: page translator public API and DOM, paragraph collector public API, and injected page-display stylesheet, as specified in the source Spec.
+- TDD: observed failing slow-spinner, stylesheet, and pending-exclusion tests before each implementation slice; each passed after its matching change.
+- `pnpm install`: passed; dependencies installed and WXT types generated.
+- `pnpm compile`: passed.
+- `pnpm test`: passed, 16 files / 283 tests, including spinner timing, fast-result non-flash, failures and missing results, hover/always/dynamic paths, restore with active and unexpired timers, exclusion, no extra requests, accessibility, reduced-motion CSS, and translation-only original visibility.
+- Documentation grep checks: passed.
+- `pnpm check:zip`: passed; valid Manifest V3 zip.
+- Real Chrome visual, scrolling, reduced-motion, and fully cached reload checks remain manual; these will be recorded in the component backlog before handoff.
+- Independent pipeline review follows after Ticket 02.

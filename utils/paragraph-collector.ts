@@ -31,6 +31,9 @@ export const TRANSLATION_ATTRIBUTE = 'data-bilingual-web-translation';
 /** Marks every inline error the extension inserts into a page in place of a translation. */
 export const ERROR_ATTRIBUTE = 'data-bilingual-web-error';
 
+/** Marks the spinner shown while a paragraph waits for its translation. */
+export const PENDING_ATTRIBUTE = 'data-bilingual-web-pending';
+
 /** Nothing inside these is ever collected or sent. */
 export const EXCLUDED_SELECTOR = [
   'code',
@@ -45,6 +48,7 @@ export const EXCLUDED_SELECTOR = [
   '[contenteditable]:not([contenteditable="false"])',
   `[${TRANSLATION_ATTRIBUTE}]`,
   `[${ERROR_ATTRIBUTE}]`,
+  `[${PENDING_ATTRIBUTE}]`,
 ].join(',');
 
 /** Text of `element`'s text nodes and inline descendants, skipping nested block-tag children. */

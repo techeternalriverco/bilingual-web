@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { collectParagraphs } from './paragraph-collector';
+import { collectParagraphs, collectParagraphsIncludingRoot, paragraphAt } from './paragraph-collector';
 
 function collectedTexts(): string[] {
   return collectParagraphs(document.body).map((p) => p.text);
@@ -96,6 +96,18 @@ describe('paragraph collector', () => {
     document.body.innerHTML = '<div contenteditable="false"><p>Kept.</p></div>';
 
     expect(collectedTexts()).toEqual(['Kept.']);
+  });
+
+  it('excludes pending marks from initial collection, added subtrees, and hover', () => {
+    document.body.innerHTML =
+      '<p>Original.<span data-bilingual-web-pending><span>Ignored.</span></span></p>' +
+      '<div data-bilingual-web-pending><p>Ignored too.</p></div>';
+
+    expect(collectedTexts()).toEqual(['Original.']);
+    for (const mark of document.querySelectorAll('[data-bilingual-web-pending]')) {
+      expect(collectParagraphsIncludingRoot(mark)).toEqual([]);
+      expect(paragraphAt(mark)).toBeUndefined();
+    }
   });
 
   it("never collects the extension's own translation elements", () => {

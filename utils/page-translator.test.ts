@@ -1444,6 +1444,191 @@ describe('hover translation', () => {
   });
 });
 
+describe('pending spinner', () => {
+  const pending = () => [...document.querySelectorAll('[data-bilingual-web-pending]')];
+
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('keeps the original visible in translation-only mode until the spinner is replaced', async () => {
+    document.body.innerHTML = '<p>Hello <em>there</em>.</p>';
+    const translate = vi.fn((request: TranslateRequest) =>
+      new Promise<TranslateResponse>((resolve) => {
+        setTimeout(() => resolve({ [request.paragraphs[0]!.id]: 'Translated.' }), 1000);
+      }),
+    );
+    const { translator } = setup({ translate, settings: { ...withKey, displayMode: 'translationOnly' } });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(300);
+
+    const paragraph = document.querySelector('p')!;
+    expect(pending()).toHaveLength(1);
+    expect(paragraph).not.toHaveAttribute('data-bilingual-web-translated');
+    expect(paragraph.querySelector('[data-bilingual-web-original]')).toBeNull();
+    expect(paragraph.firstChild!.nodeType).toBe(Node.TEXT_NODE);
+    expect(paragraph.querySelector('em')).toBeVisible();
+    expect(getComputedStyle(paragraph).display).not.toBe('none');
+
+    await vi.advanceTimersByTimeAsync(800);
+    expect(paragraph.querySelector('em')).not.toBeVisible();
+    expect(translations()[0]).toBeVisible();
+    await translator.toggle();
+  });
+
+  it('never queues new paragraphs or requests from inserting a spinner', async () => {
+    document.body.innerHTML = '<p>Only source.</p>';
+    const translate = vi.fn(() => new Promise<TranslateResponse>(() => {}));
+    const { translator } = setup({ translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(300);
+
+    expect(pending()).toHaveLength(1);
+    expect(currentObserver()!.observed.size).toBe(0);
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(translate).toHaveBeenCalledTimes(1);
+    expect(sentTexts(translate)).toEqual(['Only source.']);
+    await translator.toggle();
+  });
+
+  it('restores visible spinners and unexpired timers byte-for-byte and drops late answers', async () => {
+    document.documentElement.setAttribute('lang', 'en');
+    document.body.innerHTML = '<p>First <em>text</em>.</p>\n<p>Later.</p>';
+    const body = document.body.innerHTML;
+    const root = document.documentElement.outerHTML.split('>')[0];
+    const translate = vi.fn((request: TranslateRequest) =>
+      new Promise<TranslateResponse>((resolve) => {
+        setTimeout(() => resolve(Object.fromEntries(request.paragraphs.map(p => [p.id, 'Late.']))), 1000);
+      }),
+    );
+    const { translator } = setup({ translate, settings: { ...withKey, displayMode: 'translationOnly' } });
+    await translator.toggle();
+    const [first, later] = [...document.querySelectorAll('p')];
+    intersect(first!);
+    await vi.advanceTimersByTimeAsync(150);
+    intersect(later!);
+    await vi.advanceTimersByTimeAsync(150);
+    expect(pending()).toHaveLength(1);
+
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(body);
+    expect(document.documentElement.outerHTML.split('>')[0]).toBe(root);
+    expect(document.querySelector('[data-bilingual-web-stylesheet]')).toBeNull();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(document.body.innerHTML).toBe(body);
+    expect(document.documentElement.outerHTML.split('>')[0]).toBe(root);
+  });
+
+  it.each(['hover', 'always', 'dynamic'] as const)('shows the same styled spinner for %s translation', async (path) => {
+    document.body.innerHTML = path === 'dynamic' ? '' : '<p>Slow.</p>';
+    const translate = vi.fn(() => new Promise<TranslateResponse>(() => {}));
+    const { translator } = setup({
+      translate,
+      settings: path === 'always' ? { ...withKey, siteRules: { 'example.com': 'always' } } : withKey,
+    });
+    await translator.ready;
+    if (path === 'hover') {
+      movePointer(document.querySelector('p')!, 'shift');
+    } else {
+      if (path === 'dynamic') {
+        await translator.toggle();
+        const paragraph = document.createElement('p');
+        paragraph.textContent = 'Slow.';
+        document.body.append(paragraph);
+        await vi.advanceTimersByTimeAsync(0);
+      }
+      scrollAllIntoView();
+    }
+
+    await vi.advanceTimersByTimeAsync(300);
+    expect(document.querySelector('p')!.lastElementChild).toBe(pending()[0]);
+    expect(pending()).toHaveLength(1);
+    expect(document.querySelector('[data-bilingual-web-stylesheet]')).not.toBeNull();
+    if (path === 'hover') {
+      expect(translator.getState()).toBe('original');
+      await translator.toggle();
+    }
+    await translator.toggle();
+  });
+
+  it.each(['rejected', 'missing'] as const)('replaces the spinner with an inline error for a %s result', async (kind) => {
+    document.body.innerHTML = '<p>Failing.</p>';
+    const translate = vi.fn(() => new Promise<TranslateResponse>((resolve, reject) => {
+      setTimeout(() => kind === 'missing' ? resolve({}) : reject(new TranslationFailure({ type: 'network' })), 1000);
+    }));
+    const { translator } = setup({ translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(pending()).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(800);
+
+    expect(pending()).toHaveLength(0);
+    expect(document.querySelector('p')!.lastElementChild).toBe(errors()[0]);
+    expect(errors()[0]).toHaveTextContent(kind === 'missing' ? 'Unexpected response from the model.' : 'Network error.');
+    await translator.toggle();
+  });
+
+  it('never flashes a spinner when a batch answers before 300 ms', async () => {
+    document.body.innerHTML = '<p>Fast.</p>';
+    const added: Element[] = [];
+    const mutations = new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node instanceof Element && node.hasAttribute('data-bilingual-web-pending')) added.push(node);
+        }
+      }
+    });
+    mutations.observe(document.body, { childList: true, subtree: true });
+    const translate = vi.fn((request: TranslateRequest) =>
+      new Promise<TranslateResponse>((resolve) => {
+        setTimeout(() => resolve({ [request.paragraphs[0]!.id]: 'Fast translation.' }), 199);
+      }),
+    );
+    const { translator } = setup({ translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(translations()[0]).toHaveTextContent('Fast translation.');
+    expect(pending()).toHaveLength(0);
+    expect(added).toEqual([]);
+    mutations.disconnect();
+    await translator.toggle();
+  });
+
+  it('shows a spinner at 300 ms from queueing and replaces it with the slow result', async () => {
+    document.body.innerHTML = '<p>Hello.</p>';
+    const translate = vi.fn((request: TranslateRequest) =>
+      new Promise<TranslateResponse>((resolve) => {
+        setTimeout(() => resolve({ [request.paragraphs[0]!.id]: 'Translated.' }), 1000);
+      }),
+    );
+    const { translator } = setup({ translate });
+    await translator.toggle();
+    scrollAllIntoView();
+
+    await vi.advanceTimersByTimeAsync(299);
+    expect(pending()).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1);
+    const paragraph = document.querySelector('p')!;
+    expect(pending()).toHaveLength(1);
+    expect(paragraph.lastElementChild).toBe(pending()[0]);
+    expect(pending()[0]!.tagName).toBe('SPAN');
+    expect(pending()[0]).toHaveStyle({ display: 'block' });
+    expect(pending()[0]).toHaveAttribute('aria-hidden', 'true');
+    expect(pending()[0]!.childNodes).toHaveLength(0);
+
+    await vi.advanceTimersByTimeAsync(800);
+    expect(pending()).toHaveLength(0);
+    expect(paragraph.lastElementChild).toHaveAttribute(TRANSLATION_ATTRIBUTE);
+    expect(paragraph.lastElementChild).toHaveTextContent('Translated.');
+    await translator.toggle();
+  });
+});
+
 describe('site rules', () => {
   const withRule = (rule: 'always' | 'never', hostname = 'example.com'): PageSettings => ({
     ...withKey,
