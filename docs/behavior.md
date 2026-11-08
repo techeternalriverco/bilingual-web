@@ -54,8 +54,9 @@ The options page offers a fixed list, each shown as its name followed by its cod
 
 ### Toggle
 
-- One toggle translates the page or, when it is translated, restores the original. It is triggered by the keyboard command (suggested key `Alt+A`, rebindable at `chrome://extensions/shortcuts`).
+- One toggle translates the page or, when it is translated, restores the original. It is triggered by the keyboard command (suggested key `Alt+A`, rebindable at `chrome://extensions/shortcuts`) or the popup's button.
 - The command sends the toggle to the active tab's content script. When no content script answers (`chrome://` pages, the Web Store, tabs opened before the extension loaded), nothing happens.
+- Popup button (shown only while a key is set): on open it asks the active tab's content script for its state and reads "Translate page" when the page shows the original, or "Show original" when it is translated. A click sends the same toggle as `Alt+A` and the label follows the returned state. When no content script answers, the button is disabled and the popup shows "Not available on this page."
 - Key gate: the toggle checks `hasApiKey` first. With no key it does nothing and sends no request.
 - Toggling translates every collected paragraph at once.
 

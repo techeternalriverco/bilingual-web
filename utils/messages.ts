@@ -13,6 +13,9 @@ export const messages = {
   saved: 'Saved.',
   modelLabel: 'Model',
   targetLanguageLabel: 'Target language',
+  translatePage: 'Translate page',
+  showOriginal: 'Show original',
+  notAvailableOnPage: 'Not available on this page.',
   toggleCommandDescription: 'Translate the page or show the original',
   modelListFailed: "Couldn't load the model list. Your saved model is kept.",
   languageNames: {
