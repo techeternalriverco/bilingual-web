@@ -1,0 +1,50 @@
+import { storage } from '#imports';
+
+/** User settings, stored only in `chrome.storage.local`. See docs/behavior.md. */
+export interface Settings {
+  apiKey: string;
+  model: string;
+  /** BCP 47 language code. */
+  targetLanguage: string;
+}
+
+export const DEFAULT_SETTINGS: Readonly<Settings> = {
+  apiKey: '',
+  model: 'openai/gpt-6-luna',
+  targetLanguage: 'zh-TW',
+};
+
+const settingsItem = storage.defineItem<Partial<Settings>>('local:settings', {
+  fallback: {},
+});
+
+function withDefaults(stored: Partial<Settings>): Settings {
+  return { ...DEFAULT_SETTINGS, ...stored };
+}
+
+export async function getSettings(): Promise<Settings> {
+  return withDefaults(await settingsItem.getValue());
+}
+
+// Saves are read-modify-write, so they run one at a time to keep overlapping changes.
+let pendingSave: Promise<void> = Promise.resolve();
+
+export function saveSettings(changes: Partial<Settings>): Promise<void> {
+  const save = pendingSave.then(async () => {
+    await settingsItem.setValue({ ...(await settingsItem.getValue()), ...changes });
+  });
+  pendingSave = save.catch(() => {});
+  return save;
+}
+
+/** Calls `listener` with the full settings whenever they change. Returns an unsubscribe function. */
+export function watchSettings(listener: (settings: Settings) => void): () => void {
+  return settingsItem.watch((stored) => {
+    listener(withDefaults(stored));
+  });
+}
+
+/** The single "has API key" check. Every translate path calls it before any request. */
+export function hasApiKey(settings: Pick<Settings, 'apiKey'>): boolean {
+  return settings.apiKey.trim() !== '';
+}
