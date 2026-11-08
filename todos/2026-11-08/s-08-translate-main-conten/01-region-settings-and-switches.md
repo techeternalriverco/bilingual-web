@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 01: The options page offers four page-region switches, saved as `translateRegions`
 
 **What to build:** The options page shows a group of four checkboxes under the visible heading "Translate these page regions too": Header, Footer, Navigation, Sidebar, all unchecked by default, with the hint "Off by default: page translation skips the site's header, footer, menus, and sidebars. Hover translation always works." Each change saves at once, like the hover settings, and the saved choices show again after reopening the options page. The choices are stored as the setting `translateRegions` and delivered to content scripts as part of `PageSettings`. Page translation does not act on the setting yet; that is Ticket 02.

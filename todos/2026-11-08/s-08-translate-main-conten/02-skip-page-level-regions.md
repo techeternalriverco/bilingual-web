@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 02: Page translation skips page-level header, footer, navigation, and sidebar unless switched on
 
 **What to build:** Page translation (the toggle, an `always` site rule on load, and its dynamic-content observer) leaves paragraphs inside a page-level header, footer, navigation, or sidebar untranslated, and translates the rest of the page as today. A region inside `<main>`, `role="main"`, or `<article>` is content and is translated. A region whose `translateRegions` switch is on is translated again from the next page run. Hover translation still translates any paragraph under the pointer, inside a skipped region or not. Pages built only from plain `div`s translate exactly as before.
