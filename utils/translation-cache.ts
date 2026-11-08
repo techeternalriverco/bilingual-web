@@ -50,7 +50,22 @@ export function createIndexedDbTranslationCache(
     database ??= (() => {
       const request = (options.indexedDB ?? indexedDB).open(DATABASE_NAME, 1);
       request.onupgradeneeded = () => request.result.createObjectStore(STORE_NAME);
-      return requestResult(request);
+      return requestResult(request).then(
+        (db) => {
+          // A closed connection is reopened on next use instead of failing every lookup.
+          db.onclose = () => (database = undefined);
+          db.onversionchange = () => {
+            db.close();
+            database = undefined;
+          };
+          return db;
+        },
+        (error: unknown) => {
+          // A failed open is retried on next use rather than disabling the cache for good.
+          database = undefined;
+          throw error;
+        },
+      );
     })();
     return database;
   }

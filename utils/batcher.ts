@@ -48,8 +48,11 @@ export function createDebouncedBatcher<T extends { text: string }>(send: (batch:
       pending.push(paragraph);
       const batches = toBatches(pending);
       const last = batches.at(-1) ?? [];
-      // Every batch but the last is full; the last is full once it holds the paragraph limit.
-      const full = last.length === MAX_BATCH_PARAGRAPHS ? batches : batches.slice(0, -1);
+      // Every batch but the last is full; the last is full once it reaches either limit.
+      const lastCharacters = last.reduce((sum, p) => sum + p.text.length, 0);
+      const lastFull =
+        last.length === MAX_BATCH_PARAGRAPHS || lastCharacters >= MAX_BATCH_CHARACTERS;
+      const full = lastFull ? batches : batches.slice(0, -1);
       if (full.length > 0) {
         pending = full.length === batches.length ? [] : last;
         full.forEach(send);

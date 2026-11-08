@@ -85,7 +85,7 @@ The options page offers a fixed list, each shown as its name followed by its cod
 - Key: a SHA-256 hash of the source text + model + target language. Switching model or target language gets fresh translations.
 - The cache is looked up for every paragraph of a batch before the OpenRouter request. Cached paragraphs are answered from it and only the misses are sent; a batch that is fully cached sends no request and takes no concurrency slot.
 - Translations from a successful request are written after that batch. A failed batch writes nothing.
-- If the cache cannot be read or written, translation still works: a read failure counts as all misses, and a write failure is ignored.
+- If the cache cannot be read or written, translation still works: a read failure counts as all misses, a write failure is ignored, and a failed or closed connection is reopened on next use.
 - No eviction and no UI in v1.
 
 ### Paragraphs

@@ -125,6 +125,22 @@ describe('viewport gating', () => {
     }
   });
 
+  it('sends a batch at once when it reaches the character limit', async () => {
+    vi.useFakeTimers();
+    try {
+      document.body.innerHTML = `<p>${'Long. '.repeat(400).trim()}</p><p>Short.</p>`;
+      const { translator, translate } = setup();
+
+      await translator.toggle();
+      intersect(document.querySelector('p')!);
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(translate).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('sends a paragraph only once when it scrolls out and back in', async () => {
     document.body.innerHTML = '<p>Hello.</p>';
     const { translator, translate } = setup();

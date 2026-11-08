@@ -228,6 +228,33 @@ describe('translation service', () => {
       expect(translations).toEqual({ a: '你好，世界。', b: '借用規則。' });
     });
 
+    it('uses the cache again after IndexedDB fails to open once', async () => {
+      const working = new IDBFactory();
+      const failingOpen = {
+        error: new DOMException('open failed'),
+        set onerror(handler: () => void) {
+          queueMicrotask(handler);
+        },
+      };
+      const flaky = {
+        open: vi
+          .fn()
+          .mockReturnValueOnce(failingOpen)
+          .mockImplementation((name: string, version?: number) => working.open(name, version)),
+      } as unknown as IDBFactory;
+      const cached = createTranslationService({
+        getSettings: async () => settings,
+        cache: createIndexedDbTranslationCache({ indexedDB: flaky }),
+      });
+      stubFetch('["你好，世界。", "借用規則。"]');
+      await cached.translate(request);
+      const fetchMock = stubFetch('["你好，世界。", "借用規則。"]');
+
+      await cached.translate(request);
+
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
     it('caches nothing from a failed batch', async () => {
       stubFetch('Sorry, I cannot help.');
       await expect(service().translate(request)).rejects.toThrow();
