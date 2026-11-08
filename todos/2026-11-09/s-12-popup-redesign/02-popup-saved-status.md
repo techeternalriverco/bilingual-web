@@ -33,3 +33,8 @@ Follow the Spec's **Saved status** decision: each select uses the shared saved-s
 - `docs/behavior.md` already documents the implemented feedback contract accurately; no text change required.
 - Manual Chrome feedback and screen-reader announcements are untested, tracked in backlog `2026-11-09-s-12-popup-redesign-01`.
 - Automated final validation performed by internal validator; full pipeline review follows this commit.
+
+### Review round 1 regression validation
+
+- After the Ticket 01 loading-slot correction, reran `pnpm compile`, `pnpm test entrypoints/popup` (27 tests), `pnpm test` (381 tests across 20 files), and `pnpm check:zip`: all passed.
+- All six success/failure feedback tests remain passing. No saved-status code changes were required.

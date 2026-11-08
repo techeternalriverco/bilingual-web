@@ -39,3 +39,10 @@ Follow the Spec's **Stylesheet**, **Layout**, **Controls**, **Text**, and **Beha
 - UI strings and settings semantics remain unchanged; `docs/behavior.md` requires no text update.
 - Manual real-Chrome light/dark visuals and rendered focus are untested, tracked in backlog `2026-11-09-s-12-popup-redesign-01`.
 - Automated final validation performed by internal validator; review follows after both Tickets.
+
+### Review round 1 correction
+
+- Kept a disabled primary "Translate page" button in the top slot while active-tab status loads. Once the status resolves, the real page action replaces it without inserting a new slot above the selects.
+- Added a deferred browser-status regression test; observed it fail before the correction and pass afterward. It checks the pending disabled button, final enabled action, and preservation of the same select nodes/order. Existing toggle tests now wait for page readiness before clicking.
+- Reran every Ticket validation command: `pnpm compile` passed; `pnpm test entrypoints/popup` passed (27 tests); `pnpm test assets/ui.test.js` passed (4 tests); `pnpm test` passed (381 tests across 20 files); `pnpm check:zip` passed; stylesheet-import grep passed; `git diff --check` passed.
+- No new UI strings or setting semantics. Manual Chrome checks remain in the existing backlog record. Review baseline follow-ups are recorded as `2026-11-09-s-12-popup-redesign-02` through `-04`, without unrelated code cleanup.

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { browser } from 'wxt/browser';
 import userEvent from '@testing-library/user-event';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
@@ -92,6 +92,39 @@ describe('popup', () => {
     });
   });
 
+  it('keeps the primary action above the same selects while page status loads', async () => {
+    await saveSettings({ apiKey: 'sk-or-123' });
+    const { sendMessage } = await openPage('original');
+    let finishStatus!: (status: {
+      state: PageState; hostname: string; siteRule: SiteRuleChoice;
+    }) => void;
+    sendMessage.mockImplementationOnce(
+      () => new Promise((resolve) => { finishStatus = resolve; }),
+    );
+    render(<App />);
+
+    const displayMode = await screen.findByRole('combobox', { name: 'Display mode' });
+    const style = screen.getByRole('combobox', { name: 'Translation style' });
+    const settings = screen.getByRole('link', { name: 'Settings' });
+    const main = screen.getByRole('main');
+    const pending = screen.getByRole('button', { name: 'Translate page' });
+    expect(pending).toBeDisabled();
+    expect(pending).toHaveClass('primary-button');
+    expect([...main.querySelectorAll('button, select, a')]).toEqual([
+      pending, displayMode, style, settings,
+    ]);
+
+    await act(async () => finishStatus({
+      state: 'original', hostname: 'example.com', siteRule: 'default',
+    }));
+    const button = screen.getByRole('button', { name: 'Translate page' });
+    expect(button).toBeEnabled();
+    expect([...main.querySelectorAll('button, select, a')]).toEqual([
+      button, displayMode, style,
+      screen.getByRole('combobox', { name: /This site:/ }), settings,
+    ]);
+  });
+
   it('orders keyboard controls from the primary action through settings', async () => {
     await saveSettings({ apiKey: 'sk-or-123' });
     await openPage('original');
@@ -163,7 +196,7 @@ describe('popup', () => {
       await openPage(initial);
       render(<App />);
 
-      expect(await screen.findByRole('button', { name: label })).toBeEnabled();
+      await waitFor(() => expect(screen.getByRole('button', { name: label })).toBeEnabled());
     });
 
     it('sends the toggle to the active tab and follows the new state', async () => {
@@ -171,7 +204,8 @@ describe('popup', () => {
       const { tab, sendMessage } = await openPage('original');
       render(<App />);
 
-      await userEvent.click(await screen.findByRole('button', { name: 'Translate page' }));
+      await screen.findByRole('combobox', { name: /This site:/ });
+      await userEvent.click(screen.getByRole('button', { name: 'Translate page' }));
 
       expect(await screen.findByRole('button', { name: 'Show original' })).toBeEnabled();
       expect(sendMessage).toHaveBeenCalledWith(tab.id, { type: 'togglePage' });
@@ -191,7 +225,8 @@ describe('popup', () => {
             ? new Promise((resolve) => (reply = resolve))
             : { state: 'original', hostname: 'example.com', siteRule: 'default' }) as never);
       render(<App />);
-      const button = await screen.findByRole('button', { name: 'Translate page' });
+      await screen.findByRole('combobox', { name: /This site:/ });
+      const button = screen.getByRole('button', { name: 'Translate page' });
 
       await userEvent.click(button);
       expect(button).toBeDisabled();
@@ -212,9 +247,9 @@ describe('popup', () => {
       const inject = vi.spyOn(browser.scripting, 'executeScript').mockImplementation(async () => []);
       render(<App />);
 
-      const button = await screen.findByRole('button', { name: 'Translate page' });
-      expect(button).toBeEnabled();
       expect(await screen.findByRole('combobox', { name: /This site:/ })).toHaveValue('default');
+      const button = screen.getByRole('button', { name: 'Translate page' });
+      expect(button).toBeEnabled();
       expect(screen.queryByText('Not available on this page.')).not.toBeInTheDocument();
       expect(inject).toHaveBeenCalledExactlyOnceWith({
         target: { tabId: tab.id }, files: ['content-scripts/content.js'],

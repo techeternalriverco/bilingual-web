@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { messages } from '@/utils/messages';
 import { getActiveTabPage, type PageStatus } from '@/utils/messaging';
 import { siteRuleFor, type Settings } from '@/utils/settings';
 import { DisplayModeSelect } from './DisplayModeSelect';
@@ -16,7 +17,11 @@ export function ActivePageControls({ settings }: { settings: Settings }) {
 
   return (
     <>
-      {page && <TranslateButton page={page} />}
+      {page ? <TranslateButton page={page} /> : (
+        <button className="primary-button" type="button" disabled>
+          {messages.translatePage}
+        </button>
+      )}
       <DisplayModeSelect savedMode={settings.displayMode} />
       <TranslationStyleSelect savedStyle={settings.translationStyle} />
       {page && page !== 'unavailable' && (
