@@ -8,5 +8,6 @@ export const messages = {
   saveApiKey: 'Save key',
   saved: 'Saved.',
   modelLabel: 'Model',
+  targetLanguageLabel: 'Target language',
   modelListFailed: "Couldn't load the model list. Your saved model is kept.",
 } as const;

@@ -15,6 +15,21 @@ All settings live in one typed module, `utils/settings.ts`, shared by the popup,
 | `model` | string | `openai/gpt-6-luna` | OpenRouter model id used for translation. |
 | `targetLanguage` | BCP 47 code | `zh-TW` | Language that pages are translated into. |
 
+## Target language choices
+
+The options page offers a fixed list. The stored value is the BCP 47 code.
+
+| Code | Shown as |
+|---|---|
+| `zh-TW` | Traditional Chinese (Taiwan) — default |
+| `zh-CN` | Simplified Chinese (China) |
+| `en` | English |
+| `ja` | Japanese |
+| `ko` | Korean |
+| `es` | Spanish |
+| `fr` | French |
+| `de` | German |
+
 ## Model choice
 
 - The options page loads the model list from OpenRouter's public endpoint `https://openrouter.ai/api/v1/models`.
