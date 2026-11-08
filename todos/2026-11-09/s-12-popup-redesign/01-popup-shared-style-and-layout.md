@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 01: Popup uses the shared light/dark stylesheet with the translate button as its primary action
 
 **What to build:** Opening the popup shows the same look as the redesigned options page, in the system font, following the system light or dark mode, at a fixed compact width. Top to bottom: without a key, the no-key message styled as a notice with its "Open settings" link (and nothing else but the settings link); with a key, the translate/restore button as the full-width primary action, with the "Not available on this page." or "Translation is off for this site." note styled as a notice directly under it; then compact labelled rows for Display mode, Translation style, and the site rule ("This site:" and the hostname); then the "Settings" link at the bottom. Every control keeps its accessible name and shows the shared focus ring. What each control saves, the toggle, injection, and the site-rule semantics are unchanged.

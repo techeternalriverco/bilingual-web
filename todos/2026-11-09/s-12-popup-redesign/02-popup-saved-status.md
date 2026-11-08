@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 02: Every popup select shows "Saved." or a failure message next to it
 
 **What to build:** In the popup, after a change to Display mode, Translation style, or the site rule is saved, an inline status in that control's row reads "Saved." for about 2 s, then clears. If the save fails, it reads "Couldn't save. Try again." until the next change of that control. What each select saves, including the site rule's "Default" removing the hostname's entry, is unchanged.
