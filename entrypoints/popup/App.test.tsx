@@ -1,13 +1,15 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { browser } from 'wxt/browser';
 import userEvent from '@testing-library/user-event';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PageState } from '@/utils/page-translator';
 import { getSettings, saveSettings, type SiteRuleChoice } from '@/utils/settings';
 import App from './App';
 
 const optionsUrl = browser.runtime.getURL('/options.html');
+
+afterEach(() => vi.useRealTimers());
 
 /**
  * Opens a page on example.com in the active tab whose content script starts in `initial` state
@@ -27,6 +29,69 @@ async function openPage(initial: PageState, siteRule: SiteRuleChoice = 'default'
 }
 
 describe('popup', () => {
+  describe('save feedback', () => {
+    it.each([
+      ['Display mode', 'translationOnly'],
+      ['Translation style', 'dashedUnderline'],
+      ['This site: example.com', 'always'],
+    ])('keeps a failed %s save visible until its next change', async (name, value) => {
+      await saveSettings({ apiKey: 'sk-or-123' });
+      await openPage('original');
+      render(<App />);
+      await screen.findByRole('combobox', { name: /This site:/ });
+      const select = screen.getByRole('combobox', { name });
+      const status = within(select.parentElement!).getByRole('status');
+      const set = vi.spyOn(fakeBrowser.storage.local, 'set')
+        .mockRejectedValueOnce(new Error('storage unavailable'));
+      vi.useFakeTimers();
+
+      await act(async () => { fireEvent.change(select, { target: { value } }); });
+      expect(status).toHaveTextContent("Couldn't save. Try again.");
+      expect(screen.getAllByText("Couldn't save. Try again.")).toHaveLength(1);
+      await act(async () => vi.advanceTimersByTime(10000));
+      expect(status).toHaveTextContent("Couldn't save. Try again.");
+
+      let finishSave!: () => void;
+      set.mockImplementationOnce(
+        () => new Promise<void>((resolve) => { finishSave = resolve; }),
+      );
+      await act(async () => { fireEvent.change(select, { target: { value } }); });
+      expect(status).toBeEmptyDOMElement();
+      await act(async () => finishSave());
+      expect(status).toHaveTextContent('Saved.');
+    });
+
+    it.each([
+      ['Display mode', 'translationOnly'],
+      ['Translation style', 'dashedUnderline'],
+      ['This site: example.com', 'always'],
+    ])('confirms %s only after saving and clears after two seconds', async (name, value) => {
+      await saveSettings({ apiKey: 'sk-or-123' });
+      await openPage('original');
+      render(<App />);
+      await screen.findByRole('combobox', { name: /This site:/ });
+      const select = screen.getByRole('combobox', { name });
+      const status = within(select.parentElement!).getByRole('status');
+      expect(status).toBeEmptyDOMElement();
+
+      let finishSave!: () => void;
+      vi.spyOn(fakeBrowser.storage.local, 'set').mockImplementationOnce(
+        () => new Promise<void>((resolve) => { finishSave = resolve; }),
+      );
+      vi.useFakeTimers();
+      await act(async () => { fireEvent.change(select, { target: { value } }); });
+      expect(status).toBeEmptyDOMElement();
+      await act(async () => finishSave());
+      expect(status).toHaveTextContent('Saved.');
+      expect(status).toHaveAttribute('aria-live', 'polite');
+      expect(screen.getAllByText('Saved.')).toHaveLength(1);
+      await act(async () => vi.advanceTimersByTime(1999));
+      expect(status).toHaveTextContent('Saved.');
+      await act(async () => vi.advanceTimersByTime(1));
+      expect(status).toBeEmptyDOMElement();
+    });
+  });
+
   it('orders keyboard controls from the primary action through settings', async () => {
     await saveSettings({ apiKey: 'sk-or-123' });
     await openPage('original');

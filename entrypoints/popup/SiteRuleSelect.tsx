@@ -1,3 +1,4 @@
+import { SavedStatus, useSavedStatus } from '@/components/SavedStatus';
 import { messages } from '@/utils/messages';
 import { SITE_RULE_CHOICES, type SiteRuleChoice, saveSiteRule } from '@/utils/settings';
 
@@ -9,6 +10,7 @@ export function SiteRuleSelect({
   hostname: string;
   savedRule: SiteRuleChoice;
 }) {
+  const feedback = useSavedStatus();
   return (
     <div className="setting-row">
       <label htmlFor="site-rule">
@@ -17,7 +19,9 @@ export function SiteRuleSelect({
       <select
         id="site-rule"
         value={savedRule}
-        onChange={(event) => void saveSiteRule(hostname, event.target.value as SiteRuleChoice)}
+        onChange={(event) =>
+          void feedback.save(() => saveSiteRule(hostname, event.target.value as SiteRuleChoice))
+        }
       >
         {SITE_RULE_CHOICES.map((choice) => (
           <option key={choice} value={choice}>
@@ -25,6 +29,7 @@ export function SiteRuleSelect({
           </option>
         ))}
       </select>
+      <SavedStatus state={feedback.state} />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-Status: ready_for_agent
+Status: completed
 # 02: Every popup select shows "Saved." or a failure message next to it
 
 **What to build:** In the popup, after a change to Display mode, Translation style, or the site rule is saved, an inline status in that control's row reads "Saved." for about 2 s, then clears. If the save fails, it reads "Couldn't save. Try again." until the next change of that control. What each select saves, including the site rule's "Default" removing the hostname's entry, is unchanged.
@@ -9,9 +9,9 @@ Follow the Spec's **Saved status** decision: each select uses the shared saved-s
 
 **Blocked by:** 01 (Popup uses the shared light/dark stylesheet with the translate button as its primary action), so the status sits in the final popup rows.
 
-- [ ] After a change to each of Display mode, Translation style, and the site rule resolves, a `role="status"` in that control's row reads "Saved.", and it clears after about 2 s (fake timers).
-- [ ] With `fakeBrowser.storage.local.set` made to reject once, the status reads "Couldn't save. Try again." for each of the three selects, and stays until the next change of that control.
-- [ ] Each select saves the same values as before; existing popup tests change only for changed text or structure.
+- [x] After a change to each of Display mode, Translation style, and the site rule resolves, a `role="status"` in that control's row reads "Saved.", and it clears after about 2 s (fake timers).
+- [x] With `fakeBrowser.storage.local.set` made to reject once, the status reads "Couldn't save. Try again." for each of the three selects, and stays until the next change of that control.
+- [x] Each select saves the same values as before; existing popup tests change only for changed text or structure.
 
 **Validation:**
 - `pnpm compile` — type check passes.
@@ -19,3 +19,17 @@ Follow the Spec's **Saved status** decision: each select uses the shared saved-s
 - `pnpm test` — the full suite passes.
 - `pnpm check:zip` — the bundle builds and packages.
 - Manual (after merge, record as untested if not run): in real Chrome, change each popup select and see "Saved." next to it; a screen reader announces it.
+
+## Validation results
+
+- TDD seam agreed in the Spec: popup select changes and their rendered live statuses. Added one select's confirmation test, observed red, wired the shared hook/component, observed green, and repeated for the other two selects.
+- Each select's test confirms no feedback before the save promise resolves, polite "Saved." feedback on resolution, persistence at 1,999 ms, and clearing at 2,000 ms.
+- Each select's rejection test confirms "Couldn't save. Try again." remains after 10 s, clears on the next change, and becomes "Saved." when that retry resolves. Other controls' statuses remain unchanged.
+- `pnpm compile`: passed.
+- `pnpm test entrypoints/popup`: 26 tests passed, including existing saved-value and site-rule Default-removal coverage.
+- `pnpm test`: 380 tests passed across 20 files.
+- `pnpm check:zip`: passed.
+- `git diff --check`: passed.
+- `docs/behavior.md` already documents the implemented feedback contract accurately; no text change required.
+- Manual Chrome feedback and screen-reader announcements are untested, tracked in backlog `2026-11-09-s-12-popup-redesign-01`.
+- Automated final validation performed by internal validator; full pipeline review follows this commit.
