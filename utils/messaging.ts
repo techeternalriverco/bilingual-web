@@ -1,5 +1,6 @@
 import { browser } from 'wxt/browser';
 import type { PageState, PageTranslator } from './page-translator';
+import { parseFailure, toFailure, TranslationFailure, type Failure } from './translation-failure';
 import type { TranslateRequest, TranslateResponse } from './translation-service';
 
 /** Content script → background: translate one batch. */
@@ -11,7 +12,9 @@ interface TranslateMessage {
 /** Background or popup → content script. */
 type PageMessage = { type: 'togglePage' } | { type: 'getPageState' };
 
-type TranslateReply = { ok: true; translations: TranslateResponse } | { ok: false; error: string };
+type TranslateReply =
+  | { ok: true; translations: TranslateResponse }
+  | { ok: false; failure: Failure };
 
 interface PageStateReply {
   state: PageState;
@@ -27,20 +30,34 @@ export function listenForTranslateRequests(service: {
     if (message?.type !== 'translateBatch') return;
     service.translate(message.request).then(
       (translations) => sendResponse({ ok: true, translations } satisfies TranslateReply),
-      (error: unknown) => sendResponse({ ok: false, error: String(error) } satisfies TranslateReply),
+      (error: unknown) =>
+        sendResponse({
+          ok: false,
+          // An error that is not a typed failure (for example, settings that cannot be read)
+          // is reported as `network`, the same as a missing reply.
+          failure: toFailure(error),
+        } satisfies TranslateReply),
     );
     return true;
   });
 }
 
-/** Content script: sends one batch to the background. Rejects when the batch fails. */
+/**
+ * Content script: sends one batch to the background. Rejects with a `TranslationFailure` when the
+ * batch fails; a missing or unrecognised reply counts as `network`.
+ */
 export async function requestTranslation(request: TranslateRequest): Promise<TranslateResponse> {
-  const reply: TranslateReply = await browser.runtime.sendMessage({
-    type: 'translateBatch',
-    request,
-  } satisfies TranslateMessage);
-  if (!reply?.ok) throw new Error(reply?.error ?? 'No reply from the translation service');
-  return reply.translations;
+  let reply: TranslateReply | undefined;
+  try {
+    reply = await browser.runtime.sendMessage({
+      type: 'translateBatch',
+      request,
+    } satisfies TranslateMessage);
+  } catch {
+    throw new TranslationFailure({ type: 'network' });
+  }
+  if (reply?.ok === true && reply.translations) return reply.translations;
+  throw new TranslationFailure(parseFailure(reply?.ok === false ? reply.failure : undefined));
 }
 
 /** Content script: answers toggle and state requests with `translator`. */

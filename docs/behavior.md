@@ -14,6 +14,8 @@ All settings live in one typed module, `utils/settings.ts`, shared by the popup,
 | `apiKey` | string | `""` (empty) | The user's own OpenRouter API key. |
 | `model` | string | `openai/gpt-6-luna` | OpenRouter model id used for translation. |
 | `targetLanguage` | BCP 47 code | `zh-TW` | Language that pages are translated into. |
+| `displayMode` | `bilingual` \| `translationOnly` | `bilingual` | Whether a translated page shows originals with their translations, or translations only. See Display modes. |
+| `translationStyle` | `none` \| `grey` \| `dashedUnderline` | `none` | How translations look. See Translation styles. |
 
 ## Target language choices
 
@@ -77,7 +79,7 @@ The options page offers a fixed list, each shown as its name followed by its cod
 
 - Paragraphs to translate are grouped, in the order they become visible, into batches of at most 20 paragraphs and at most 2,000 characters of source text. A single paragraph longer than 2,000 characters is sent alone.
 - Each batch is one OpenRouter request. At most 4 requests run at once across all tabs: the background service worker holds one shared limiter, and queued batches start as earlier ones settle.
-- A failed batch leaves only its own paragraphs untranslated and frees its slot; other batches still insert their translations.
+- A failed batch shows an inline error on its own paragraphs only (see Errors) and frees its slot; other batches still insert their translations.
 
 ### Translation cache
 
@@ -107,11 +109,54 @@ The options page offers a fixed list, each shown as its name followed by its cod
 ### Insertion and restore
 
 - Each translation is appended as the paragraph's last child: a `span` with `display: block` and the attribute `data-bilingual-web-translation`, so it renders under the original text and stays valid inside `li`, `td`, and headings.
-- The extension never edits the original paragraph's text nodes or attributes. Paragraph ids and per-paragraph state live in memory (`Map`/`WeakMap`), never in the DOM.
-- Restore removes every inserted element, leaving the page's `body.innerHTML` byte-for-byte as it was before translating.
+- In bilingual mode the extension never edits the original paragraph's text nodes. Paragraph ids and per-paragraph state live in memory (`Map`/`WeakMap`), never in the DOM. The only marks on host elements are the extension-owned display attributes and wrappers described in Display modes, and restore removes them.
+- Restore removes every inserted element, wrapper, and extension attribute, and the injected stylesheet, leaving the page's `body.innerHTML` and the root element's attributes byte-for-byte as they were before translating, in either display mode.
 - A translation that arrives after restore is dropped.
-- A failed batch (network error, non-OK response, or a reply that is not a JSON array of the right length) leaves its paragraphs untranslated.
+- A failed batch shows, in place of each of its paragraphs' translations, an inline error (see Errors). Restore removes the errors too.
 - The page `<head>`, including the title, is never translated.
+
+### Errors
+
+- The Translation service rejects a failed batch with a typed failure, and the type (plus the status for `http`) travels with the reply from the background to the content script. A reply that is missing or unrecognised, or an error that is not a typed failure, counts as `network`.
+- Each paragraph of the failed batch gets, as its last child, an inline error in place of its translation: a `span` with `display: block` and the attribute `data-bilingual-web-error`, holding the message and a "Retry" button. Like translations, error elements are never collected as paragraphs and their text is never sent.
+- An error for a translation run that was already restored is dropped. A failed batch writes nothing to the cache.
+- A paragraph missing from an otherwise successful reply shows a `badResponse` error.
+
+| Type | Cause | Message |
+|---|---|---|
+| `invalidKey` | HTTP 401 or 403, or no key set when the service is called | "Invalid OpenRouter API key." |
+| `insufficientCredits` | HTTP 402 | "OpenRouter credits exhausted." |
+| `rateLimited` | HTTP 429 | "Rate limited by OpenRouter." |
+| `http` | any other non-2xx status | "OpenRouter error (HTTP <status>)." |
+| `network` | `fetch` rejects, or the request is still pending after 60 s (aborted) | "Network error." |
+| `badResponse` | malformed output: no message content, a body that is not JSON, not a JSON array of strings of the right length, or a paragraph missing from a successful reply | "Unexpected response from the model." |
+
+#### Retry
+
+- Pressing Retry re-sends only that paragraph. It goes through the same batcher as viewport-gated paragraphs, so paragraphs retried within the 100 ms debounce share one request. Paragraphs that already succeeded are never re-sent.
+- While the retry is pending, the error stays and its button is disabled, so a second press sends nothing.
+- On success the error element is replaced by the translation; on failure it is replaced by a fresh error with the new failure's message and a working Retry.
+- Retry belongs to the current translation run: a retry that answers after restore inserts nothing.
+- The click is handled by the extension alone: it does not propagate to host page listeners, and a Retry inside a host link does not navigate.
+
+### Display modes
+
+- The popup offers a display mode control (Bilingual / Translation only) while a key is set. The choice is saved as `displayMode` and is the default for the next page.
+- **Bilingual:** each translated paragraph shows its original followed by its translation.
+- **Translation-only:** each paragraph whose translation is shown hides its original child nodes (bare text and inline elements); the paragraph itself and its appended translation stay visible. Nested blocks (their own paragraphs) and excluded content such as inline code, which no translation replaces, stay visible. Other inline elements, images included, are hidden with the original text. A paragraph still waiting for its translation, skipped as already in the target language, or showing an inline error keeps its original visible, so no text disappears without a replacement.
+- Rendering: while the page is translated, the document root carries `data-bilingual-web-mode` with the current mode and the page has one injected `<style data-bilingual-web-stylesheet>` scoped to extension-owned selectors. A translated paragraph carries `data-bilingual-web-translated`. In translation-only mode its bare text nodes are wrapped in `<span data-bilingual-web-original>`; switching back to bilingual or restoring moves each original text node back in place of its wrapper.
+- The content script watches settings: a mode change applies to the translated page at once, with no new request. Paragraphs translated later follow the current mode. While the page shows the original, a mode change is only saved.
+- The extension's own wrappers and attribute changes are never collected as new paragraphs.
+- Restore brings the originals back in either mode (see Insertion and restore).
+
+### Translation styles
+
+- The popup offers a translation style control (None / Grey text / Dashed underline) while a key is set. The choice is saved as `translationStyle` and is the default for the next page.
+- **None:** translations look like normal page text; no visual change beyond their own line.
+- **Grey text:** translations use a mid-grey colour (`#808080`).
+- **Dashed underline:** translations get a dashed underline (`text-decoration: underline dashed`) without changing colour.
+- Rendering: while the page is translated, the document root carries `data-bilingual-web-translation-style` with the current style, and the injected stylesheet styles `[data-bilingual-web-translation]` by it. Styles apply in both display modes.
+- A style change applies to the translated page at once, with no new request; while the page shows the original it is only saved. Restore removes the attribute and stylesheet with everything else.
 
 ### Prompt
 

@@ -1,8 +1,13 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { createPageTranslator } from './page-translator';
-import { TRANSLATION_ATTRIBUTE } from './paragraph-collector';
-import type { TranslateRequest } from './translation-service';
+import { ERROR_ATTRIBUTE, TRANSLATION_ATTRIBUTE } from './paragraph-collector';
+import {
+  createTranslationService,
+  type TranslateRequest,
+  type TranslateResponse,
+} from './translation-service';
 import type { LanguageDetector } from './language-check';
+import { TranslationFailure } from './translation-failure';
 import { DEFAULT_SETTINGS, type Settings } from './settings';
 import {
   currentObserver,
@@ -30,18 +35,29 @@ const fakeDetector: LanguageDetector = {
 function setup(
   options: {
     settings?: Settings;
-    translate?: ReturnType<typeof echoService>;
+    translate?: Mock<(request: TranslateRequest) => Promise<TranslateResponse>>;
     detector?: LanguageDetector;
   } = {},
 ) {
   const translate = options.translate ?? echoService();
+  let current = options.settings ?? withKey;
+  const listeners = new Set<(settings: Settings) => void>();
   const translator = createPageTranslator({
     document,
-    getSettings: async () => options.settings ?? withKey,
+    getSettings: async () => current,
+    watchSettings: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
     translate,
     detector: options.detector ?? fakeDetector,
   });
-  return { translator, translate };
+  /** Saves `changes` and notifies watchers, like a change made in the popup. */
+  function changeSettings(changes: Partial<Settings>) {
+    current = { ...current, ...changes };
+    for (const listener of listeners) listener(current);
+  }
+  return { translator, translate, changeSettings };
 }
 
 /** Reports every paragraph the translator is observing as intersecting the viewport. */
@@ -54,7 +70,27 @@ function translations(): Element[] {
   return [...document.querySelectorAll(`[${TRANSLATION_ATTRIBUTE}]`)];
 }
 
+function errors(): Element[] {
+  return [...document.querySelectorAll(`[${ERROR_ATTRIBUTE}]`)];
+}
+
+/**
+ * The real Translation service with an empty in-memory cache, so tests can stub `fetch` and see
+ * the typed failure the page translator receives.
+ */
+function realService() {
+  const service = createTranslationService({
+    getSettings: async () => withKey,
+    cache: { getMany: async (keys) => keys.map(() => undefined), setMany: async () => {} },
+  });
+  return vi.fn((request: TranslateRequest) => service.translate(request));
+}
+
 beforeEach(() => {
+  // Earlier tests may leave a page translated; start each from a clean root.
+  for (const { name } of [...document.documentElement.attributes]) {
+    document.documentElement.removeAttribute(name);
+  }
   document.head.innerHTML = '<title>Page title</title>';
   document.body.innerHTML = '';
   installFakeIntersectionObserver();
@@ -460,6 +496,10 @@ describe('page translator', () => {
         (p) => p.querySelector(`[${TRANSLATION_ATTRIBUTE}]`) !== null,
       );
       expect(translated).toEqual([...Array(20).fill(false), ...Array(5).fill(true)]);
+      const errored = [...document.querySelectorAll('p')].map(
+        (p) => p.querySelector(`[${ERROR_ATTRIBUTE}]`) !== null,
+      );
+      expect(errored).toEqual([...Array(20).fill(true), ...Array(5).fill(false)]);
     });
   });
 
@@ -497,18 +537,225 @@ describe('page translator', () => {
     expect(document.body.innerHTML).toBe(snapshot);
   });
 
-  it('leaves the page untranslated when the batch fails', async () => {
-    document.body.innerHTML = '<p>Hello.</p>';
-    const snapshot = document.body.innerHTML;
-    const translate = vi.fn(() => Promise.reject(new Error('batch failed')));
-    const { translator } = setup({ translate });
+  describe('retry', () => {
+    /** An OpenRouter reply that "translates" every sent paragraph to `[zh] <text>`. */
+    function echoCompletion(_url: string, init?: RequestInit): Promise<Response> {
+      const body = JSON.parse(String(init?.body)) as { messages: { content: string }[] };
+      const user = body.messages.at(-1)?.content ?? '';
+      const items = JSON.parse(user.slice(user.indexOf('['))) as { text: string }[];
+      const content = JSON.stringify(items.map((item) => `[zh] ${item.text}`));
+      return Promise.resolve(
+        new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200 }),
+      );
+    }
 
-    await translator.toggle();
-    scrollAllIntoView();
-    await vi.waitFor(() => expect(translate).toHaveBeenCalled());
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    /** Translates `html` with every request failing as 401, then fixes `fetch` to echo. */
+    async function failThenFix(html: string) {
+      const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+        new Response('', { status: 401 }),
+      );
+      vi.stubGlobal('fetch', fetchMock);
+      document.body.innerHTML = html;
+      const { translator } = setup({ translate: realService() });
+      await translator.toggle();
+      scrollAllIntoView();
+      await vi.waitFor(() => expect(errors()).toHaveLength(document.querySelectorAll('p').length));
+      fetchMock.mockReset();
+      fetchMock.mockImplementation(echoCompletion);
+      return { translator, fetchMock };
+    }
 
-    expect(document.body.innerHTML).toBe(snapshot);
+    function sentTexts(fetchMock: Mock<(url: string, init?: RequestInit) => Promise<Response>>) {
+      return fetchMock.mock.calls.map(([, init]) => {
+        const body = JSON.parse(String(init?.body)) as { messages: { content: string }[] };
+        const user = body.messages.at(-1)?.content ?? '';
+        return (JSON.parse(user.slice(user.indexOf('['))) as { text: string }[]).map((i) => i.text);
+      });
+    }
+
+    function retryButton(paragraph: Element): HTMLButtonElement {
+      return paragraph.querySelector(`[${ERROR_ATTRIBUTE}] button`) as HTMLButtonElement;
+    }
+
+    it('re-sends only the paragraph whose Retry was pressed and shows its translation', async () => {
+      const { fetchMock } = await failThenFix('<p>One.</p><p>Two.</p><p>Three.</p>');
+      const [, two] = [...document.querySelectorAll('p')];
+
+      retryButton(two!).click();
+      await vi.waitFor(() => expect(translations()).toHaveLength(1));
+
+      expect(sentTexts(fetchMock)).toEqual([['Two.']]);
+      expect(two!.querySelectorAll(`[${TRANSLATION_ATTRIBUTE}]`)).toHaveLength(1);
+      expect(two!.querySelector(`[${ERROR_ATTRIBUTE}]`)).toBeNull();
+      expect(two!.lastElementChild).toHaveTextContent('[zh] Two.');
+      expect(errors()).toHaveLength(2);
+    });
+
+    it('replaces the error with a fresh one on a second failure, and Retry works again', async () => {
+      const { fetchMock } = await failThenFix('<p>One.</p>');
+      const paragraph = document.querySelector('p')!;
+      fetchMock.mockImplementationOnce(async () => new Response('', { status: 429 }));
+
+      retryButton(paragraph).click();
+      await vi.waitFor(() => expect(errors()[0]).toHaveTextContent('Rate limited by OpenRouter.'));
+      expect(errors()).toHaveLength(1);
+      expect(retryButton(paragraph).disabled).toBe(false);
+
+      retryButton(paragraph).click();
+      await vi.waitFor(() => expect(translations()).toHaveLength(1));
+      expect(errors()).toHaveLength(0);
+      expect(sentTexts(fetchMock)).toEqual([['One.'], ['One.']]);
+    });
+
+    it('sends paragraphs retried within 100 ms in one request', async () => {
+      const { fetchMock } = await failThenFix('<p>One.</p><p>Two.</p><p>Three.</p>');
+      const [one, , three] = [...document.querySelectorAll('p')];
+
+      retryButton(one!).click();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      retryButton(three!).click();
+      await vi.waitFor(() => expect(translations()).toHaveLength(2));
+
+      expect(sentTexts(fetchMock)).toEqual([['One.', 'Three.']]);
+    });
+
+    it('ignores a second press while the retry is pending', async () => {
+      const { fetchMock } = await failThenFix('<p>One.</p>');
+      const paragraph = document.querySelector('p')!;
+
+      retryButton(paragraph).click();
+      retryButton(paragraph).click();
+      await vi.waitFor(() => expect(translations()).toHaveLength(1));
+      await new Promise((resolve) => setTimeout(resolve, 150));
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('inserts nothing when a retry answers after restore', async () => {
+      const snapshot = '<p>One.</p>';
+      const { translator, fetchMock } = await failThenFix(snapshot);
+      let respond: () => void = () => {};
+      fetchMock.mockImplementation(
+        (url, init) =>
+          new Promise<Response>((resolve) => (respond = () => resolve(echoCompletion(url, init)))),
+      );
+
+      retryButton(document.querySelector('p')!).click();
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      await translator.toggle();
+      respond();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(document.body.innerHTML).toBe(snapshot);
+    });
+
+    it('keeps the Retry click from host listeners and from a surrounding link', async () => {
+      await failThenFix('<a href="#navigated"><p>Linked.</p></a>');
+      const hostListener = vi.fn();
+      document.body.addEventListener('click', hostListener);
+
+      const event = new MouseEvent('click', { bubbles: true, cancelable: true });
+      retryButton(document.querySelector('p')!).dispatchEvent(event);
+      await vi.waitFor(() => expect(translations()).toHaveLength(1));
+
+      expect(hostListener).not.toHaveBeenCalled();
+      expect(event.defaultPrevented).toBe(true);
+      expect(location.hash).not.toBe('#navigated');
+      document.body.removeEventListener('click', hostListener);
+    });
+  });
+
+  describe('inline errors', () => {
+    it.each([
+      ['HTTP 401', () => Promise.resolve(new Response('', { status: 401 })), 'Invalid OpenRouter API key.'],
+      ['a rejected fetch', () => Promise.reject(new TypeError('Failed to fetch')), 'Network error.'],
+    ])('shows an inline error with Retry on each paragraph after %s', async (_, fetchImpl, message) => {
+      vi.stubGlobal('fetch', vi.fn(fetchImpl));
+      document.body.innerHTML = '<p>Hello.</p><p>World.</p>';
+      const { translator } = setup({ translate: realService() });
+
+      await translator.toggle();
+      scrollAllIntoView();
+      await vi.waitFor(() => expect(errors()).toHaveLength(2));
+
+      for (const paragraph of document.querySelectorAll('p')) {
+        const error = paragraph.lastElementChild;
+        expect(error).toHaveAttribute(ERROR_ATTRIBUTE);
+        expect(error).toHaveTextContent(message);
+        expect(error?.querySelector('button')).toHaveTextContent('Retry');
+      }
+      expect(translations()).toHaveLength(0);
+    });
+
+    it('shows an error on a paragraph missing from a successful reply', async () => {
+      document.body.innerHTML = '<p>One.</p><p>Two.</p>';
+      const translate = vi.fn(async (request: TranslateRequest) => ({
+        [request.paragraphs[0]!.id]: '[zh] One.',
+      }));
+      const { translator } = setup({ translate });
+
+      await translator.toggle();
+      scrollAllIntoView();
+      await vi.waitFor(() => expect(errors()).toHaveLength(1));
+
+      expect(translations()).toHaveLength(1);
+      const two = document.querySelectorAll('p')[1]!;
+      expect(two.lastElementChild).toHaveTextContent('Unexpected response from the model.');
+      expect(two.querySelector('button')).toBeEnabled();
+    });
+
+    it('never collects or sends its own error elements', async () => {
+      document.body.innerHTML = '<p>Hello.</p>';
+      const translate = vi.fn(() => Promise.reject(new TranslationFailure({ type: 'rateLimited' })));
+      const { translator } = setup({ translate });
+
+      await translator.toggle();
+      scrollAllIntoView();
+      await vi.waitFor(() => expect(errors()).toHaveLength(1));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      scrollAllIntoView();
+      await new Promise((resolve) => setTimeout(resolve, 150));
+
+      expect(currentObserver()?.observed.size).toBe(0);
+      expect(translate).toHaveBeenCalledTimes(1);
+      expect(errors()[0]).toHaveTextContent('Rate limited by OpenRouter.');
+    });
+
+    it('removes every error on restore, leaving the body byte-for-byte', async () => {
+      document.body.innerHTML = '<p class="a">Hello <b>bold</b>.</p>\n<li>Item</li>';
+      const snapshot = document.body.innerHTML;
+      const translate = vi.fn(() =>
+        Promise.reject(new TranslationFailure({ type: 'http', status: 503 })),
+      );
+      const { translator } = setup({ translate });
+
+      await translator.toggle();
+      scrollAllIntoView();
+      await vi.waitFor(() => expect(errors()).toHaveLength(2));
+      expect(errors()[0]).toHaveTextContent('OpenRouter error (HTTP 503).');
+
+      await translator.toggle();
+      expect(document.body.innerHTML).toBe(snapshot);
+    });
+
+    it('drops an error that arrives after restore', async () => {
+      document.body.innerHTML = '<p>Hello.</p>';
+      const snapshot = document.body.innerHTML;
+      let fail: (error: unknown) => void = () => {};
+      const translate = vi.fn(
+        () => new Promise<TranslateResponse>((_resolve, reject) => (fail = reject)),
+      );
+      const { translator } = setup({ translate });
+
+      await translator.toggle();
+      scrollAllIntoView();
+      await vi.waitFor(() => expect(translate).toHaveBeenCalled());
+      await translator.toggle();
+      fail(new TranslationFailure({ type: 'network' }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(document.body.innerHTML).toBe(snapshot);
+    });
   });
 
   it('never sends the page head or title as a paragraph', async () => {
@@ -553,3 +800,220 @@ describe('page translator', () => {
     expect(document.querySelector('p')).toHaveTextContent('Hello.[zh] Hello.');
   });
 });
+
+describe('display mode', () => {
+  const translationOnly: Settings = { ...withKey, displayMode: 'translationOnly' };
+
+  it('hides translated originals in translation-only mode and keeps translations visible', async () => {
+    document.body.innerHTML = '<p>Hello <em>world</em>.</p><li>Item.</li>';
+    const { translator } = setup({ settings: translationOnly });
+
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(2));
+
+    const paragraph = document.querySelector('p')!;
+    expect(paragraph).toBeVisible();
+    expect(paragraph.querySelector('em')).not.toBeVisible();
+    for (const child of paragraph.childNodes) {
+      if (child instanceof Element && child.hasAttribute(TRANSLATION_ATTRIBUTE)) {
+        expect(child).toBeVisible();
+      } else if (child instanceof Element) {
+        expect(child).not.toBeVisible();
+      } else {
+        // Bare text is only hidden through a wrapper element.
+        expect(child.textContent?.trim()).toBe('');
+      }
+    }
+    expect(paragraph.textContent).toContain('Hello');
+    expect(document.querySelector('li')?.firstElementChild).not.toBeVisible();
+    for (const translation of translations()) expect(translation).toBeVisible();
+  });
+
+  /** Every wrapper the translator added around bare text. */
+  const wrappers = () => [...document.querySelectorAll('[data-bilingual-web-original]')];
+
+  /** The root element's attributes as `name=value` strings. */
+  const rootAttributes = () =>
+    [...document.documentElement.attributes].map((a) => `${a.name}=${a.value}`);
+
+  it('keeps originals visible on paragraphs that are pending, skipped, or failed', async () => {
+    document.body.innerHTML = '<p>Pending.</p><p>已經是中文。</p><p>Failed.</p>';
+    const translate = vi.fn((request: TranslateRequest) =>
+      request.paragraphs.some((p) => p.text === 'Failed.')
+        ? Promise.reject(new TranslationFailure({ type: 'network' }))
+        : Promise.resolve({}),
+    );
+    const { translator } = setup({ settings: translationOnly, translate });
+
+    await translator.toggle();
+    const [pending, skipped, failed] = [...document.querySelectorAll('p')];
+    intersect(skipped!, failed!);
+    await vi.waitFor(() => expect(errors()).toHaveLength(1));
+
+    expect(wrappers()).toHaveLength(0);
+    for (const paragraph of [pending, skipped, failed]) {
+      expect(paragraph!.firstChild?.nodeType).toBe(Node.TEXT_NODE);
+    }
+    expect(errors()[0]).toBeVisible();
+  });
+
+  it('switches live between modes without sending a request', async () => {
+    document.body.innerHTML = '<p>Hello <em>world</em>.</p>';
+    const { translator, translate, changeSettings } = setup();
+
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    const em = document.querySelector('em')!;
+    expect(em).toBeVisible();
+
+    changeSettings({ displayMode: 'translationOnly' });
+    expect(em).not.toBeVisible();
+    expect(wrappers()).toHaveLength(2);
+    expect(wrappers()[0]).not.toBeVisible();
+    expect(translations()[0]).toBeVisible();
+
+    changeSettings({ displayMode: 'bilingual' });
+    expect(em).toBeVisible();
+    expect(wrappers()).toHaveLength(0);
+    expect(translations()[0]).toBeVisible();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(translate).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides a paragraph translated after switching to translation-only', async () => {
+    document.body.innerHTML = '<p>First.</p><p>Later.</p>';
+    const { translator, changeSettings } = setup();
+
+    await translator.toggle();
+    const [first, later] = [...document.querySelectorAll('p')];
+    intersect(first!);
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    changeSettings({ displayMode: 'translationOnly' });
+    intersect(later!);
+    await vi.waitFor(() => expect(translations()).toHaveLength(2));
+
+    expect(later!.firstElementChild).toHaveAttribute('data-bilingual-web-original');
+    expect(later!.firstElementChild).not.toBeVisible();
+  });
+
+  it('restores from translation-only byte-for-byte, root attributes included', async () => {
+    document.documentElement.setAttribute('lang', 'en');
+    document.body.innerHTML =
+      '<div>Outer text <p>Inner <a href="/x">link</a> text.</p> tail</div>\n<p>Plain.</p><td>Cell</td>';
+    const snapshot = document.body.innerHTML;
+    const rootSnapshot = rootAttributes();
+    const { translator } = setup({ settings: translationOnly });
+
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(3));
+    expect(wrappers().length).toBeGreaterThan(0);
+
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(snapshot);
+    expect(rootAttributes()).toEqual(rootSnapshot);
+    expect(document.querySelector('style')).toBeNull();
+  });
+
+  it('keeps nested paragraphs visible inside a translated paragraph', async () => {
+    document.body.innerHTML = '<div>Outer <p>Inner.</p></div>';
+    const { translator } = setup({ settings: translationOnly });
+
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(2));
+
+    const inner = document.querySelector('p')!;
+    expect(inner).toBeVisible();
+    expect(inner.lastElementChild).toBeVisible();
+  });
+
+  it('only saves a mode change while the page shows the original', async () => {
+    document.body.innerHTML = '<p>Hello.</p>';
+    const snapshot = document.body.innerHTML;
+    const rootSnapshot = rootAttributes();
+    const { changeSettings } = setup();
+
+    changeSettings({ displayMode: 'translationOnly' });
+
+    expect(document.body.innerHTML).toBe(snapshot);
+    expect(rootAttributes()).toEqual(rootSnapshot);
+  });
+
+  it('does not collect its own wrappers as new paragraphs', async () => {
+    document.body.innerHTML = '<p>Hello.</p>';
+    const { translator, translate, changeSettings } = setup();
+
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    changeSettings({ displayMode: 'translationOnly' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    changeSettings({ displayMode: 'bilingual' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    scrollAllIntoView();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+
+    expect(currentObserver()?.observed.size).toBe(0);
+    expect(translate).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('translation style', () => {
+  const STYLE_ATTRIBUTE = 'data-bilingual-web-translation-style';
+
+  async function translateOne(settings: Settings = withKey) {
+    document.body.innerHTML = '<p>Hello.</p>';
+    const result = setup({ settings });
+    await result.translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    return result;
+  }
+
+  const GREY = 'rgb(128, 128, 128)';
+
+  it.each([
+    ['none', { grey: false, dashed: false }],
+    ['grey', { grey: true, dashed: false }],
+    ['dashedUnderline', { grey: false, dashed: true }],
+  ] as const)('gives translations the %s look', async (style, expected) => {
+    await translateOne({ ...withKey, translationStyle: style });
+
+    expect(document.documentElement.getAttribute(STYLE_ATTRIBUTE)).toBe(style);
+    const computed = getComputedStyle(translations()[0]!);
+    expect(computed.color === GREY).toBe(expected.grey);
+    expect(computed.textDecorationStyle === 'dashed').toBe(expected.dashed);
+    expect(computed.textDecorationLine === 'underline').toBe(expected.dashed);
+  });
+
+  it('restyles live without a request, in translation-only mode too', async () => {
+    const { translate, changeSettings } = await translateOne({
+      ...withKey,
+      displayMode: 'translationOnly',
+    });
+
+    changeSettings({ translationStyle: 'grey' });
+    expect(document.documentElement.getAttribute(STYLE_ATTRIBUTE)).toBe('grey');
+    expect(getComputedStyle(translations()[0]!).color).toBe(GREY);
+    expect(translations()[0]).toBeVisible();
+
+    changeSettings({ translationStyle: 'dashedUnderline' });
+    expect(getComputedStyle(translations()[0]!).textDecorationStyle).toBe('dashed');
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(translate).toHaveBeenCalledTimes(1);
+  });
+
+  it('removes the style attribute and stylesheet on restore', async () => {
+    const { translator } = await translateOne({ ...withKey, translationStyle: 'grey' });
+
+    await translator.toggle();
+
+    expect(document.documentElement.attributes).toHaveLength(0);
+    expect(document.body.innerHTML).toBe('<p>Hello.</p>');
+    expect(document.querySelector('style')).toBeNull();
+  });
+});
+

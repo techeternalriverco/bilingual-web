@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { describe, expect, it, vi } from 'vitest';
 import type { PageState } from '@/utils/page-translator';
-import { saveSettings } from '@/utils/settings';
+import { getSettings, saveSettings } from '@/utils/settings';
 import App from './App';
 
 const optionsUrl = browser.runtime.getURL('/options.html');
@@ -125,6 +125,50 @@ describe('popup', () => {
 
       expect(await screen.findByText('Not available on this page.')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Translate page' })).toBeDisabled();
+    });
+  });
+
+  describe('display mode control', () => {
+    it('shows the saved mode and writes a change to settings', async () => {
+      await saveSettings({ apiKey: 'sk-or-123' });
+      await openPage('translated');
+      render(<App />);
+
+      const select = await screen.findByRole('combobox', { name: 'Display mode' });
+      expect(select).toHaveValue('bilingual');
+      expect(screen.getByRole('option', { name: 'Bilingual' })).toBeInTheDocument();
+
+      await userEvent.selectOptions(select, 'Translation only');
+
+      await vi.waitFor(async () => expect((await getSettings()).displayMode).toBe('translationOnly'));
+      expect(select).toHaveValue('translationOnly');
+    });
+
+    it('is not shown while no key is set', async () => {
+      render(<App />);
+
+      await screen.findByText('Set your OpenRouter API key to start translating.');
+      expect(screen.queryByRole('combobox', { name: 'Display mode' })).not.toBeInTheDocument();
+    });
+  });
+
+  describe('translation style control', () => {
+    it('shows the saved style and writes a change to settings', async () => {
+      await saveSettings({ apiKey: 'sk-or-123' });
+      await openPage('translated');
+      render(<App />);
+
+      const select = await screen.findByRole('combobox', { name: 'Translation style' });
+      expect(select).toHaveValue('none');
+      expect(screen.getByRole('option', { name: 'None' })).toBeInTheDocument();
+      expect(screen.getByRole('option', { name: 'Grey text' })).toBeInTheDocument();
+
+      await userEvent.selectOptions(select, 'Dashed underline');
+
+      await vi.waitFor(async () =>
+        expect((await getSettings()).translationStyle).toBe('dashedUnderline'),
+      );
+      expect(select).toHaveValue('dashedUnderline');
     });
   });
 });

@@ -8,6 +8,7 @@ import {
   toggleActiveTab,
 } from './messaging';
 import type { PageState, PageTranslator } from './page-translator';
+import { TranslationFailure } from './translation-failure';
 
 /** Opens `url` as the active tab of a focused window. */
 async function openTab(url: string) {
@@ -26,10 +27,37 @@ describe('runtime messages', () => {
     expect(translate).toHaveBeenCalledWith(request);
   });
 
-  it('rejects in the content script when the background batch fails', async () => {
-    listenForTranslateRequests({ translate: async () => Promise.reject(new Error('mismatch')) });
+  it.each([
+    [{ type: 'invalidKey' } as const],
+    [{ type: 'http', status: 503 } as const],
+    [{ type: 'badResponse' } as const],
+  ])('rejects in the content script with the background failure %o', async (failure) => {
+    listenForTranslateRequests({
+      translate: async () => Promise.reject(new TranslationFailure(failure)),
+    });
 
-    await expect(requestTranslation(request)).rejects.toThrow('mismatch');
+    const error = await requestTranslation(request).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(TranslationFailure);
+    expect((error as TranslationFailure).failure).toEqual(failure);
+  });
+
+  it('rejects as network when the background fails with an untyped error', async () => {
+    listenForTranslateRequests({ translate: async () => Promise.reject(new Error('boom')) });
+
+    await expect(requestTranslation(request)).rejects.toMatchObject({ failure: { type: 'network' } });
+  });
+
+  it.each([
+    ['no reply', undefined],
+    ['an unrecognised failure', { ok: false, failure: { type: 'mystery' } }],
+  ])('rejects as network on %s', async (_, reply) => {
+    browser.runtime.onMessage.addListener((_message, _sender, sendResponse) => {
+      sendResponse(reply);
+      return true;
+    });
+
+    await expect(requestTranslation(request)).rejects.toMatchObject({ failure: { type: 'network' } });
   });
 
   it('answers toggle and state requests from the page translator', async () => {

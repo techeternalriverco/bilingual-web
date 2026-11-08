@@ -6,12 +6,24 @@ export interface Settings {
   model: string;
   /** BCP 47 language code. */
   targetLanguage: string;
+  /** Bilingual shows original and translation; translation-only hides translated originals. */
+  displayMode: DisplayMode;
+  /** How translations look: like page text, grey, or with a dashed underline. */
+  translationStyle: TranslationStyle;
 }
+
+export const DISPLAY_MODES = ['bilingual', 'translationOnly'] as const;
+export type DisplayMode = (typeof DISPLAY_MODES)[number];
+
+export const TRANSLATION_STYLES = ['none', 'grey', 'dashedUnderline'] as const;
+export type TranslationStyle = (typeof TRANSLATION_STYLES)[number];
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
   apiKey: '',
   model: 'openai/gpt-6-luna',
   targetLanguage: 'zh-TW',
+  displayMode: 'bilingual',
+  translationStyle: 'none',
 };
 
 const settingsItem = storage.defineItem<Partial<Settings>>('local:settings', {
