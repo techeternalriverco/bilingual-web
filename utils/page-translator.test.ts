@@ -1374,6 +1374,25 @@ describe('hover translation', () => {
       expect(document.querySelector('[data-bilingual-web-stylesheet]')).toBeNull();
     });
 
+    it('restores hover translations with the toggle once the API key is removed', async () => {
+      document.body.innerHTML = '<p>Hello.</p><p>Other.</p>';
+      const body = document.body.innerHTML;
+      const root = rootAttributes();
+      const { translator, translate, changeSettings } = setup();
+      await translator.ready;
+      movePointer(document.querySelector('p')!, 'shift');
+      await vi.waitFor(() => expect(translations()).toHaveLength(1));
+
+      changeSettings({ apiKey: '' });
+      expect(await translator.toggle()).toBe('original');
+      scrollAllIntoView();
+      await settle();
+
+      expect(document.body.innerHTML).toBe(body);
+      expect(rootAttributes()).toEqual(root);
+      expect(translate).toHaveBeenCalledTimes(1);
+    });
+
     it('inserts nothing when a hover result arrives after restore', async () => {
       document.body.innerHTML = '<p>Slow.</p><p>Other.</p>';
       const body = document.body.innerHTML;

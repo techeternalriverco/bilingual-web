@@ -171,7 +171,7 @@ The options page offers a fixed list, each shown as its name followed by its cod
 - A hover paragraph takes the same path as page translation: key gate (no key, nothing is sent), target-language skip, the 100 ms batcher, the cache, rendering in the current display mode and style, and inline errors with Retry.
 - A paragraph is sent at most once: hovering a paragraph already translated, pending, or showing an error (by hover or by the page toggle) sends nothing. Use Retry on an error.
 - Hover translations do not change the page state: the page still counts as showing the original, so the popup reads "Translate page". Toggling then translates the rest of the page and never re-sends a hover-translated paragraph.
-- Restore removes every inserted translation and error, hover ones included, with the display attributes and stylesheet, so the page is byte-for-byte as before (see Insertion and restore). A hover result that arrives after restore inserts nothing.
+- Restore removes every inserted translation and error, hover ones included, with the display attributes and stylesheet, so the page is byte-for-byte as before (see Insertion and restore). A hover result that arrives after restore inserts nothing. With no API key, a toggle on a page holding hover translations removes them, since nothing can be sent to translate the rest.
 
 ### Site rules
 

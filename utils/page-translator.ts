@@ -310,9 +310,13 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       return state;
     }
     if (siteRule === 'never') return state;
-    // Key gate: with no key, nothing is sent.
+    // Key gate: with no key, nothing is sent. Hover translations already on the page are still
+    // removed, so restore stays reachable through the toggle.
     const current = await deps.getSettings();
-    if (!hasApiKey(current)) return state;
+    if (!hasApiKey(current)) {
+      restore();
+      return state;
+    }
     state = 'translated';
     session ??= createSession();
     session.startDisplay(displayOptions(current));
