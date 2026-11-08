@@ -15,6 +15,12 @@ All settings live in one typed module, `utils/settings.ts`, shared by the popup,
 | `model` | string | `openai/gpt-6-luna` | OpenRouter model id used for translation. |
 | `targetLanguage` | BCP 47 code | `zh-TW` | Language that pages are translated into. |
 
+## Model choice
+
+- The options page loads the model list from OpenRouter's public endpoint `https://openrouter.ai/api/v1/models`.
+- Typing in the model dropdown filters the list by case-insensitive substring of the model id or name.
+- If the list fails to load (network error or non-OK response), the dropdown still shows the saved (or default) model, the saved model is unchanged, and the page shows "Couldn't load the model list. Your saved model is kept."
+
 ## API key gate
 
 - An API key counts as set only when it is non-empty after trimming whitespace (`hasApiKey`).

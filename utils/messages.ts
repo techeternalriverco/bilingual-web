@@ -7,4 +7,6 @@ export const messages = {
   apiKeyLabel: 'OpenRouter API key',
   saveApiKey: 'Save key',
   saved: 'Saved.',
+  modelLabel: 'Model',
+  modelListFailed: "Couldn't load the model list. Your saved model is kept.",
 } as const;

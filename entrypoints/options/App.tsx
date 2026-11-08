@@ -1,6 +1,7 @@
 import { messages } from '@/utils/messages';
 import { useSettings } from '@/utils/useSettings';
 import { ApiKeyField } from './ApiKeyField';
+import { ModelPicker } from './ModelPicker';
 
 export default function App() {
   const settings = useSettings();
@@ -8,7 +9,12 @@ export default function App() {
   return (
     <main>
       <h1>{messages.optionsTitle}</h1>
-      {settings && <ApiKeyField savedKey={settings.apiKey} />}
+      {settings && (
+        <>
+          <ApiKeyField savedKey={settings.apiKey} />
+          <ModelPicker savedModel={settings.model} />
+        </>
+      )}
     </main>
   );
 }
