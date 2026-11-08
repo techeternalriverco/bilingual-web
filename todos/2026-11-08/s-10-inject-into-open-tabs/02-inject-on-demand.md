@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 02: Popup and `Alt+A` inject the content script into a tab that has none
 
 **What to build:** When the popup opens, the popup's translate button is clicked, or `Alt+A` is pressed, and the active tab's content script does not answer, the extension injects the content script into that tab and tries again, so a tab opened before the extension was installed, updated, or reloaded works without a page reload. The popup then shows its normal controls (translate button, site rule control) and `Alt+A` translates the page. On an `always` site the injected script translates on start, and `Alt+A` ends `translated` rather than toggling back. Pages Chrome forbids (`chrome://`, the Web Store) still show "Not available on this page" and nothing else happens there. The only new permissions are `scripting` and `activeTab`, which add no install-time warning.

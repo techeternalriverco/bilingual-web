@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 01: A newer content script instance takes over the tab and the older one cleans up
 
 **What to build:** When a second content script instance starts in a tab (a later injection, or a new build replacing an orphaned script after an extension reload), the older instance is invalidated and leaves no trace: it restores the page exactly as restore does (every translation, error, spinner, wrapper, attribute, and stylesheet it inserted is removed), stops its observers and timers, and removes its runtime message, settings-push, keyboard, and pointer listeners. Work it still has in flight (a toggle waiting on settings, the `always` start, a hover request, a pending batch reply) starts nothing and inserts nothing afterwards. The tab ends with exactly one live instance and one set of translations. Nothing about translation, settings, or the popup changes for a tab with a single instance.
