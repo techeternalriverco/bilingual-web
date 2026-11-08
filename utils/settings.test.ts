@@ -11,6 +11,7 @@ describe('settings', () => {
       translationStyle: 'none',
       hoverEnabled: true,
       hoverModifier: 'shift',
+      siteRules: {},
     });
   });
 
@@ -25,6 +26,16 @@ describe('settings', () => {
       translationStyle: 'none',
       hoverEnabled: true,
       hoverModifier: 'shift',
+      siteRules: {},
+    });
+  });
+
+  it('reads saved site rules back on a later read', async () => {
+    await saveSettings({ siteRules: { 'example.com': 'always', 'news.example.org': 'never' } });
+
+    expect((await getSettings()).siteRules).toEqual({
+      'example.com': 'always',
+      'news.example.org': 'never',
     });
   });
 
@@ -63,6 +74,7 @@ describe('settings', () => {
         translationStyle: 'none',
         hoverEnabled: true,
         hoverModifier: 'shift',
+        siteRules: {},
       }),
     );
   });

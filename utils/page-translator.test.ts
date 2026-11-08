@@ -45,6 +45,7 @@ function setup(
     settings?: Settings;
     translate?: Mock<(request: TranslateRequest) => Promise<TranslateResponse>>;
     detector?: LanguageDetector;
+    hostname?: string;
   } = {},
 ) {
   const translate = options.translate ?? echoService();
@@ -62,6 +63,7 @@ function setup(
     translate,
     detector: options.detector ?? fakeDetector,
     signal: controller.signal,
+    hostname: options.hostname ?? 'example.com',
   });
   /** Saves `changes` and notifies watchers, like a change made in the popup. */
   function changeSettings(changes: Partial<Settings>) {
@@ -1352,6 +1354,102 @@ describe('hover translation', () => {
       expect(translations()).toHaveLength(0);
       expect(document.body.innerHTML).toBe(body);
     });
+  });
+});
+
+describe('site rules', () => {
+  const withRule = (rule: 'always' | 'never', hostname = 'example.com'): Settings => ({
+    ...withKey,
+    siteRules: { [hostname]: rule },
+  });
+
+  it('translates the page on load when the site is set to always', async () => {
+    document.body.innerHTML = '<p>Hello.</p><p>World.</p>';
+    const { translator, translate } = setup({ settings: withRule('always') });
+    await translator.ready;
+
+    expect(translator.getState()).toBe('translated');
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(2));
+    expect(sentTexts(translate)).toEqual(['Hello.', 'World.']);
+    expect(translator.getSiteRule()).toBe('always');
+  });
+
+  it('sends nothing on load for an always site without an API key', async () => {
+    document.body.innerHTML = '<p>Hello.</p>';
+    const { translator, translate } = setup({
+      settings: { ...DEFAULT_SETTINGS, siteRules: { 'example.com': 'always' } },
+    });
+    await translator.ready;
+    scrollAllIntoView();
+    await settle();
+
+    expect(translator.getState()).toBe('original');
+    expect(translate).not.toHaveBeenCalled();
+  });
+
+  it('makes the toggle and hover do nothing on a never site', async () => {
+    document.body.innerHTML = '<p>Hello.</p>';
+    const body = document.body.innerHTML;
+    const { translator, translate } = setup({ settings: withRule('never') });
+    await translator.ready;
+
+    expect(await translator.toggle()).toBe('original');
+    scrollAllIntoView();
+    movePointer(document.querySelector('p')!, 'shift');
+    pressModifier('shift');
+    await settle();
+
+    expect(translate).not.toHaveBeenCalled();
+    expect(document.body.innerHTML).toBe(body);
+    expect(translator.getSiteRule()).toBe('never');
+  });
+
+  it('ignores a rule for another hostname', async () => {
+    document.body.innerHTML = '<p>Hello.</p>';
+    const { translator, translate } = setup({ settings: withRule('never', 'other.example') });
+    await translator.ready;
+
+    expect(translator.getState()).toBe('original');
+    expect(translator.getSiteRule()).toBe('default');
+    expect(await translator.toggle()).toBe('translated');
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translate).toHaveBeenCalledTimes(1));
+  });
+
+  it('keeps the open page on the rule read at load when the rule changes', async () => {
+    document.body.innerHTML = '<p>Hello.</p>';
+    const { translator, translate, changeSettings } = setup();
+    await translator.ready;
+
+    changeSettings({ siteRules: { 'example.com': 'never' } });
+
+    expect(translator.getSiteRule()).toBe('default');
+    expect(await translator.toggle()).toBe('translated');
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translate).toHaveBeenCalledTimes(1));
+  });
+
+  it('keeps hover working on the open page after the rule changes to never', async () => {
+    document.body.innerHTML = '<p>Hello.</p>';
+    const { translator, changeSettings } = setup();
+    await translator.ready;
+
+    changeSettings({ siteRules: { 'example.com': 'never' } });
+    movePointer(document.querySelector('p')!, 'shift');
+
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+  });
+
+  it('runs a toggle pressed before the settings load after the always start', async () => {
+    document.body.innerHTML = '<p>Hello.</p>';
+    const { translator } = setup({ settings: withRule('always') });
+
+    const pressed = translator.toggle();
+
+    expect(await pressed).toBe('original');
+    await translator.ready;
+    expect(translator.getState()).toBe('original');
   });
 });
 

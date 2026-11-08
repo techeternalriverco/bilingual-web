@@ -1,5 +1,6 @@
 import { browser } from 'wxt/browser';
 import type { PageState, PageTranslator } from './page-translator';
+import type { SiteRuleChoice } from './settings';
 import { parseFailure, toFailure, TranslationFailure, type Failure } from './translation-failure';
 import type { TranslateRequest, TranslateResponse } from './translation-service';
 
@@ -16,8 +17,13 @@ type TranslateReply =
   | { ok: true; translations: TranslateResponse }
   | { ok: false; failure: Failure };
 
-interface PageStateReply {
+/** What the content script reports about its page, for the popup. */
+export interface PageStatus {
   state: PageState;
+  /** The page's `location.hostname`. */
+  hostname: string;
+  /** The site rule in effect for the open page: the one read when it loaded. */
+  siteRule: SiteRuleChoice;
 }
 
 // Listeners reply through sendResponse and return true: the long-supported way to answer asynchronously.
@@ -63,23 +69,28 @@ export async function requestTranslation(request: TranslateRequest): Promise<Tra
 /** Content script: answers toggle and state requests with `translator`. */
 export function listenForPageMessages(translator: PageTranslator): void {
   browser.runtime.onMessage.addListener((message: PageMessage, _sender, sendResponse) => {
+    const status = (state: PageState): PageStatus => ({
+      state,
+      hostname: translator.hostname,
+      siteRule: translator.getSiteRule(),
+    });
     if (message?.type === 'getPageState') {
       // Answered synchronously; returning true is harmless and keeps both branches alike.
-      sendResponse({ state: translator.getState() } satisfies PageStateReply);
+      sendResponse(status(translator.getState()));
       return true;
     }
     if (message?.type !== 'togglePage') return;
-    translator.toggle().then((state) => sendResponse({ state } satisfies PageStateReply));
+    translator.toggle().then((state) => sendResponse(status(state)));
     return true;
   });
 }
 
-async function sendToActiveTab(message: PageMessage): Promise<PageState | undefined> {
+async function sendToActiveTab(message: PageMessage): Promise<PageStatus | undefined> {
   try {
     const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
     if (tab?.id === undefined) return undefined;
-    const reply: PageStateReply | undefined = await browser.tabs.sendMessage(tab.id, message);
-    return reply?.state;
+    const reply: PageStatus | undefined = await browser.tabs.sendMessage(tab.id, message);
+    return reply?.state ? reply : undefined;
   } catch {
     // No content script in this tab (chrome:// pages, the Web Store, tabs opened before install).
     return undefined;
@@ -87,11 +98,11 @@ async function sendToActiveTab(message: PageMessage): Promise<PageState | undefi
 }
 
 /** Toggles the active tab's page. Returns its new state, or undefined when no content script answers. */
-export function toggleActiveTab(): Promise<PageState | undefined> {
-  return sendToActiveTab({ type: 'togglePage' });
+export async function toggleActiveTab(): Promise<PageState | undefined> {
+  return (await sendToActiveTab({ type: 'togglePage' }))?.state;
 }
 
-/** Reads the active tab's page state, or undefined when no content script answers. */
-export function getActiveTabState(): Promise<PageState | undefined> {
+/** Reads the active tab's page status, or undefined when no content script answers. */
+export function getActiveTabPage(): Promise<PageStatus | undefined> {
   return sendToActiveTab({ type: 'getPageState' });
 }

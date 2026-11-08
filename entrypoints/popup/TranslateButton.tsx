@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { messages } from '@/utils/messages';
 import type { PageState } from '@/utils/page-translator';
-import { getActiveTabState, toggleActiveTab } from '@/utils/messaging';
+import { getActiveTabPage, toggleActiveTab } from '@/utils/messaging';
 
 /** `unavailable`: no content script answers in the active tab. */
 type ButtonState = PageState | 'unavailable';
@@ -13,7 +13,7 @@ export function TranslateButton() {
   const [pending, setPending] = useState(false);
 
   useEffect(() => {
-    getActiveTabState().then((pageState) => setState(pageState ?? 'unavailable'));
+    getActiveTabPage().then((page) => setState(page?.state ?? 'unavailable'));
   }, []);
 
   if (!state) return null;

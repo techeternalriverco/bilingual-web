@@ -14,6 +14,8 @@ export interface Settings {
   hoverEnabled: boolean;
   /** The key that triggers hover translation. */
   hoverModifier: HoverModifier;
+  /** Per-site rules by `location.hostname`; a hostname with no entry follows the default. */
+  siteRules: Record<string, SiteRule>;
 }
 
 export const DISPLAY_MODES = ['bilingual', 'translationOnly'] as const;
@@ -25,6 +27,13 @@ export type TranslationStyle = (typeof TRANSLATION_STYLES)[number];
 export const HOVER_MODIFIERS = ['shift', 'alt', 'ctrl'] as const;
 export type HoverModifier = (typeof HOVER_MODIFIERS)[number];
 
+/** `always` translates the site's pages on load; `never` turns translation off there. */
+export type SiteRule = 'always' | 'never';
+
+/** A site's rule as the popup shows it: `default` when the hostname has no entry. */
+export const SITE_RULE_CHOICES = ['default', 'always', 'never'] as const;
+export type SiteRuleChoice = (typeof SITE_RULE_CHOICES)[number];
+
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
   apiKey: '',
   model: 'openai/gpt-6-luna',
@@ -33,6 +42,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   translationStyle: 'none',
   hoverEnabled: true,
   hoverModifier: 'shift',
+  siteRules: {},
 };
 
 const settingsItem = storage.defineItem<Partial<Settings>>('local:settings', {

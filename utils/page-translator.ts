@@ -10,7 +10,7 @@ import {
 } from './paragraph-collector';
 import { failureMessage, messages } from './messages';
 import { createPageDisplay, type DisplayOptions } from './page-display';
-import { hasApiKey, type HoverModifier, type Settings } from './settings';
+import { hasApiKey, type HoverModifier, type Settings, type SiteRuleChoice } from './settings';
 import { toFailure, type Failure } from './translation-failure';
 import type { SourceParagraph, TranslateRequest, TranslateResponse } from './translation-service';
 
@@ -23,6 +23,8 @@ export interface PageTranslatorDeps {
   watchSettings: (listener: (settings: Settings) => void) => () => void;
   translate: (request: TranslateRequest) => Promise<TranslateResponse>;
   detector: LanguageDetector;
+  /** The page's `location.hostname`, which keys its site rule. */
+  hostname: string;
   /** Aborting it detaches the hover listeners and the settings watcher. */
   signal?: AbortSignal;
 }
@@ -32,7 +34,11 @@ export interface PageTranslator {
   toggle(): Promise<PageState>;
   /** `translated` only after the toggle; hover translations leave the page `original`. */
   getState(): PageState;
-  /** Settles once the settings are first read, so hover follows them. */
+  /** The page's `location.hostname`. */
+  readonly hostname: string;
+  /** The site rule read when the page loaded; it governs the page for its lifetime. */
+  getSiteRule(): SiteRuleChoice;
+  /** Settles once the settings are first read and an `always` site has started translating. */
   readonly ready: Promise<void>;
 }
 
@@ -94,12 +100,17 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
   });
   deps.signal?.addEventListener('abort', unwatch);
 
-  const ready = deps.getSettings().then(
-    (loaded) => {
+  // Undefined until the settings are first read; a later rule change waits for the next page load.
+  let siteRule: SiteRuleChoice | undefined;
+  const loaded = deps.getSettings().then(
+    (read) => {
       // A change seen by the watcher meanwhile is newer than this read.
-      settings ??= loaded;
+      settings ??= read;
+      siteRule = settings.siteRules[deps.hostname] ?? 'default';
     },
-    () => {},
+    () => {
+      siteRule = 'default';
+    },
   );
 
   function createSession(): Session {
@@ -296,6 +307,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       state = 'original';
       return state;
     }
+    if (siteRule === 'never') return state;
     // Key gate: with no key, nothing is sent.
     const current = await deps.getSettings();
     if (!hasApiKey(current)) return state;
@@ -308,6 +320,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
 
   /** Translates just the paragraph containing `target`, if hover translation applies to it. */
   function hoverAt(target: EventTarget | null) {
+    if (siteRule === undefined || siteRule === 'never') return;
     if (!settings?.hoverEnabled || !hasApiKey(settings)) return;
     if (!(target instanceof Element)) return;
     const paragraph = paragraphAt(target);
@@ -335,7 +348,11 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
   );
 
   // Toggles run one at a time, so a second press during the key check sees the first one's state.
-  let pendingToggle: Promise<PageState> = Promise.resolve(state);
+  // The first waits for the settings, and on an `always` site is the page's own start.
+  let pendingToggle: Promise<PageState> = loaded
+    .then(() => (siteRule === 'always' ? toggleNow() : state))
+    .catch(() => state);
+  const ready = pendingToggle.then(() => {});
 
   return {
     toggle() {
@@ -345,6 +362,10 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     },
     getState() {
       return state;
+    },
+    hostname: deps.hostname,
+    getSiteRule() {
+      return siteRule ?? 'default';
     },
     ready,
   };

@@ -18,6 +18,7 @@ All settings live in one typed module, `utils/settings.ts`, shared by the popup,
 | `translationStyle` | `none` \| `grey` \| `dashedUnderline` | `none` | How translations look. See Translation styles. |
 | `hoverEnabled` | boolean | `true` | Whether holding the hover modifier over a paragraph translates it. See Hover translation. |
 | `hoverModifier` | `shift` \| `alt` \| `ctrl` | `shift` | The key that triggers hover translation. See Hover translation. |
+| `siteRules` | map of hostname to `always` \| `never` | `{}` (empty) | Per-site rules. A hostname with no entry follows the default. See Site rules. |
 
 ## Target language choices
 
@@ -170,6 +171,15 @@ The options page offers a fixed list, each shown as its name followed by its cod
 - A paragraph is sent at most once: hovering a paragraph already translated, pending, or showing an error (by hover or by the page toggle) sends nothing. Use Retry on an error.
 - Hover translations do not change the page state: the page still counts as showing the original, so the popup reads "Translate page". Toggling then translates the rest of the page and never re-sends a hover-translated paragraph.
 - Restore removes every inserted translation and error, hover ones included, with the display attributes and stylesheet, so the page is byte-for-byte as before (see Insertion and restore). A hover result that arrives after restore inserts nothing.
+
+### Site rules
+
+- A site rule is keyed by the page's `location.hostname` (for example `news.example.com`), so every page on that hostname behaves the same. A hostname with no entry in `siteRules` follows the default behaviour. Rules live in `chrome.storage.local` with the other settings, so they survive browser restarts.
+- The content script reads the rule for its hostname once, when it starts on a page:
+  - `always`: the page enters the translated state automatically, exactly as if the toggle had been pressed, subject to the same key gate: with no key, nothing is sent and the page stays original.
+  - `never`: the toggle (keyboard command and popup button) does nothing, leaves the page original, and sends no request; hover translation sends nothing either.
+- The rule read at load governs the page for its lifetime. A rule changed later takes effect from the next page load; the open page keeps its current state and behaviour.
+- The content script reports its hostname and the rule in effect (`default`, `always`, or `never`) together with its state, for the popup.
 
 ### Prompt
 

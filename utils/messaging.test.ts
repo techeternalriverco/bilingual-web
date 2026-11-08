@@ -2,6 +2,7 @@ import { browser } from 'wxt/browser';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  getActiveTabPage,
   listenForPageMessages,
   listenForTranslateRequests,
   requestTranslation,
@@ -68,15 +69,41 @@ describe('runtime messages', () => {
         return state;
       }),
       getState: () => state,
+      getSiteRule: () => 'never',
+      hostname: 'example.com',
       ready: Promise.resolve(),
     };
     listenForPageMessages(translator);
 
     expect(await browser.runtime.sendMessage({ type: 'getPageState' })).toEqual({
       state: 'original',
+      hostname: 'example.com',
+      siteRule: 'never',
     });
     expect(await browser.runtime.sendMessage({ type: 'togglePage' })).toEqual({
       state: 'translated',
+      hostname: 'example.com',
+      siteRule: 'never',
+    });
+  });
+
+  describe('getActiveTabPage', () => {
+    it("returns the active tab's state, hostname, and site rule", async () => {
+      const tab = await openTab('https://example.com/article');
+      const reply = { state: 'original', hostname: 'example.com', siteRule: 'always' };
+      const sendMessage = vi
+        .spyOn(fakeBrowser.tabs, 'sendMessage')
+        .mockImplementation(async () => reply);
+
+      expect(await getActiveTabPage()).toEqual(reply);
+      expect(sendMessage).toHaveBeenCalledWith(tab.id, { type: 'getPageState' });
+    });
+
+    it('returns undefined when no content script answers', async () => {
+      await openTab('chrome://extensions');
+      vi.spyOn(fakeBrowser.tabs, 'sendMessage').mockRejectedValue(new Error('No receiver'));
+
+      expect(await getActiveTabPage()).toBeUndefined();
     });
   });
 
