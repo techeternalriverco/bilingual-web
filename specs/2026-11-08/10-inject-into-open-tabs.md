@@ -1,4 +1,4 @@
-Status: ready_for_planning
+Status: completed
 # Inject into tabs opened before the extension loaded
 
 Brief: `briefs/2026-11-08/06-translate-tabs-open-before-load.md`

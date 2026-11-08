@@ -21,7 +21,8 @@ import {
 import { toFailure, type Failure } from './translation-failure';
 import type { SourceParagraph, TranslateRequest, TranslateResponse } from './translation-service';
 
-export type PageState = 'original' | 'translated';
+export const PAGE_STATES = ['original', 'translated'] as const;
+export type PageState = (typeof PAGE_STATES)[number];
 
 export interface PageTranslatorDeps {
   document: Document;
@@ -32,7 +33,7 @@ export interface PageTranslatorDeps {
   detector: LanguageDetector;
   /** The page's `location.hostname`, which keys its site rule. */
   hostname: string;
-  /** Aborting it detaches the hover listeners and the settings watcher. */
+  /** Aborting it restores the page, detaches listeners, and makes pending work inert. */
   signal?: AbortSignal;
 }
 
@@ -101,7 +102,11 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     settings = next;
     session?.updateDisplay(displayOptions(next));
   });
-  deps.signal?.addEventListener('abort', unwatch);
+  deps.signal?.addEventListener('abort', () => {
+    unwatch();
+    restore();
+    state = 'original';
+  }, { once: true });
 
   // Undefined until the settings are first read; a later rule change waits for the next page load.
   let siteRule: SiteRuleChoice | undefined;
@@ -342,6 +347,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
   }
 
   async function toggleNow(): Promise<PageState> {
+    if (deps.signal?.aborted) return state;
     if (state === 'translated') {
       restore();
       state = 'original';
@@ -351,6 +357,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     // Key gate: with no key, nothing is sent. Hover translations already on the page are still
     // removed, so restore stays reachable through the toggle.
     const current = await deps.getSettings().catch(() => undefined);
+    if (deps.signal?.aborted) return state;
     if (!current?.hasApiKey) {
       restore();
       return state;

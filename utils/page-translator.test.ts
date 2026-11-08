@@ -46,6 +46,7 @@ afterEach(() => {
 function setup(
   options: {
     settings?: PageSettings;
+    getSettings?: () => Promise<PageSettings>;
     translate?: Mock<(request: TranslateRequest) => Promise<TranslateResponse>>;
     detector?: LanguageDetector;
     hostname?: string;
@@ -58,7 +59,7 @@ function setup(
   translatorsToDetach.add(controller);
   const translator = createPageTranslator({
     document,
-    getSettings: async () => current,
+    getSettings: options.getSettings ?? (async () => current),
     watchSettings: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -73,7 +74,7 @@ function setup(
     current = { ...current, ...changes };
     for (const listener of listeners) listener(current);
   }
-  return { translator, translate, changeSettings };
+  return { translator, translate, changeSettings, controller };
 }
 
 /** Reports every paragraph the translator is observing as intersecting the viewport. */
@@ -110,6 +111,67 @@ beforeEach(() => {
   document.head.innerHTML = '<title>Page title</title>';
   document.body.innerHTML = '';
   installFakeIntersectionObserver();
+});
+
+describe('invalidation', () => {
+  it('cannot start an always rule after invalidation during the initial settings read', async () => {
+    document.body.innerHTML = '<p>Original.</p>';
+    const original = document.body.innerHTML;
+    let resolve!: (settings: PageSettings) => void;
+    const delayed = new Promise<PageSettings>(done => { resolve = done; });
+    const getSettings = vi.fn(() => delayed);
+    const { translator, translate, controller } = setup({ getSettings });
+    controller.abort();
+    resolve({ ...withKey, siteRules: { 'example.com': 'always' } });
+    await translator.ready;
+    expect(await translator.toggle()).toBe('original');
+    expect(getSettings).toHaveBeenCalledTimes(1);
+    expect(currentObserver()).toBeUndefined();
+    expect(document.body.innerHTML).toBe(original);
+    expect(translate).not.toHaveBeenCalled();
+  });
+
+  it.each(['success', 'failure'] as const)('restores a pending batch and ignores its late %s', async (result) => {
+    document.body.innerHTML = '<p>Original <em>inline</em> text.</p>';
+    const original = document.body.innerHTML;
+    let resolve!: (reply: TranslateResponse) => void;
+    let reject!: (error: Error) => void;
+    const delayed = new Promise<TranslateResponse>((done, fail) => { resolve = done; reject = fail; });
+    const translate = vi.fn(() => delayed);
+    const { translator, controller } = setup({ translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translate).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(document.querySelector('[data-bilingual-web-pending]')).not.toBeNull());
+    controller.abort();
+    expect(document.body.innerHTML).toBe(original);
+    expect(currentObserver()).toBeUndefined();
+    if (result === 'success') resolve({ '0': 'Late translation' });
+    else reject(new Error('Late failure'));
+    await settle();
+    expect(document.body.innerHTML).toBe(original);
+    expect(document.querySelector('[data-bilingual-web-stylesheet]')).toBeNull();
+  });
+
+  it('cannot start a toggle after invalidation while settings are pending', async () => {
+    document.body.innerHTML = '<p>Original.</p>';
+    const original = document.body.innerHTML;
+    let resolve!: (settings: PageSettings) => void;
+    const delayed = new Promise<PageSettings>(done => { resolve = done; });
+    const getSettings = vi.fn().mockResolvedValueOnce(withKey).mockReturnValue(delayed);
+    const { translator, translate, controller } = setup({ getSettings });
+    await translator.ready;
+    const pending = translator.toggle();
+    await vi.waitFor(() => expect(getSettings).toHaveBeenCalledTimes(2));
+
+    controller.abort();
+    resolve(withKey);
+
+    expect(await pending).toBe('original');
+    expect(document.body.innerHTML).toBe(original);
+    expect(currentObserver()).toBeUndefined();
+    expect(translate).not.toHaveBeenCalled();
+  });
 });
 
 describe('page regions', () => {

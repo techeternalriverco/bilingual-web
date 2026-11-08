@@ -95,20 +95,20 @@ describe('popup', () => {
     it('is disabled while a toggle is pending, so a second click sends nothing', async () => {
       await saveSettings({ apiKey: 'sk-or-123' });
       await openPage('original');
-      let reply: (value: { state: PageState }) => void = () => {};
+      let reply: (value: { state: PageState; hostname: string; siteRule: SiteRuleChoice }) => void = () => {};
       const sendMessage = vi
         .spyOn(fakeBrowser.tabs, 'sendMessage')
         .mockImplementation((async (_tabId: number, message: { type: string }) =>
           message.type === 'togglePage'
             ? new Promise((resolve) => (reply = resolve))
-            : { state: 'original' }) as never);
+            : { state: 'original', hostname: 'example.com', siteRule: 'default' }) as never);
       render(<App />);
       const button = await screen.findByRole('button', { name: 'Translate page' });
 
       await userEvent.click(button);
       expect(button).toBeDisabled();
       await userEvent.click(button);
-      reply({ state: 'translated' });
+      reply({ state: 'translated', hostname: 'example.com', siteRule: 'default' });
 
       expect(await screen.findByRole('button', { name: 'Show original' })).toBeEnabled();
       const toggles = sendMessage.mock.calls.filter(
@@ -117,17 +117,38 @@ describe('popup', () => {
       expect(toggles).toHaveLength(1);
     });
 
+    it('shows normal controls and translates after injecting a tab with no content script', async () => {
+      await saveSettings({ apiKey: 'sk-or-123' });
+      const { tab, sendMessage } = await openPage('original');
+      sendMessage.mockRejectedValueOnce(new Error('No receiver'));
+      const inject = vi.spyOn(browser.scripting, 'executeScript').mockImplementation(async () => []);
+      render(<App />);
+
+      const button = await screen.findByRole('button', { name: 'Translate page' });
+      expect(button).toBeEnabled();
+      expect(await screen.findByRole('combobox', { name: /This site:/ })).toHaveValue('default');
+      expect(screen.queryByText('Not available on this page.')).not.toBeInTheDocument();
+      expect(inject).toHaveBeenCalledExactlyOnceWith({
+        target: { tabId: tab.id }, files: ['content-scripts/content.js'],
+      });
+      await userEvent.click(button);
+      expect(await screen.findByRole('button', { name: 'Show original' })).toBeEnabled();
+      expect(inject).toHaveBeenCalledTimes(1);
+    });
+
     it('is disabled with a note when no content script answers', async () => {
       await saveSettings({ apiKey: 'sk-or-123' });
       await fakeBrowser.windows.create({ focused: true });
       await fakeBrowser.tabs.create({ url: 'chrome://extensions', active: true });
-      vi.spyOn(fakeBrowser.tabs, 'sendMessage').mockRejectedValue(
+      const send = vi.spyOn(fakeBrowser.tabs, 'sendMessage').mockRejectedValue(
         new Error('Could not establish connection. Receiving end does not exist.'),
       );
+      vi.spyOn(browser.scripting, 'executeScript').mockRejectedValue(new Error('Cannot access this page'));
       render(<App />);
 
       expect(await screen.findByText('Not available on this page.')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Translate page' })).toBeDisabled();
+      expect(send).toHaveBeenCalledTimes(1);
     });
   });
 
