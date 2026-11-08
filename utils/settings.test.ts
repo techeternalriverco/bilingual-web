@@ -9,6 +9,8 @@ describe('settings', () => {
       targetLanguage: 'zh-TW',
       displayMode: 'bilingual',
       translationStyle: 'none',
+      hoverEnabled: true,
+      hoverModifier: 'shift',
     });
   });
 
@@ -21,6 +23,8 @@ describe('settings', () => {
       targetLanguage: 'zh-TW',
       displayMode: 'bilingual',
       translationStyle: 'none',
+      hoverEnabled: true,
+      hoverModifier: 'shift',
     });
   });
 
@@ -56,7 +60,9 @@ describe('settings', () => {
         model: 'openai/gpt-6-luna',
         targetLanguage: 'ja',
         displayMode: 'bilingual',
-      translationStyle: 'none',
+        translationStyle: 'none',
+        hoverEnabled: true,
+        hoverModifier: 'shift',
       }),
     );
   });

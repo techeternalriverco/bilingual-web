@@ -68,6 +68,7 @@ describe('runtime messages', () => {
         return state;
       }),
       getState: () => state,
+      ready: Promise.resolve(),
     };
     listenForPageMessages(translator);
 

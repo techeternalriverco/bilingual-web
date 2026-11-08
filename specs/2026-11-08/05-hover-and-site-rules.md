@@ -1,4 +1,4 @@
-Status: planned
+Status: implementing
 # Hover translation and per-site rules
 
 Brief: `briefs/2026-11-07/01-bilingual-web-v1.md`

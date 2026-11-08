@@ -77,6 +77,17 @@ export function collectParagraphsIncludingRoot(root: Element): Paragraph[] {
   return toParagraphs(candidates);
 }
 
+/**
+ * Returns the paragraph that contains `target` (the nearest block-tag ancestor, `target` included)
+ * by the same rules as `collectParagraphs`, or undefined when `target` is in excluded content or
+ * that block has no own text.
+ */
+export function paragraphAt(target: Element): Paragraph | undefined {
+  if (target.closest(EXCLUDED_SELECTOR)) return undefined;
+  const block = target.closest(BLOCK_SELECTOR);
+  return block ? toParagraphs([block])[0] : undefined;
+}
+
 function toParagraphs(candidates: Element[]): Paragraph[] {
   return candidates.flatMap((element) => {
     if (element.closest(EXCLUDED_SELECTOR)) return [];

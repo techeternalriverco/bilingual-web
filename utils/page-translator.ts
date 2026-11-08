@@ -4,12 +4,13 @@ import {
   collectParagraphs,
   collectParagraphsIncludingRoot,
   ERROR_ATTRIBUTE,
+  paragraphAt,
   TRANSLATION_ATTRIBUTE,
   type Paragraph,
 } from './paragraph-collector';
 import { failureMessage, messages } from './messages';
 import { createPageDisplay, type DisplayOptions } from './page-display';
-import { hasApiKey, type Settings } from './settings';
+import { hasApiKey, type HoverModifier, type Settings } from './settings';
 import { toFailure, type Failure } from './translation-failure';
 import type { SourceParagraph, TranslateRequest, TranslateResponse } from './translation-service';
 
@@ -22,131 +23,136 @@ export interface PageTranslatorDeps {
   watchSettings: (listener: (settings: Settings) => void) => () => void;
   translate: (request: TranslateRequest) => Promise<TranslateResponse>;
   detector: LanguageDetector;
+  /** Aborting it detaches the hover listeners and the settings watcher. */
+  signal?: AbortSignal;
 }
 
 export interface PageTranslator {
   /** Translates the page, or restores the original when it is translated. Returns the new state. */
   toggle(): Promise<PageState>;
+  /** `translated` only after the toggle; hover translations leave the page `original`. */
   getState(): PageState;
+  /** Settles once the settings are first read, so hover follows them. */
+  readonly ready: Promise<void>;
 }
 
 /** Text just below the fold is requested before it scrolls into view. */
 export const VIEWPORT_ROOT_MARGIN = '200px 0px';
 
-interface ActiveRun {
+/** The `KeyboardEvent.key` of each hover modifier. */
+const MODIFIER_KEYS: Record<HoverModifier, string> = { shift: 'Shift', alt: 'Alt', ctrl: 'Control' };
+
+function isModifierHeld(event: MouseEvent, modifier: HoverModifier): boolean {
+  switch (modifier) {
+    case 'shift':
+      return event.shiftKey;
+    case 'alt':
+      return event.altKey;
+    case 'ctrl':
+      return event.ctrlKey;
+  }
+}
+
+/**
+ * The translations on the page, from the page toggle and hover alike, from the first request until
+ * restore. Every paragraph goes through it at most once, so hover and the page run never send the
+ * same paragraph twice.
+ */
+interface Session {
+  /** Sends `paragraph` unless it was already requested or is in the target language. */
+  request(paragraph: Paragraph, targetLanguage: string): void;
+  /** Starts the display mode and style; later calls keep the first start. */
+  startDisplay(options: DisplayOptions): void;
+  /** Applies changed display settings to the translations shown, if any. */
+  updateDisplay(options: DisplayOptions): void;
+  /** Removes everything inserted; results that arrive later insert nothing. */
+  end(): void;
+}
+
+interface PageRun {
   stop(): void;
 }
 
 export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
   const { document } = deps;
   let state: PageState = 'original';
-  // Bumped on every toggle, so a response for an earlier translation run inserts nothing.
-  let run = 0;
-  // Every element this translator inserted; restore removes exactly these.
-  const inserted = new Set<Element>();
-  let activeRun: ActiveRun | undefined;
+  // The latest settings, for hover, which reacts to events synchronously.
+  let settings: Settings | undefined;
+  let session: Session | undefined;
+  let pageRun: PageRun | undefined;
   const display = createPageDisplay(document);
 
-  const displayOptions = (settings: Settings): DisplayOptions => ({
-    mode: settings.displayMode,
-    style: settings.translationStyle,
+  const displayOptions = (current: Settings): DisplayOptions => ({
+    mode: current.displayMode,
+    style: current.translationStyle,
   });
 
-  // Mode and style changes apply live to a translated page; while it shows the original they are
-  // only saved.
-  deps.watchSettings((settings) => {
-    if (state === 'translated') display.update(displayOptions(settings));
+  // Mode and style changes apply live to the translations shown; with none they are only saved.
+  const unwatch = deps.watchSettings((next) => {
+    settings = next;
+    session?.updateDisplay(displayOptions(next));
   });
+  deps.signal?.addEventListener('abort', unwatch);
 
-  function insertTranslation(paragraph: Element, text: string) {
-    const element = document.createElement('span');
-    element.setAttribute(TRANSLATION_ATTRIBUTE, '');
-    element.style.display = 'block';
-    element.textContent = text;
-    paragraph.append(element);
-    inserted.add(element);
-  }
+  const ready = deps.getSettings().then(
+    (loaded) => {
+      // A change seen by the watcher meanwhile is newer than this read.
+      settings ??= loaded;
+    },
+    () => {},
+  );
 
-  /** Appends an inline error with a Retry button that calls `onRetry`. Returns the error element. */
-  function insertError(paragraph: Element, failure: Failure, onRetry: () => void): Element {
-    const element = document.createElement('span');
-    element.setAttribute(ERROR_ATTRIBUTE, '');
-    element.style.display = 'block';
-    const text = document.createElement('span');
-    text.textContent = failureMessage(failure);
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = messages.retry;
-    button.addEventListener('click', (event) => {
-      // The click is the extension's alone: it neither reaches host listeners nor follows a
-      // surrounding link.
-      event.preventDefault();
-      event.stopPropagation();
-      if (button.disabled) return;
-      button.disabled = true;
-      onRetry();
-    });
-    element.append(text, ' ', button);
-    paragraph.append(element);
-    inserted.add(element);
-    return element;
-  }
-
-  function removeInserted(element: Element) {
-    element.remove();
-    inserted.delete(element);
-  }
-
-  /** Starts a translation run: paragraphs are sent only once they enter the viewport. */
-  function startRun(targetLanguage: string): ActiveRun {
-    const currentRun = run;
-    const isCurrent = () => currentRun === run;
+  function createSession(): Session {
+    let ended = false;
+    // Every element this session inserted; end removes exactly these.
+    const inserted = new Set<Element>();
     // Ids live only in this Map, never in the DOM, so restore leaves the markup unchanged.
     const elements = new Map<string, Element>();
     const texts = new Map<Element, string>();
-    const seen = new Set<Element>();
-    let nextId = 0;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (!entry.isIntersecting || !isCurrent()) continue;
-          const element = entry.target;
-          observer.unobserve(element);
-          if (seen.has(element)) continue;
-          seen.add(element);
-          void enqueue(element);
-        }
-      },
-      { rootMargin: VIEWPORT_ROOT_MARGIN },
-    );
-
-    async function enqueue(element: Element) {
-      const text = texts.get(element) ?? '';
-      if (await isInTargetLanguage(deps.detector, text, targetLanguage)) return;
-      if (!isCurrent()) return;
-      send(element, text);
-    }
-
     // The inline error each paragraph currently shows, replaced by its next result.
     const shownErrors = new Map<Element, Element>();
+    let nextId = 0;
+    let displayStarted = false;
 
-    function send(element: Element, text: string) {
-      const id = String(nextId++);
-      elements.set(id, element);
-      batcher.add({ id, text });
+    function insertTranslation(paragraph: Element, text: string) {
+      const element = document.createElement('span');
+      element.setAttribute(TRANSLATION_ATTRIBUTE, '');
+      element.style.display = 'block';
+      element.textContent = text;
+      paragraph.append(element);
+      inserted.add(element);
     }
 
-    /** Re-sends one failed paragraph through the batcher; its error stays until the result. */
-    function retry(element: Element) {
-      if (!isCurrent()) return;
-      send(element, texts.get(element) ?? '');
+    /** Appends an inline error with a Retry button that calls `onRetry`. Returns the error element. */
+    function insertError(paragraph: Element, failure: Failure, onRetry: () => void): Element {
+      const element = document.createElement('span');
+      element.setAttribute(ERROR_ATTRIBUTE, '');
+      element.style.display = 'block';
+      const text = document.createElement('span');
+      text.textContent = failureMessage(failure);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = messages.retry;
+      button.addEventListener('click', (event) => {
+        // The click is the extension's alone: it neither reaches host listeners nor follows a
+        // surrounding link.
+        event.preventDefault();
+        event.stopPropagation();
+        if (button.disabled) return;
+        button.disabled = true;
+        onRetry();
+      });
+      element.append(text, ' ', button);
+      paragraph.append(element);
+      inserted.add(element);
+      return element;
     }
 
     function clearError(element: Element) {
       const error = shownErrors.get(element);
       if (!error) return;
-      removeInserted(error);
+      error.remove();
+      inserted.delete(error);
       shownErrors.delete(element);
     }
 
@@ -155,12 +161,23 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       shownErrors.set(element, insertError(element, failure, () => retry(element)));
     }
 
+    function send(element: Element) {
+      const id = String(nextId++);
+      elements.set(id, element);
+      batcher.add({ id, text: texts.get(element) ?? '' });
+    }
+
+    /** Re-sends one failed paragraph through the batcher; its error stays until the result. */
+    function retry(element: Element) {
+      if (!ended) send(element);
+    }
+
     async function translateBatch(batch: SourceParagraph[]) {
       let translations: TranslateResponse;
       try {
         translations = await deps.translate({ title: document.title, paragraphs: batch });
       } catch (error) {
-        if (!isCurrent()) return;
+        if (ended) return;
         // A failed batch shows an inline error on its own paragraphs only.
         const failure = toFailure(error);
         for (const { id } of batch) {
@@ -169,7 +186,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
         }
         return;
       }
-      if (!isCurrent()) return;
+      if (ended) return;
       for (const { id } of batch) {
         const text = translations[id];
         const element = elements.get(id);
@@ -189,6 +206,53 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       void translateBatch(batch);
     });
 
+    function startDisplay(options: DisplayOptions) {
+      if (displayStarted) return;
+      displayStarted = true;
+      display.start(options);
+    }
+
+    return {
+      async request({ element, text }, targetLanguage) {
+        if (texts.has(element)) return;
+        texts.set(element, text);
+        if (await isInTargetLanguage(deps.detector, text, targetLanguage)) return;
+        if (ended) return;
+        // A hover translation follows the mode and style current when it is first sent.
+        if (settings) startDisplay(displayOptions(settings));
+        send(element);
+      },
+      startDisplay,
+      updateDisplay(options) {
+        if (displayStarted) display.update(options);
+      },
+      end() {
+        ended = true;
+        batcher.cancel();
+        for (const element of inserted) element.remove();
+        inserted.clear();
+        if (displayStarted) display.clear();
+      },
+    };
+  }
+
+  /** Starts watching the page: paragraphs are requested only once they enter the viewport. */
+  function startPageRun(current: Session, targetLanguage: string): PageRun {
+    let stopped = false;
+    const texts = new Map<Element, string>();
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting || stopped) continue;
+          const element = entry.target;
+          observer.unobserve(element);
+          current.request({ element, text: texts.get(element) ?? '' }, targetLanguage);
+        }
+      },
+      { rootMargin: VIEWPORT_ROOT_MARGIN },
+    );
+
     function register(paragraphs: Paragraph[]) {
       for (const paragraph of paragraphs) {
         if (texts.has(paragraph.element)) continue;
@@ -201,7 +265,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
 
     // Content added later (infinite scroll, SPA navigation) is collected by the same rules.
     const mutations = new MutationObserver((records) => {
-      if (!isCurrent()) return;
+      if (stopped) return;
       for (const record of records) {
         for (const node of record.addedNodes) {
           if (node instanceof Element) register(collectParagraphsIncludingRoot(node));
@@ -212,37 +276,63 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
 
     return {
       stop() {
+        stopped = true;
         mutations.disconnect();
         observer.disconnect();
-        batcher.cancel();
       },
     };
   }
 
   function restore() {
-    for (const element of inserted) element.remove();
-    inserted.clear();
+    pageRun?.stop();
+    pageRun = undefined;
+    session?.end();
+    session = undefined;
   }
 
   async function toggleNow(): Promise<PageState> {
     if (state === 'translated') {
-      run += 1;
-      activeRun?.stop();
-      activeRun = undefined;
       restore();
-      display.clear();
       state = 'original';
       return state;
     }
     // Key gate: with no key, nothing is sent.
-    const settings = await deps.getSettings();
-    if (!hasApiKey(settings)) return state;
-    run += 1;
+    const current = await deps.getSettings();
+    if (!hasApiKey(current)) return state;
     state = 'translated';
-    display.start(displayOptions(settings));
-    activeRun = startRun(settings.targetLanguage);
+    session ??= createSession();
+    session.startDisplay(displayOptions(current));
+    pageRun = startPageRun(session, current.targetLanguage);
     return state;
   }
+
+  /** Translates just the paragraph containing `target`, if hover translation applies to it. */
+  function hoverAt(target: EventTarget | null) {
+    if (!settings?.hoverEnabled || !hasApiKey(settings)) return;
+    if (!(target instanceof Element)) return;
+    const paragraph = paragraphAt(target);
+    if (!paragraph) return;
+    session ??= createSession();
+    session.request(paragraph, settings.targetLanguage);
+  }
+
+  // Capture-phase listeners, so a host page stopping propagation does not hide the pointer.
+  let pointerTarget: EventTarget | null = null;
+  document.addEventListener(
+    'mousemove',
+    (event) => {
+      pointerTarget = event.target;
+      if (settings && isModifierHeld(event, settings.hoverModifier)) hoverAt(event.target);
+    },
+    { capture: true, passive: true, signal: deps.signal },
+  );
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      if (settings && event.key === MODIFIER_KEYS[settings.hoverModifier]) hoverAt(pointerTarget);
+    },
+    { capture: true, passive: true, signal: deps.signal },
+  );
 
   // Toggles run one at a time, so a second press during the key check sees the first one's state.
   let pendingToggle: Promise<PageState> = Promise.resolve(state);
@@ -256,5 +346,6 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     getState() {
       return state;
     },
+    ready,
   };
 }

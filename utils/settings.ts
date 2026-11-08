@@ -10,6 +10,10 @@ export interface Settings {
   displayMode: DisplayMode;
   /** How translations look: like page text, grey, or with a dashed underline. */
   translationStyle: TranslationStyle;
+  /** Whether holding the hover modifier over a paragraph translates just that paragraph. */
+  hoverEnabled: boolean;
+  /** The key that triggers hover translation. */
+  hoverModifier: HoverModifier;
 }
 
 export const DISPLAY_MODES = ['bilingual', 'translationOnly'] as const;
@@ -18,12 +22,17 @@ export type DisplayMode = (typeof DISPLAY_MODES)[number];
 export const TRANSLATION_STYLES = ['none', 'grey', 'dashedUnderline'] as const;
 export type TranslationStyle = (typeof TRANSLATION_STYLES)[number];
 
+export const HOVER_MODIFIERS = ['shift', 'alt', 'ctrl'] as const;
+export type HoverModifier = (typeof HOVER_MODIFIERS)[number];
+
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
   apiKey: '',
   model: 'openai/gpt-6-luna',
   targetLanguage: 'zh-TW',
   displayMode: 'bilingual',
   translationStyle: 'none',
+  hoverEnabled: true,
+  hoverModifier: 'shift',
 };
 
 const settingsItem = storage.defineItem<Partial<Settings>>('local:settings', {

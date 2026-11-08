@@ -16,6 +16,8 @@ All settings live in one typed module, `utils/settings.ts`, shared by the popup,
 | `targetLanguage` | BCP 47 code | `zh-TW` | Language that pages are translated into. |
 | `displayMode` | `bilingual` \| `translationOnly` | `bilingual` | Whether a translated page shows originals with their translations, or translations only. See Display modes. |
 | `translationStyle` | `none` \| `grey` \| `dashedUnderline` | `none` | How translations look. See Translation styles. |
+| `hoverEnabled` | boolean | `true` | Whether holding the hover modifier over a paragraph translates it. See Hover translation. |
+| `hoverModifier` | `shift` \| `alt` \| `ctrl` | `shift` | The key that triggers hover translation. See Hover translation. |
 
 ## Target language choices
 
@@ -145,7 +147,7 @@ The options page offers a fixed list, each shown as its name followed by its cod
 - **Bilingual:** each translated paragraph shows its original followed by its translation.
 - **Translation-only:** each paragraph whose translation is shown hides its original child nodes (bare text and inline elements); the paragraph itself and its appended translation stay visible. Nested blocks (their own paragraphs) and excluded content such as inline code, which no translation replaces, stay visible. Other inline elements, images included, are hidden with the original text. A paragraph still waiting for its translation, skipped as already in the target language, or showing an inline error keeps its original visible, so no text disappears without a replacement.
 - Rendering: while the page is translated, the document root carries `data-bilingual-web-mode` with the current mode and the page has one injected `<style data-bilingual-web-stylesheet>` scoped to extension-owned selectors. A translated paragraph carries `data-bilingual-web-translated`. In translation-only mode its bare text nodes are wrapped in `<span data-bilingual-web-original>`; switching back to bilingual or restoring moves each original text node back in place of its wrapper.
-- The content script watches settings: a mode change applies to the translated page at once, with no new request. Paragraphs translated later follow the current mode. While the page shows the original, a mode change is only saved.
+- The content script watches settings: a mode change applies to the translated page, and to hover translations on a page that shows the original, at once, with no new request. Paragraphs translated later follow the current mode. While the page shows the original with no hover translations, a mode change is only saved.
 - The extension's own wrappers and attribute changes are never collected as new paragraphs.
 - Restore brings the originals back in either mode (see Insertion and restore).
 
@@ -156,7 +158,17 @@ The options page offers a fixed list, each shown as its name followed by its cod
 - **Grey text:** translations use a mid-grey colour (`#808080`).
 - **Dashed underline:** translations get a dashed underline (`text-decoration: underline dashed`) without changing colour.
 - Rendering: while the page is translated, the document root carries `data-bilingual-web-translation-style` with the current style, and the injected stylesheet styles `[data-bilingual-web-translation]` by it. Styles apply in both display modes.
-- A style change applies to the translated page at once, with no new request; while the page shows the original it is only saved. Restore removes the attribute and stylesheet with everything else.
+- A style change applies to the translated page, and to hover translations, at once, with no new request; while the page shows the original with no hover translations it is only saved. Restore removes the attribute and stylesheet with everything else.
+
+### Hover translation
+
+- With `hoverEnabled` on, holding the `hoverModifier` key (Shift by default) while the pointer is over a paragraph translates only that paragraph. It fires on `keydown` of the modifier with the pointer over the paragraph, and on `mousemove` with the modifier held.
+- Only the modifier currently in settings counts; the content script follows settings changes live, so switching to Alt makes Shift stop and Alt start, and turning hover off stops it, without reloading the page.
+- The paragraph is the nearest block-tag element containing the pointer, by the same rules as page translation (tag list, own text, exclusions). Over excluded content (for example inline `code`, an `input`, or `.notranslate`) or over the extension's own translations and errors, nothing is sent.
+- A hover paragraph takes the same path as page translation: key gate (no key, nothing is sent), target-language skip, the 100 ms batcher, the cache, rendering in the current display mode and style, and inline errors with Retry.
+- A paragraph is sent at most once: hovering a paragraph already translated, pending, or showing an error (by hover or by the page toggle) sends nothing. Use Retry on an error.
+- Hover translations do not change the page state: the page still counts as showing the original, so the popup reads "Translate page". Toggling then translates the rest of the page and never re-sends a hover-translated paragraph.
+- Restore removes every inserted translation and error, hover ones included, with the display attributes and stylesheet, so the page is byte-for-byte as before (see Insertion and restore). A hover result that arrives after restore inserts nothing.
 
 ### Prompt
 
