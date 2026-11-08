@@ -60,12 +60,24 @@ export async function getSettings(): Promise<Settings> {
 // Saves are read-modify-write, so they run one at a time to keep overlapping changes.
 let pendingSave: Promise<void> = Promise.resolve();
 
-export function saveSettings(changes: Partial<Settings>): Promise<void> {
+function updateStored(update: (stored: Partial<Settings>) => Partial<Settings>): Promise<void> {
   const save = pendingSave.then(async () => {
-    await settingsItem.setValue({ ...(await settingsItem.getValue()), ...changes });
+    await settingsItem.setValue(update(await settingsItem.getValue()));
   });
   pendingSave = save.catch(() => {});
   return save;
+}
+
+export function saveSettings(changes: Partial<Settings>): Promise<void> {
+  return updateStored((stored) => ({ ...stored, ...changes }));
+}
+
+/** Saves `hostname`'s site rule, keeping the other hostnames'; `default` removes its entry. */
+export function saveSiteRule(hostname: string, choice: SiteRuleChoice): Promise<void> {
+  return updateStored((stored) => {
+    const { [hostname]: _previous, ...others } = stored.siteRules ?? {};
+    return { ...stored, siteRules: choice === 'default' ? others : { ...others, [hostname]: choice } };
+  });
 }
 
 /** Calls `listener` with the full settings whenever they change. Returns an unsubscribe function. */

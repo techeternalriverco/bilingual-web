@@ -180,6 +180,8 @@ The options page offers a fixed list, each shown as its name followed by its cod
   - `never`: the toggle (keyboard command and popup button) does nothing, leaves the page original, and sends no request; hover translation sends nothing either.
 - The rule read at load governs the page for its lifetime. A rule changed later takes effect from the next page load; the open page keeps its current state and behaviour.
 - The content script reports its hostname and the rule in effect (`default`, `always`, or `never`) together with its state, for the popup.
+- Popup control (shown only while a key is set and the active tab's content script answers): "This site:" followed by the hostname the content script reports (the extension has no `tabs` permission), and a choice of "Default", "Always translate", or "Never translate". It shows the saved rule for that hostname. Choosing "Always translate" or "Never translate" saves that rule under the hostname in `siteRules`; choosing "Default" removes the hostname's entry. Rules for other hostnames are kept. When no content script answers, the control is not shown.
+- When the rule in effect for the open page (as its content script reports it) is `never`, the popup's translate button is disabled and the popup shows "Translation is off for this site." The disabled state follows the open page's rule, not a rule just changed in the popup, matching the next-page-load rule above.
 
 ### Prompt
 

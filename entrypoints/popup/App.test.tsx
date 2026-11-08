@@ -4,13 +4,16 @@ import userEvent from '@testing-library/user-event';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { describe, expect, it, vi } from 'vitest';
 import type { PageState } from '@/utils/page-translator';
-import { getSettings, saveSettings } from '@/utils/settings';
+import { getSettings, saveSettings, type SiteRuleChoice } from '@/utils/settings';
 import App from './App';
 
 const optionsUrl = browser.runtime.getURL('/options.html');
 
-/** Opens a page in the active tab whose content script starts in `initial` state. */
-async function openPage(initial: PageState) {
+/**
+ * Opens a page on example.com in the active tab whose content script starts in `initial` state
+ * and reports `siteRule` as the rule in effect.
+ */
+async function openPage(initial: PageState, siteRule: SiteRuleChoice = 'default') {
   await fakeBrowser.windows.create({ focused: true });
   const tab = await fakeBrowser.tabs.create({ url: 'https://example.com/article', active: true });
   let state = initial;
@@ -18,7 +21,7 @@ async function openPage(initial: PageState) {
     .spyOn(fakeBrowser.tabs, 'sendMessage')
     .mockImplementation((async (_tabId: number, message: { type: string }) => {
       if (message.type === 'togglePage') state = state === 'original' ? 'translated' : 'original';
-      return { state };
+      return { state, hostname: 'example.com', siteRule };
     }) as never);
   return { tab, sendMessage };
 }
@@ -169,6 +172,93 @@ describe('popup', () => {
         expect((await getSettings()).translationStyle).toBe('dashedUnderline'),
       );
       expect(select).toHaveValue('dashedUnderline');
+    });
+  });
+
+  describe('site rule control', () => {
+    const siteRuleSelect = () => screen.findByRole('combobox', { name: /This site:/ });
+
+    it('shows the hostname with Default selected when no rule is saved', async () => {
+      await saveSettings({ apiKey: 'sk-or-123' });
+      await openPage('original');
+      render(<App />);
+
+      const select = await siteRuleSelect();
+      expect(screen.getByText('This site:')).toBeInTheDocument();
+      expect(screen.getByText('example.com')).toBeInTheDocument();
+      expect(select).toHaveValue('default');
+      expect([...(select as HTMLSelectElement).options].map((o) => o.text)).toEqual([
+        'Default',
+        'Always translate',
+        'Never translate',
+      ]);
+    });
+
+    it('shows the saved rule for the hostname', async () => {
+      await saveSettings({ apiKey: 'sk-or-123', siteRules: { 'example.com': 'always' } });
+      await openPage('translated', 'always');
+      render(<App />);
+
+      expect(await siteRuleSelect()).toHaveValue('always');
+    });
+
+    it('saves Always and Never for the hostname, and Default removes it, keeping other sites', async () => {
+      await saveSettings({ apiKey: 'sk-or-123', siteRules: { 'other.example': 'never' } });
+      await openPage('original');
+      render(<App />);
+      const select = await siteRuleSelect();
+
+      await userEvent.selectOptions(select, 'Always translate');
+      await vi.waitFor(async () =>
+        expect((await getSettings()).siteRules).toEqual({
+          'other.example': 'never',
+          'example.com': 'always',
+        }),
+      );
+
+      await userEvent.selectOptions(select, 'Never translate');
+      await vi.waitFor(async () =>
+        expect((await getSettings()).siteRules['example.com']).toBe('never'),
+      );
+
+      await userEvent.selectOptions(select, 'Default');
+      await vi.waitFor(async () =>
+        expect((await getSettings()).siteRules).toEqual({ 'other.example': 'never' }),
+      );
+    });
+
+    it('disables translate with a note when the open page runs under never', async () => {
+      await saveSettings({ apiKey: 'sk-or-123', siteRules: { 'example.com': 'never' } });
+      await openPage('original', 'never');
+      render(<App />);
+
+      expect(await screen.findByText('Translation is off for this site.')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Translate page' })).toBeDisabled();
+    });
+
+    it('keeps translate enabled after choosing Never until the page reloads', async () => {
+      await saveSettings({ apiKey: 'sk-or-123' });
+      await openPage('original');
+      render(<App />);
+
+      await userEvent.selectOptions(await siteRuleSelect(), 'Never translate');
+      await vi.waitFor(async () =>
+        expect((await getSettings()).siteRules['example.com']).toBe('never'),
+      );
+
+      expect(screen.getByRole('button', { name: 'Translate page' })).toBeEnabled();
+      expect(screen.queryByText('Translation is off for this site.')).not.toBeInTheDocument();
+    });
+
+    it('is not shown when no content script answers', async () => {
+      await saveSettings({ apiKey: 'sk-or-123' });
+      await fakeBrowser.windows.create({ focused: true });
+      await fakeBrowser.tabs.create({ url: 'chrome://extensions', active: true });
+      vi.spyOn(fakeBrowser.tabs, 'sendMessage').mockRejectedValue(new Error('No receiver'));
+      render(<App />);
+
+      expect(await screen.findByText('Not available on this page.')).toBeInTheDocument();
+      expect(screen.queryByRole('combobox', { name: /This site:/ })).not.toBeInTheDocument();
     });
   });
 });

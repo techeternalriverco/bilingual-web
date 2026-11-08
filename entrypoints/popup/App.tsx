@@ -2,8 +2,8 @@ import { browser } from 'wxt/browser';
 import { messages } from '@/utils/messages';
 import { hasApiKey } from '@/utils/settings';
 import { useSettings } from '@/utils/useSettings';
+import { ActivePageControls } from './ActivePageControls';
 import { DisplayModeSelect } from './DisplayModeSelect';
-import { TranslateButton } from './TranslateButton';
 import { TranslationStyleSelect } from './TranslationStyleSelect';
 
 const optionsUrl = browser.runtime.getURL('/options.html');
@@ -23,7 +23,7 @@ export default function App() {
       )}
       {settings && hasApiKey(settings) && (
         <>
-          <TranslateButton />
+          <ActivePageControls siteRules={settings.siteRules} />
           <DisplayModeSelect savedMode={settings.displayMode} />
           <TranslationStyleSelect savedStyle={settings.translationStyle} />
         </>
