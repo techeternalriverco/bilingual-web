@@ -1,7 +1,7 @@
 import { browser } from 'wxt/browser';
 import type { PageState, PageTranslator } from './page-translator';
 import {
-  DISPLAY_MODES, HOVER_MODIFIERS, TRANSLATION_STYLES,
+  DISPLAY_MODES, HOVER_MODIFIERS, PAGE_REGIONS, TRANSLATION_STYLES,
   toPageSettings, type PageSettings, type Settings, type SiteRuleChoice,
 } from './settings-values';
 import { parseFailure, toFailure, TranslationFailure, type Failure } from './translation-failure';
@@ -65,6 +65,9 @@ function isPageSettings(value: unknown): value is PageSettings {
     && TRANSLATION_STYLES.some((style) => style === settings.translationStyle)
     && typeof settings.hoverEnabled === 'boolean'
     && HOVER_MODIFIERS.some((modifier) => modifier === settings.hoverModifier)
+    && !!settings.translateRegions && typeof settings.translateRegions === 'object'
+    && !Array.isArray(settings.translateRegions)
+    && PAGE_REGIONS.every((region) => typeof (settings.translateRegions as Record<string, unknown>)[region] === 'boolean')
     && !!settings.siteRules && typeof settings.siteRules === 'object'
     && !Array.isArray(settings.siteRules)
     && Object.values(settings.siteRules).every((rule) => rule === 'always' || rule === 'never');

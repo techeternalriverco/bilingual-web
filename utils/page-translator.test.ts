@@ -112,6 +112,149 @@ beforeEach(() => {
   installFakeIntersectionObserver();
 });
 
+describe('page regions', () => {
+  it.each(['main', 'div role="main"', 'article'])('translates regions inside %s', async (container) => {
+    const tag = container.split(' ')[0];
+    document.body.innerHTML = `<${container}>
+      <header><p>Article header.</p></header><footer><p>Article footer.</p></footer>
+      <nav><p>Contents.</p></nav><aside><p>Note.</p></aside>
+      <div role="banner">Content banner.</div><div role="contentinfo">Content footer.</div>
+      <div role="navigation">Content nav.</div><div role="complementary">Content note.</div>
+    </${tag}>`;
+    const { translator, translate } = setup();
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(sentTexts(translate)).toEqual([
+      'Article header.', 'Article footer.', 'Contents.', 'Note.',
+      'Content banner.', 'Content footer.', 'Content nav.', 'Content note.',
+    ]));
+  });
+
+  it.each(['header', 'footer', 'navigation', 'sidebar'] as const)(
+    'includes only the enabled %s region',
+    async (region) => {
+      document.body.innerHTML = `
+        <header><p>Header.</p></header><footer><p>Footer.</p></footer>
+        <nav><p>Navigation.</p></nav><aside><p>Sidebar.</p></aside>
+        <div role="banner">Banner.</div><div role="contentinfo">Contentinfo.</div>
+        <div role="navigation">Role navigation.</div><div role="complementary">Complementary.</div>`;
+      const { translator, translate } = setup({
+        settings: { ...withKey, translateRegions: { ...withKey.translateRegions, [region]: true } },
+      });
+      await translator.toggle();
+      scrollAllIntoView();
+      const expected = {
+        header: ['Header.', 'Banner.'], footer: ['Footer.', 'Contentinfo.'],
+        navigation: ['Navigation.', 'Role navigation.'], sidebar: ['Sidebar.', 'Complementary.'],
+      };
+      await vi.waitFor(() => expect(sentTexts(translate)).toEqual(expected[region]));
+    },
+  );
+
+  it.each([false, true])('requires every enclosing region on (header enabled: %s)', async (header) => {
+    document.body.innerHTML = '<header><nav><p>Nested menu.</p></nav></header><p>Body.</p>';
+    const { translator, translate } = setup({
+      settings: { ...withKey, translateRegions: { ...withKey.translateRegions, header, navigation: true } },
+    });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(sentTexts(translate)).toEqual(
+      header ? ['Nested menu.', 'Body.'] : ['Body.'],
+    ));
+  });
+
+  it('keeps the run snapshot for existing and added content until the next toggle', async () => {
+    document.body.innerHTML = '<nav><p>Menu.</p></nav><main><p>Article.</p></main>';
+    const { translator, translate, changeSettings } = setup();
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    const shown = translations()[0];
+
+    changeSettings({ translateRegions: { ...withKey.translateRegions, navigation: true } });
+    document.querySelector('nav')!.insertAdjacentHTML('beforeend', '<p>Later menu.</p>');
+    document.querySelector('main')!.insertAdjacentHTML('beforeend', '<p>Later article.</p>');
+    await settle();
+    expect(translations()[0]).toBe(shown);
+    expect([...currentObserver()!.observed].map((element) => element.textContent)).toEqual(['Later article.']);
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(sentTexts(translate)).toEqual(['Article.', 'Later article.']));
+
+    await translator.toggle();
+    expect(translations()).toHaveLength(0);
+    translate.mockClear();
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(sentTexts(translate)).toEqual([
+      'Menu.', 'Later menu.', 'Article.', 'Later article.',
+    ]));
+  });
+
+  it('skips page regions on an always site at load, including later subtrees', async () => {
+    document.body.innerHTML = '<header><p>Header.</p></header><p>Article.</p>';
+    const { translator, translate } = setup({
+      settings: { ...withKey, siteRules: { 'example.com': 'always' } },
+    });
+    await translator.ready;
+    expect(translator.getState()).toBe('translated');
+    document.querySelector('header')!.insertAdjacentHTML('beforeend', '<div><p>Later header.</p></div>');
+    await settle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(sentTexts(translate)).toEqual(['Article.']));
+  });
+
+  it.each(['header', 'footer', 'nav', 'aside', 'div role="banner"', 'div role="contentinfo"', 'div role="navigation"', 'div role="complementary"'])(
+    'hover ignores skipped %s and survives the toggle until restore',
+    async (region) => {
+      const tag = region.split(' ')[0];
+      document.body.innerHTML = `<${region}><p>Hovered region.</p></${tag}><p>Body.</p>`;
+      const snapshot = document.body.innerHTML;
+      const { translator, translate } = setup();
+      await translator.ready;
+      movePointer(document.querySelector('p')!);
+      pressModifier('shift');
+      await vi.waitFor(() => expect(sentTexts(translate)).toEqual(['Hovered region.']));
+      const hovered = translations()[0];
+      expect(translator.getState()).toBe('original');
+      await translator.toggle();
+      scrollAllIntoView();
+      await vi.waitFor(() => expect(sentTexts(translate)).toEqual(['Hovered region.', 'Body.']));
+      expect(translations()[0]).toBe(hovered);
+      await translator.toggle();
+      expect(document.body.innerHTML).toBe(snapshot);
+    },
+  );
+
+  it('keeps the plain-div page paragraph rules unchanged', async () => {
+    document.body.innerHTML = '<div>Outer <em>inline</em><div>Inner.</div> tail.</div>';
+    const { translator, translate } = setup();
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(sentTexts(translate)).toEqual(['Outer inline tail.', 'Inner.']));
+  });
+
+  it('leaves skipped non-block region text out of an outer paragraph', async () => {
+    document.body.innerHTML = '<div>Outer <header>Header text.</header> tail <span role="navigation">Menu.</span><div role="navigation">Block menu.</div></div>';
+    const { translator, translate } = setup();
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(sentTexts(translate)).toEqual(['Outer tail']));
+  });
+  it('skips page-level HTML and ARIA regions before viewport registration', async () => {
+    document.body.innerHTML = `
+      <header><p>Header.</p></header><footer><p>Footer.</p></footer>
+      <nav><p>Navigation.</p></nav><aside><p>Sidebar.</p></aside>
+      <div role="banner"><p>Banner.</p></div><div role="contentinfo"><p>Contentinfo.</p></div>
+      <div role="navigation"><p>Role navigation.</p></div><div role="complementary"><p>Complementary.</p></div>
+      <main><article><p>Article.</p></article></main>`;
+    const { translator, translate } = setup();
+    await translator.toggle();
+    expect([...currentObserver()!.observed].map((element) => element.textContent)).toEqual(['Article.']);
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(sentTexts(translate)).toEqual(['Article.']));
+  });
+});
+
 describe('unavailable page settings', () => {
   it.each(['rejected', 'invalid'] as const)('uses the default site rule and sends nothing after two %s replies', async (kind) => {
     const send = vi.spyOn(browser.runtime, 'sendMessage');
