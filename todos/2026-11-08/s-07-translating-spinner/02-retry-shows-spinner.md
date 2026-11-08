@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 02: Retry shows the pending spinner while the retried request is pending past 300 ms
 
 **What to build:** Pressing Retry on an inline error keeps the error (button disabled) for up to 300 ms. If the retried paragraph still has no result then, the pending spinner replaces the error; when the result arrives, the spinner (or the error, if no spinner showed yet) is replaced by the translation or a fresh error with a working Retry. A retry pending at restore inserts nothing later, spinner included.

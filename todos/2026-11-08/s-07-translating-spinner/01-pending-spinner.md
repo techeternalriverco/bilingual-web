@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 01: A paragraph waiting past 300 ms shows a pending spinner where its translation will appear
 
 **What to build:** On every translation path (page toggle, `always` site rule on load, content added later, hover), a paragraph handed to the batcher that still has no translation or inline error after 300 ms shows a small spinner as its last child, exactly where its translation will appear. The translation or inline error replaces it when the batch is answered; a result within 300 ms (for example a fully cached batch) shows no spinner at all. Restore removes every spinner and cancels every pending timer, so the page is byte-for-byte as before. Spinners are never collected as paragraphs and never make the dynamic-content observer queue new requests. Retry behavior is Ticket 02; this Ticket leaves Retry working as today.

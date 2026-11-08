@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # Translating spinner
 
 Brief: `briefs/2026-11-08/03-translating-spinner.md`
