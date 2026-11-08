@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 01: Translate paragraphs only when they enter the viewport
 
 **What to build:** After the toggle puts a page in the translated state, a collected paragraph is no longer sent at once. The Page translator registers each collected paragraph with an `IntersectionObserver` (`rootMargin: 200px 0px`), and only paragraphs reported intersecting go through the target-language skip and into the Batcher. Paragraphs that become visible together still share a request: pending paragraphs flush on a 100 ms debounce, or immediately when a batch reaches its limits (20 paragraphs / 2,000 characters). A paragraph is sent at most once per translation run. Restore disconnects the observer, drops pending (unflushed) paragraphs, and leaves the page byte-for-byte as before; a later translate registers paragraphs again.

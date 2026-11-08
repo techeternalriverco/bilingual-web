@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 02: Pick up content added after translation starts
 
 **What to build:** While a page is in the translated state, content added later (infinite scroll, SPA navigation) is translated on the same terms as the initial page. A `MutationObserver` on `document.body`, active only while translated, runs added subtrees through the same Paragraph collector (same tag list, exclusions, and own-text rules) and registers the new paragraphs with the viewport observer from Ticket 01, so they are sent only once reported intersecting and still pass the target-language skip. Mutations caused by the extension's own inserted translation nodes are ignored and never retrigger collection. A paragraph already registered is not registered twice. Restore disconnects the `MutationObserver` together with the viewport observer, so nodes appended after restore are ignored.

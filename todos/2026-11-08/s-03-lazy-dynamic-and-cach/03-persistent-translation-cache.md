@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 03: Serve repeated paragraphs from a cache that survives reloads
 
 **What to build:** The background Translation service keeps every successful translation in IndexedDB at the extension origin, so it survives page reloads and browser restarts and never touches the host page's storage. The key is a hash of the source text + model + target language. For each batch, the service looks up every paragraph first; cached paragraphs return immediately and only the misses are sent to OpenRouter (a batch that is fully cached sends no request and takes no concurrency slot). Translations from a successful request are written to the cache after that batch; a failed batch writes nothing. Switching model or target language gets fresh translations. No eviction and no UI in v1.
