@@ -59,6 +59,12 @@ The options page offers a fixed list, each shown as its name followed by its cod
 - Key gate: the toggle checks `hasApiKey` first. With no key it does nothing and sends no request.
 - Toggling translates every collected paragraph at once.
 
+### Batches and concurrency
+
+- Paragraphs to translate are grouped, in document order, into batches of at most 20 paragraphs and at most 2,000 characters of source text. A single paragraph longer than 2,000 characters is sent alone.
+- Each batch is one OpenRouter request. At most 4 requests run at once across all tabs: the background service worker holds one shared limiter, and queued batches start as earlier ones settle.
+- A failed batch leaves only its own paragraphs untranslated and frees its slot; other batches still insert their translations.
+
 ### Paragraphs
 
 - The whole of `document.body` is considered; there is no main-content detection. `<head>` is never walked.

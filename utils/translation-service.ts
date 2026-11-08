@@ -1,3 +1,4 @@
+import { createConcurrencyLimiter } from './concurrency-limiter';
 import { chatCompletion } from './openrouter-translate';
 import type { TranslateRequest, TranslateResponse } from './page-translator';
 import { hasApiKey, type Settings } from './settings';
@@ -8,23 +9,32 @@ export interface TranslationService {
   translate(request: TranslateRequest): Promise<TranslateResponse>;
 }
 
+/** At most this many OpenRouter requests run at once. */
+export const MAX_CONCURRENT_REQUESTS = 4;
+
+/**
+ * The background creates one service for all tabs, so its limiter caps requests across tabs.
+ */
 export function createTranslationService(deps: {
   getSettings: () => Promise<Settings>;
 }): TranslationService {
+  const limiter = createConcurrencyLimiter(MAX_CONCURRENT_REQUESTS);
   return {
     async translate(request) {
       const settings = await deps.getSettings();
       if (!hasApiKey(settings)) throw new Error('No OpenRouter API key is set');
       const texts = request.paragraphs.map((p) => p.text);
-      const content = await chatCompletion({
-        apiKey: settings.apiKey,
-        model: settings.model,
-        messages: buildTranslationPrompt({
-          targetLanguage: settings.targetLanguage,
-          title: request.title,
-          texts,
+      const content = await limiter.run(() =>
+        chatCompletion({
+          apiKey: settings.apiKey,
+          model: settings.model,
+          messages: buildTranslationPrompt({
+            targetLanguage: settings.targetLanguage,
+            title: request.title,
+            texts,
+          }),
         }),
-      });
+      );
       const translations = parseTranslations(content, texts.length);
       return Object.fromEntries(
         request.paragraphs.map((p, i) => [p.id, translations[i] as string]),

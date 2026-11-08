@@ -167,6 +167,38 @@ describe('page translator', () => {
     });
   });
 
+  describe('batches', () => {
+    it('sends a long page as batches of at most 20 paragraphs', async () => {
+      document.body.innerHTML = Array.from({ length: 45 }, (_, i) => `<p>Line ${i}.</p>`).join('');
+      const { translator, translate } = setup();
+
+      await translator.toggle();
+      await vi.waitFor(() => expect(translations()).toHaveLength(45));
+
+      expect(translate.mock.calls.map(([r]) => r.paragraphs.length)).toEqual([20, 20, 5]);
+    });
+
+    it('keeps the other batches when one batch fails', async () => {
+      document.body.innerHTML = Array.from({ length: 25 }, (_, i) => `<p>Line ${i}.</p>`).join('');
+      const echo = echoService();
+      const translate = vi.fn(async (request: TranslateRequest) =>
+        request.paragraphs.some((p) => p.text === 'Line 0.')
+          ? Promise.reject(new Error('batch failed'))
+          : echo(request),
+      );
+      const { translator } = setup({ translate });
+
+      await translator.toggle();
+      await vi.waitFor(() => expect(translations()).toHaveLength(5));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      const translated = [...document.querySelectorAll('p')].map(
+        (p) => p.querySelector(`[${TRANSLATION_ATTRIBUTE}]`) !== null,
+      );
+      expect(translated).toEqual([...Array(20).fill(false), ...Array(5).fill(true)]);
+    });
+  });
+
   it('inserts nothing when a translation arrives after restore', async () => {
     document.body.innerHTML = '<p>Hello.</p>';
     const snapshot = document.body.innerHTML;

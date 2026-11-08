@@ -113,6 +113,61 @@ describe('translation service', () => {
     await expect(service().translate(request)).rejects.toThrow();
   });
 
+  describe('concurrency limit', () => {
+    /** A fetch that stays pending until the test settles it. */
+    function pendingFetch() {
+      const settle: ((response: Response) => void)[] = [];
+      const fetchMock = vi.fn(
+        (_url: string, _init?: RequestInit) =>
+          new Promise<Response>((resolve) => settle.push(resolve)),
+      );
+      vi.stubGlobal('fetch', fetchMock);
+      return { fetchMock, settle };
+    }
+
+    const batch = (tab: string, n: number) => ({
+      title: `Tab ${tab}`,
+      paragraphs: [{ id: `${tab}${n}`, text: `Paragraph ${n}.` }],
+    });
+
+    it('starts at most 4 requests at once across all tabs', async () => {
+      const { fetchMock } = pendingFetch();
+      const shared = service();
+
+      for (let n = 0; n < 3; n++) void shared.translate(batch('a', n));
+      for (let n = 0; n < 3; n++) void shared.translate(batch('b', n));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(fetchMock).toHaveBeenCalledTimes(4);
+    });
+
+    it('starts the next queued request when one settles', async () => {
+      const { fetchMock, settle } = pendingFetch();
+      const shared = service();
+
+      const first = shared.translate(batch('a', 0));
+      for (let n = 1; n < 6; n++) void shared.translate(batch('a', n));
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+
+      settle[0]?.(completion('["譯文"]'));
+      expect(await first).toEqual({ a0: '譯文' });
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(5));
+    });
+
+    it('frees the slot of a failed batch', async () => {
+      const { fetchMock, settle } = pendingFetch();
+      const shared = service();
+
+      const first = shared.translate(batch('a', 0));
+      for (let n = 1; n < 5; n++) void shared.translate(batch('a', n));
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+
+      settle[0]?.(completion('["one", "too many"]'));
+      await expect(first).rejects.toThrow();
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(5));
+    });
+  });
+
   it('sends no request without a key', async () => {
     const fetchMock = stubFetch('[]');
 

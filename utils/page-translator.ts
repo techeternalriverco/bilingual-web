@@ -1,3 +1,4 @@
+import { toBatches } from './batcher';
 import { isInTargetLanguage, type LanguageDetector } from './language-check';
 import { collectParagraphs, TRANSLATION_ATTRIBUTE } from './paragraph-collector';
 import { hasApiKey, type Settings } from './settings';
@@ -59,15 +60,28 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     const paragraphs = collected.filter((_, index) => !inTarget[index]);
     if (paragraphs.length === 0) return;
     // Ids live only in this Map, never in the DOM, so restore leaves the markup unchanged.
-    const byId = new Map(paragraphs.map((paragraph, index) => [String(index), paragraph]));
-    const translations = await deps.translate({
-      title: document.title,
-      paragraphs: [...byId].map(([id, paragraph]) => ({ id, text: paragraph.text })),
-    });
+    const elements = new Map(paragraphs.map((p, index) => [String(index), p.element]));
+    const sources = paragraphs.map((p, index) => ({ id: String(index), text: p.text }));
+    await Promise.all(
+      toBatches(sources).map((batch) =>
+        translateBatch(currentRun, batch, elements).catch(() => {
+          // A failed batch leaves only its own paragraphs untranslated.
+        }),
+      ),
+    );
+  }
+
+  async function translateBatch(
+    currentRun: number,
+    batch: SourceParagraph[],
+    elements: Map<string, Element>,
+  ) {
+    const translations = await deps.translate({ title: document.title, paragraphs: batch });
     if (currentRun !== run) return;
-    for (const [id, paragraph] of byId) {
+    for (const { id } of batch) {
       const text = translations[id];
-      if (text !== undefined) insertTranslation(paragraph.element, text);
+      const element = elements.get(id);
+      if (text !== undefined && element) insertTranslation(element, text);
     }
   }
 
@@ -88,7 +102,6 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     if (!hasApiKey(settings)) return state;
     run += 1;
     state = 'translated';
-    // A failed batch leaves its paragraphs untranslated.
     translate(run, settings.targetLanguage).catch(() => {});
     return state;
   }
