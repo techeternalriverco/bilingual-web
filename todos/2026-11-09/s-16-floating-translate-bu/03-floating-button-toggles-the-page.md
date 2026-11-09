@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 03: A floating button on the page toggles translation and shows a badge
 
 **What to build:** On every `http`/`https` page, in the top frame only, the content script mounts a round 40 px button at the right edge of the viewport, vertically centred. Clicking it runs the page toggle exactly like `Alt+A`; clicking again restores. While the page is translated a green check badge shows and `aria-pressed` is `"true"`. The button follows toggles from any other caller. It is isolated from the page: it never changes `body.innerHTML` or root attributes, page CSS cannot change or hide it, page listeners never see its clicks, and hover translation ignores it. Only one button exists even when a newer content script instance replaces an older one. In this Ticket the button always shows (with a key); the setting, `never`, fullscreen, no-key behaviour, and the idle half-hidden slide come in later Tickets.

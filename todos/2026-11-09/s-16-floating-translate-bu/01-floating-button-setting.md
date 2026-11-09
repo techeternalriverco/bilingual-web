@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 01: The floating button setting can be changed in the options page and the popup
 
 **What to build:** A new setting `floatingButtonEnabled`, on by default, that the reader can change from a "Floating button" card in the options page and from a matching switch in the popup. Both show "Saved." feedback like every other setting, a never-saved setting reads as on, and the value reaches content scripts through the existing page settings push. No floating button exists yet; this Ticket only makes the setting real and live.

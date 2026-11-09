@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 02: The page translator announces page state changes
 
 **What to build:** Prefactor for the floating button. `PageTranslator` gains `onStateChange(listener: (state: PageState) => void): () => void`. Listeners are called whenever `getState()` changes: a toggle from any caller (popup, `Alt+A` messaging), an `always` site rule start, and abort. Hover translations do not change the state and fire nothing. The returned function unsubscribes. No user-visible change yet.

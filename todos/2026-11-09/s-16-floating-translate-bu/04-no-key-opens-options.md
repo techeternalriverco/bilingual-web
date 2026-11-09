@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 04: With no API key, the floating button opens the options page
 
 **What to build:** With no API key set, the floating button still shows. Its tooltip reads "Set your OpenRouter API key to start translating." and clicking it opens the extension's options page and sends no translation request. Because content scripts cannot open the options page, the content script sends `{ type: 'openOptionsPage' }` and the background answers by calling `browser.runtime.openOptionsPage()`.

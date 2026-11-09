@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 05: The floating button follows the setting, `never` site rules, and fullscreen
 
 **What to build:** The floating button exists only while the `floatingButtonEnabled` setting is on, the site rule in effect is not `never`, and the document is not in fullscreen. Turning the setting off in the popup or the options page removes the button from every open tab with no reload, and turning it on brings it back. Entering fullscreen hides it; leaving fullscreen restores it.

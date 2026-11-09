@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 06: The idle floating button is half hidden and slides in on approach or focus
 
 **What to build:** While idle the floating button sits half off the right edge of the window, so it does not cover what the reader is reading. It slides fully into view when the pointer comes within 48 px of its visible area, when hovered, or when it has keyboard focus, and slides back afterwards. Nothing outside the button's own box intercepts pointer events, so page content beside it stays clickable.
