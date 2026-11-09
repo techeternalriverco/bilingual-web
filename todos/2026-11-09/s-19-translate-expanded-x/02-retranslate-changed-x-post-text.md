@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 02: Changed post text on X is re-translated in full
 
 **What to build:** On X and Twitter hosts, when post text (`[data-testid="tweetText"]`) that already shows a translation changes, for example because "Show more" expanded it, its old translation, spinner, and inline error are removed at once and the full new text is sent as one request, whose translation replaces it. This works whether the translation came from page translation (toggle or `always`) or from hover while the page shows the original. The usual 300 ms spinner, inline error with Retry, cache, and identical-result rules apply. In translation-only mode the expanded original stays visible until the new translation arrives. Other sites never re-translate changed text. Restore removes everything, including re-translations, and leaves the original markup unchanged.

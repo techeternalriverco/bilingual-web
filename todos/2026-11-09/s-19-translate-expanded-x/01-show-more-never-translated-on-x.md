@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 01: "Show more" is never translated on X
 
 **What to build:** On x.com, twitter.com, and their subdomains, the post's "Show more" link (`[data-testid="tweet-text-show-more-link"]`) is never collected by page translation (toggle, `always` rule, and content added later) and never translated by hover. Its text is left out of any surrounding paragraph's own text, and holding the hover modifier over it sends nothing. Other X hover behaviour (non-post paragraphs translatable on demand) is unchanged. On every other host the same markup is translated exactly as today.

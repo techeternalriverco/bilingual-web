@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 03: Expanding an X post mid-translation or after an unchanged result still ends with the full translation
 
 **What to build:** On X and Twitter hosts, a post that expands at any point after the session first handled it ends up with the translation of its full new text, sent as exactly one request:
