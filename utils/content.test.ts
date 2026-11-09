@@ -46,6 +46,25 @@ afterEach(() => {
 });
 
 describe('content script lifetime', () => {
+  it('removes and restores the button on validated settings pushes without reloading', async () => {
+    start();
+    await send('getPageStatus');
+    expect(document.querySelector('bilingual-web-floating-button')).not.toBeNull();
+    await browser.runtime.sendMessage({ type: 'pageSettingsChanged', settings: { ...settings, floatingButtonEnabled: false } });
+    expect(document.querySelector('bilingual-web-floating-button')).toBeNull();
+    await browser.runtime.sendMessage({ type: 'pageSettingsChanged', settings });
+    expect(document.querySelector('bilingual-web-floating-button')).not.toBeNull();
+  });
+  it('mounts one top-frame button and removes it on invalidation', async () => {
+    start();
+    await send('getPageStatus');
+    await vi.waitFor(() => expect(document.querySelectorAll('bilingual-web-floating-button')).toHaveLength(1));
+    const second = start();
+    await send('getPageStatus');
+    expect(document.querySelectorAll('bilingual-web-floating-button')).toHaveLength(1);
+    second.notifyInvalidated();
+    expect(document.querySelector('bilingual-web-floating-button')).toBeNull();
+  });
   it.each(['getPageStatus', 'togglePage'] as const)(
     'settles an accepted %s request on invalidation before settings finish', async (type) => {
       const original = document.body.innerHTML;

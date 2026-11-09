@@ -43,6 +43,8 @@ export interface PageTranslator {
   toggle(): Promise<PageState>;
   /** `translated` only after the toggle; hover translations leave the page `original`. */
   getState(): PageState;
+  /** Observes page-state changes only; returns an unsubscribe function. */
+  onStateChange(listener: (state: PageState) => void): () => void;
   /** The page's `location.hostname`. */
   readonly hostname: string;
   /** The site rule read when the page loaded; it governs the page for its lifetime. */
@@ -87,6 +89,12 @@ interface PageRun {
 export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
   const { document } = deps;
   let state: PageState = 'original';
+  const stateListeners = new Set<(state: PageState) => void>();
+  function setState(next: PageState) {
+    if (state === next) return;
+    state = next;
+    for (const listener of stateListeners) listener(state);
+  }
   // The latest settings, for hover, which reacts to events synchronously.
   let settings: PageSettings | undefined;
   let session: Session | undefined;
@@ -106,7 +114,8 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
   deps.signal?.addEventListener('abort', () => {
     unwatch();
     restore();
-    state = 'original';
+    setState('original');
+    stateListeners.clear();
   }, { once: true });
 
   // Undefined until the settings are first read; a later rule change waits for the next page load.
@@ -358,7 +367,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     if (deps.signal?.aborted) return state;
     if (state === 'translated') {
       restore();
-      state = 'original';
+      setState('original');
       return state;
     }
     if (siteRule === 'never') return state;
@@ -370,10 +379,10 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       restore();
       return state;
     }
-    state = 'translated';
     session ??= createSession();
     session.startDisplay(displayOptions(current));
     pageRun = startPageRun(session, current.targetLanguage, { ...current.translateRegions });
+    setState('translated');
     return state;
   }
 
@@ -432,6 +441,10 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     },
     getState() {
       return state;
+    },
+    onStateChange(listener) {
+      if (!deps.signal?.aborted) stateListeners.add(listener);
+      return () => { stateListeners.delete(listener); };
     },
     hostname: deps.hostname,
     getSiteRule() {

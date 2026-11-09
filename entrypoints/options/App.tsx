@@ -1,3 +1,4 @@
+import { FloatingButtonSetting } from '@/components/FloatingButtonSetting';
 import { messages } from '@/utils/messages';
 import { useSettings } from '@/utils/useSettings';
 import { ApiKeyField } from './ApiKeyField';
@@ -33,6 +34,10 @@ export default function App() {
               savedEnabled={settings.hoverEnabled}
               savedModifier={settings.hoverModifier}
             />
+          </section>
+          <section className="card" aria-labelledby="floating-button-title">
+            <h2 id="floating-button-title">{messages.floatingButtonCardTitle}</h2>
+            <FloatingButtonSetting savedEnabled={settings.floatingButtonEnabled} />
           </section>
         </>
       )}

@@ -12,6 +12,12 @@ beforeEach(() => {
 });
 
 describe('background startup', () => {
+  it('registers the content-script setup action', async () => {
+    const open = vi.spyOn(browser.runtime, 'openOptionsPage').mockResolvedValue();
+    background.main();
+    await browser.runtime.sendMessage({ type: 'openOptionsPage' });
+    expect(open).toHaveBeenCalledTimes(1);
+  });
   it.each(['original', 'translated'] as const)(
     'Alt+A injects an unanswered tab and ends translated after ready reports %s', async (state) => {
       await fakeBrowser.windows.create({ focused: true });

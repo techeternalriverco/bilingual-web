@@ -5,7 +5,21 @@ import { getSettings } from '@/utils/settings';
 import App from './App';
 
 describe('options page', () => {
-  it('groups settings into four named cards', async () => {
+  it('saves the floating button switch with feedback and restores it on reopen', async () => {
+    const { unmount } = render(<App />);
+    const card = await screen.findByRole('region', { name: 'Floating button' });
+    const control = within(card).getByRole('switch', { name: 'Show floating translate button' });
+    expect(control).toBeChecked();
+    expect(control).toHaveAccessibleDescription('A button at the right edge of every page that translates it with one click.');
+    expect(screen.getAllByRole('region').at(-1)).toBe(card);
+    await userEvent.click(control);
+    expect(await within(card).findByText('Saved.')).toBeInTheDocument();
+    expect((await getSettings()).floatingButtonEnabled).toBe(false);
+    unmount();
+    render(<App />);
+    expect(await screen.findByRole('switch', { name: 'Show floating translate button' })).not.toBeChecked();
+  });
+  it('groups settings into five named cards', async () => {
     render(<App />);
     const account = await screen.findByRole('region', { name: 'OpenRouter account' });
     expect(within(account).getByLabelText('OpenRouter API key')).toBeInTheDocument();
@@ -18,7 +32,7 @@ describe('options page', () => {
     const hover = screen.getByRole('region', { name: 'Hover translation' });
     expect(within(hover).getByLabelText('Hover translation')).toBeInTheDocument();
     expect(within(hover).getByLabelText('Hover modifier key')).toBeInTheDocument();
-    expect(screen.getAllByRole('region')).toHaveLength(4);
+    expect(screen.getAllByRole('region')).toHaveLength(5);
   });
   it('explains each setting through its accessible description', async () => {
     render(<App />);

@@ -29,6 +29,19 @@ async function openPage(initial: PageState, siteRule: SiteRuleChoice = 'default'
 }
 
 describe('popup', () => {
+  it('saves and reloads the floating button switch with Saved feedback', async () => {
+    await saveSettings({ apiKey: 'sk-or-123' });
+    await openPage('original');
+    const { unmount } = render(<App />);
+    const control = await screen.findByRole('switch', { name: 'Show floating translate button' });
+    expect(control).toBeChecked();
+    await userEvent.click(control);
+    expect(await screen.findByText('Saved.')).toBeInTheDocument();
+    expect((await getSettings()).floatingButtonEnabled).toBe(false);
+    unmount();
+    render(<App />);
+    expect(await screen.findByRole('switch', { name: 'Show floating translate button' })).not.toBeChecked();
+  });
   it('shows the loaded manifest version next to Settings without an API key', async () => {
     vi.mocked(fakeBrowser.runtime.getManifest).mockReturnValue({
       manifest_version: 3, name: 'bilingual-web', version: '9.8.7',
@@ -172,11 +185,12 @@ describe('popup', () => {
     render(<App />);
 
     await screen.findByRole('combobox', { name: /This site:/ });
-    const controls = [...screen.getByRole('main').querySelectorAll('button, select, a')];
+    const controls = [...screen.getByRole('main').querySelectorAll('button, select, input, a')];
     expect(controls).toEqual([
       screen.getByRole('button', { name: 'Translate page' }),
       screen.getByRole('combobox', { name: 'Display mode' }),
       screen.getByRole('combobox', { name: 'Translation style' }),
+      screen.getByRole('switch', { name: 'Show floating translate button' }),
       screen.getByRole('combobox', { name: /This site:/ }),
       screen.getByRole('link', { name: 'Settings' }),
     ]);
@@ -327,6 +341,7 @@ describe('popup', () => {
       const controls = [
         screen.getByRole('combobox', { name: 'Display mode' }),
         screen.getByRole('combobox', { name: 'Translation style' }),
+        screen.getByRole('switch', { name: 'Show floating translate button' }),
         screen.getByRole('link', { name: 'Settings' }),
       ];
       for (const control of controls) {

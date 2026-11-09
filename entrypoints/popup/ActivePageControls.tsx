@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { FloatingButtonSetting } from '@/components/FloatingButtonSetting';
 import { messages } from '@/utils/messages';
 import { getActiveTabPage, type PageStatus } from '@/utils/messaging';
 import { siteRuleFor, type Settings } from '@/utils/settings';
@@ -24,6 +25,7 @@ export function ActivePageControls({ settings }: { settings: Settings }) {
       )}
       <DisplayModeSelect savedMode={settings.displayMode} />
       <TranslationStyleSelect savedStyle={settings.translationStyle} />
+      <FloatingButtonSetting savedEnabled={settings.floatingButtonEnabled} />
       {page && page !== 'unavailable' && (
         <SiteRuleSelect
           hostname={page.hostname}

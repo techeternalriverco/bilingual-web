@@ -4,6 +4,8 @@ import { messages } from './utils/messages';
 
 export default defineConfig({
   modules: ['@wxt-dev/module-react'],
+  // Keep the inlined Lucide icon's ISC notice in production content scripts.
+  vite: () => ({ build: { rolldownOptions: { output: { comments: { legal: true } } } } }),
   manifest: {
     name: messages.extensionName,
     description: messages.extensionDescription,

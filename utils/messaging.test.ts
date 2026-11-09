@@ -3,6 +3,8 @@ import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { describe, expect, it, vi } from 'vitest';
 import {
   getActiveTabPage,
+  listenForOpenOptionsPage,
+  requestOpenOptionsPage,
   listenForPageSettings,
   requestPageSettings,
   watchPageSettings,
@@ -25,6 +27,12 @@ async function openTab(url: string) {
 const request = { title: 'Title', paragraphs: [{ id: '0', text: 'Hello.' }] };
 
 describe('runtime messages', () => {
+  it('opens options through a content-to-background message', async () => {
+    const open = vi.spyOn(browser.runtime, 'openOptionsPage').mockResolvedValue();
+    listenForOpenOptionsPage();
+    await requestOpenOptionsPage();
+    expect(open).toHaveBeenCalledExactlyOnceWith();
+  });
   it('answers a page settings request without exposing the stored key', async () => {
     await saveSettings({ apiKey: 'sk-or-secret', hoverModifier: 'alt' });
     const unwatch = listenForPageSettings({ getSettings, watchSettings });
@@ -57,6 +65,7 @@ describe('runtime messages', () => {
         expect(send).toHaveBeenCalledWith(tab.id, {
           type: 'pageSettingsChanged',
           settings: {
+            floatingButtonEnabled: true,
             hasApiKey: true, model: 'some/model', targetLanguage: 'de',
             displayMode: 'translationOnly', translationStyle: 'grey', hoverEnabled: false,
             hoverModifier: 'ctrl', siteRules: { 'example.com': 'never' },
@@ -87,6 +96,8 @@ describe('runtime messages', () => {
 
   it.each([
     undefined,
+    { ...toPageSettings(DEFAULT_SETTINGS), floatingButtonEnabled: undefined },
+    { ...toPageSettings(DEFAULT_SETTINGS), floatingButtonEnabled: 'yes' },
     { ...toPageSettings(DEFAULT_SETTINGS), translateRegions: undefined },
     { ...toPageSettings(DEFAULT_SETTINGS), translateRegions: { navigation: true } },
     { ...toPageSettings(DEFAULT_SETTINGS), translateRegions: { header: false, footer: false, navigation: 'yes', sidebar: false } },
@@ -169,6 +180,7 @@ describe('runtime messages', () => {
         return state;
       }),
       getState: () => state,
+      onStateChange: () => () => {},
       getSiteRule: () => 'never',
       hostname: 'example.com',
       ready: Promise.resolve(),
@@ -193,6 +205,7 @@ describe('runtime messages', () => {
     const translator: PageTranslator = {
       toggle: vi.fn(async () => 'original' as const),
       getState: () => 'original',
+      onStateChange: () => () => {},
       getSiteRule: () => siteRule,
       hostname: 'example.com',
       ready: new Promise<void>((resolve) => (loaded = resolve)),

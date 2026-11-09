@@ -36,6 +36,7 @@ export const PENDING_ATTRIBUTE = 'data-bilingual-web-pending';
 
 /** Nothing inside these is ever collected or sent. */
 export const EXCLUDED_SELECTOR = [
+  'bilingual-web-floating-button',
   'code',
   'pre',
   'script',

@@ -29,6 +29,16 @@ if (!entries.includes('content-scripts/content.js')) {
   problems.push('missing content script "content-scripts/content.js"');
 }
 
+if (entries.includes('content-scripts/content.js')) {
+  const content = execFileSync('unzip', ['-p', `.output/${zips[0]}`, 'content-scripts/content.js'], { encoding: 'utf8' });
+  if (!content.includes('@license Lucide languages icon') ||
+      !content.includes('Copyright (c) 2026 Lucide Icons and Contributors') ||
+      !content.includes('Permission to use, copy, modify, and/or distribute') ||
+      !content.includes('OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.')) {
+    problems.push('missing Lucide languages ISC license notice in content script');
+  }
+}
+
 if (problems.length > 0) {
   console.error(`${zips[0]}: ${problems.join('; ')}`);
   process.exit(1);
