@@ -89,7 +89,7 @@ The options page offers a fixed list, each shown as its name followed by its cod
 ### Dynamic content
 
 - While the page is translated, a `MutationObserver` on `document.body` picks up content added later (infinite scroll, SPA navigation). It is not active while the page shows the original.
-- Added subtrees go through the same paragraph rules (tag list, own text, exclusions), the page-region skip from the run's snapshot, and the same viewport gating and target-language skip as the initial page. A paragraph already watched is not watched twice.
+- Added subtrees go through the same paragraph rules (tag list, own text, exclusions), the site-content filter (see Site content) or, on unlisted sites, the page-region skip from the run's snapshot, and the same viewport gating and target-language skip as the initial page. A paragraph already watched is not watched twice.
 - The extension's own inserted translations, errors, and spinners are never collected, so inserting them does not retrigger collection.
 - Restore stops the `MutationObserver` together with the viewport observer, so content added after restore is ignored.
 
@@ -122,14 +122,21 @@ The options page offers a fixed list, each shown as its name followed by its cod
 
 ### Paragraphs
 
-- The whole of `document.body` is walked; page-level regions are skipped during a page run (see Page regions). `<head>` is never walked.
+- Paragraphs are collected under `document.body`, restricted by the built-in site list where one applies (see Site content); on other sites, page-level regions are skipped during a page run (see Page regions). `<head>` is never walked.
 - A paragraph is an element from the fixed tag list `p, li, h1, h2, h3, h4, h5, h6, blockquote, dd, dt, td, th, figcaption, div` whose own text is non-empty after trimming. The list is fixed, not computed `display`.
 - Own text is the element's text nodes and inline descendants (`a`, `em`, `span`, …), excluding nested block-tag children and excluded contexts. Whitespace is collapsed. A nested block is its own paragraph, so an outer element's translation covers only its own text.
 - Excluded: anything inside `code`, `pre`, `script`, `style`, `.notranslate`, `[translate="no"]`, `input`, `textarea`, `select`, `[contenteditable]` (any value except `false`), and the extension's own inserted nodes. An element that itself matches is not collected, and excluded inline text (for example inline `code`) is left out of the surrounding paragraph's source text.
 
+### Site content
+
+- A built-in, storage-free list in code defines which content page translation collects on specific sites; it is not a setting and is not user-editable. Its only entry is X: `x.com`, `twitter.com`, and their subdomains (for example `mobile.x.com` and `www.twitter.com`). Matching requires the exact hostname or a `.` before the host suffix; lookalikes such as `notx.com` and `x.com.example.org` do not match.
+- On those hosts, only paragraphs whose element or ancestor matches `[data-testid="tweetText"]` are collected: main posts, replies, and quoted post text. Names, handles, timestamps, counts, and interface labels outside post text are never registered with the viewport observer or sent. Paragraph tags, own-text rules, and exclusions such as inline `code` stay unchanged.
+- This applies to the page toggle (popup and keyboard command), an `always` site rule, and content added later. The selector decides alone: `translateRegions` is ignored, so post text in a disabled sidebar is collected and non-post text in an enabled header is not. Sites outside the list keep their existing collection and page-region rules.
+- Hover translation is unaffected, including on X: a non-post paragraph can still be translated on demand.
+
 ### Page regions
 
-- Page translation skips page-level headers, footers, navigation, and sidebars by default. Regions are recognised only by semantic HTML or ARIA roles, never by class names, ids, or content-scoring heuristics:
+- On sites outside the built-in list (see Site content), page translation skips page-level headers, footers, navigation, and sidebars by default. Regions are recognised only by semantic HTML or ARIA roles, never by class names, ids, or content-scoring heuristics:
 
   | Setting | Region selector |
   |---|---|
@@ -214,7 +221,7 @@ The options page offers a fixed list, each shown as its name followed by its cod
 - The paragraph is the nearest block-tag element containing the pointer, by the tag list, own text, and exclusions, ignoring page regions. Over excluded content (for example inline `code`, an `input`, or `.notranslate`) or over the extension's own translations, errors, and spinners, nothing is sent.
 - A hover paragraph takes the same path as page translation: key gate (no key, nothing is sent), target-language skip, the 100 ms batcher, the cache, rendering in the current display mode and style, and inline errors with Retry.
 - A paragraph is sent at most once: hovering a paragraph already translated, pending, or showing an error (by hover or by the page toggle) sends nothing. Use Retry on an error.
-- Hover translations do not change the page state: the page still counts as showing the original, so the popup reads "Translate page". Toggling then translates the rest of the page except skipped page-level regions and never re-sends a hover-translated paragraph.
+- Hover translations do not change the page state: the page still counts as showing the original, so the popup reads "Translate page". Toggling then translates the rest of the eligible page content, following the built-in site-content rule (see Site content) or, on unlisted sites, skipping disabled page-level regions; it keeps hover translations and never re-sends a hover-translated paragraph.
 - Restore removes every inserted translation, error, and spinner, hover ones included, with the display attributes and stylesheet, so the page is byte-for-byte as before (see Insertion and restore). A hover result that arrives after restore inserts nothing. With no API key, a toggle on a page holding hover translations removes them, since nothing can be sent to translate the rest.
 
 ### Site rules

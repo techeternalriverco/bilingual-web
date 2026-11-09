@@ -174,6 +174,157 @@ describe('invalidation', () => {
   });
 });
 
+/** X-like post chrome surrounds text made of inline spans, a link, and a hashtag. */
+function xPost(kind: string): string {
+  return `<article>
+    <div>Display Name</div><div>@reader</div>
+    <div><a href="/status/1"><time>November 6, 2026</time></a></div>
+    <div data-testid="tweetText"><span>${kind}</span> post <a href="/link">link</a> <span>#topic</span></div>
+    <div>6.2K views</div>
+    <div role="group"><button><div>Reply</div><div>255</div></button>
+      <button><div>Repost</div><div>782</div></button>
+      <button><div>Like</div><div>2K</div></button></div>
+    <div>Show quoted post</div><div>Post your reply</div>
+  </article>`;
+}
+
+function xThread(): string {
+  return xPost('Main').replace('</article>', `${xPost('Quoted')}</article>`) + xPost('Reply');
+}
+
+describe('site content', () => {
+  it('hover-translates an X display name and keeps it without resending on toggle', async () => {
+    document.body.innerHTML = xPost('Main');
+    const original = document.body.innerHTML;
+    const { translator, translate } = setup({ hostname: 'x.com' });
+    await translator.ready;
+    movePointer(document.querySelector('article > div')!);
+    pressModifier('shift');
+    await vi.waitFor(() => expect(sentTexts(translate)).toEqual(['Display Name']));
+    const hovered = translations()[0];
+    expect(translator.getState()).toBe('original');
+
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(sentTexts(translate)).toEqual([
+      'Display Name', 'Main post link #topic',
+    ]));
+    expect(translations()[0]).toBe(hovered);
+    await settle();
+    scrollAllIntoView();
+    expect(sentTexts(translate)).toEqual(['Display Name', 'Main post link #topic']);
+
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+
+  it('auto-starts an always rule on X with only post text', async () => {
+    document.body.innerHTML = xThread();
+    const { translator, translate } = setup({
+      hostname: 'x.com',
+      settings: { ...withKey, siteRules: { 'x.com': 'always' } },
+    });
+    await translator.ready;
+    expect(translator.getState()).toBe('translated');
+    expect(translator.getSiteRule()).toBe('always');
+    expect([...currentObserver()!.observed]).toEqual([
+      ...document.querySelectorAll('[data-testid="tweetText"]'),
+    ]);
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(sentTexts(translate)).toEqual([
+      'Main post link #topic', 'Quoted post link #topic', 'Reply post link #topic',
+    ]));
+  });
+
+  it('collects only post text in articles appended after the X toggle', async () => {
+    document.body.innerHTML = xPost('Main');
+    const { translator, translate } = setup({ hostname: 'x.com' });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(sentTexts(translate)).toEqual(['Main post link #topic']));
+
+    document.body.insertAdjacentHTML('beforeend', xPost('Later reply'));
+    await settle();
+    expect([...currentObserver()!.observed]).toEqual([
+      document.querySelectorAll('[data-testid="tweetText"]')[1],
+    ]);
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(sentTexts(translate)).toEqual([
+      'Main post link #topic', 'Later reply post link #topic',
+    ]));
+  });
+
+  it.each(['x.com', 'twitter.com', 'mobile.x.com', 'www.twitter.com'])(
+    'collects and translates only main, quoted, and reply post text on %s',
+    async (hostname) => {
+      document.body.innerHTML = xThread();
+      const { translator, translate } = setup({ hostname });
+      await translator.toggle();
+      expect([...currentObserver()!.observed]).toEqual([
+        ...document.querySelectorAll('[data-testid="tweetText"]'),
+      ]);
+      scrollAllIntoView();
+      await vi.waitFor(() => expect(sentTexts(translate)).toEqual([
+        'Main post link #topic', 'Quoted post link #topic', 'Reply post link #topic',
+      ]));
+      expect(translations()).toHaveLength(3);
+    },
+  );
+
+  it('lets post text alone decide, ignoring disabled and enabled page regions', async () => {
+    document.body.innerHTML = `
+      <aside><div data-testid="tweetText">Sidebar post.</div></aside>
+      <header><p>Enabled header noise.</p></header>`;
+    const { translator, translate } = setup({
+      hostname: 'x.com',
+      settings: { ...withKey, translateRegions: { ...withKey.translateRegions, header: true } },
+    });
+    await translator.toggle();
+    expect([...currentObserver()!.observed]).toEqual([
+      document.querySelector('[data-testid="tweetText"]'),
+    ]);
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(sentTexts(translate)).toEqual(['Sidebar post.']));
+  });
+
+  it('collects nested post paragraphs with unchanged own-text and exclusion rules', async () => {
+    document.body.innerHTML = `<div data-testid="tweetText">
+      Outer <span>inline</span> <code>secret code</code>
+      <p>Nested <a href="/link">post</a>.</p>
+      <span translate="no">Excluded.</span>
+      <div class="notranslate">Excluded block.</div>
+      <aside>Inline landmark text.</aside>
+    </div>`;
+    const { translator, translate } = setup({ hostname: 'x.com' });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(sentTexts(translate)).toEqual([
+      'Outer inline Inline landmark text.', 'Nested post.',
+    ]));
+  });
+
+  it.each(['notx.com', 'x.com.example.org'])(
+    'keeps names, counts, and other paragraphs on unlisted %s',
+    async (hostname) => {
+      document.body.innerHTML = xThread();
+      const { translator, translate } = setup({ hostname });
+      await translator.toggle();
+      scrollAllIntoView();
+      await vi.waitFor(() => expect(sentTexts(translate)).toEqual([
+        'Display Name', '@reader', 'November 6, 2026', 'Main post link #topic',
+        '6.2K views', 'Reply', '255', 'Repost', '782', 'Like', '2K',
+        'Show quoted post', 'Post your reply',
+        'Display Name', '@reader', 'November 6, 2026', 'Quoted post link #topic',
+        '6.2K views', 'Reply', '255', 'Repost', '782', 'Like', '2K',
+        'Show quoted post', 'Post your reply',
+        'Display Name', '@reader', 'November 6, 2026', 'Reply post link #topic',
+        '6.2K views', 'Reply', '255', 'Repost', '782', 'Like', '2K',
+        'Show quoted post', 'Post your reply',
+      ]));
+    },
+  );
+});
+
 describe('page regions', () => {
   it.each(['main', 'div role="main"', 'article'])('translates regions inside %s', async (container) => {
     const tag = container.split(' ')[0];
