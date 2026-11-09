@@ -9,7 +9,7 @@ describe('page settings', () => {
     expect(page.hasApiKey).toBe(apiKey === 'sk-or-secret');
     expect(page).toMatchObject({
       model: 'openai/gpt-6-luna', targetLanguage: 'zh-TW', displayMode: 'bilingual',
-      translationStyle: 'none', hoverEnabled: true, hoverModifier: 'shift', siteRules: {}, floatingButtonEnabled: true,
+      translationStyle: 'none', hoverEnabled: true, hoverModifier: 'shift', siteRules: {}, floatingButtonEnabled: true, floatingButtonTop: 0.5,
       translateRegions: { header: false, footer: false, navigation: false, sidebar: false },
     });
   });

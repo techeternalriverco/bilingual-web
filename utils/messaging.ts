@@ -49,6 +49,26 @@ export async function requestOpenOptionsPage(): Promise<void> {
   await browser.runtime.sendMessage({ type: 'openOptionsPage' });
 }
 
+/** Content script: persists the global button position through the background. */
+export async function saveFloatingButtonTop(top: number): Promise<void> {
+  await browser.runtime.sendMessage({ type: 'saveFloatingButtonTop', top });
+}
+
+/** Background: accepts only the button position from a page-originated save. */
+export function listenForSaveFloatingButtonTop(deps: {
+  saveSettings(changes: Partial<Settings>): Promise<void>;
+}): void {
+  browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    if (message?.type !== 'saveFloatingButtonTop') return;
+    if (typeof message.top !== 'number' || !Number.isFinite(message.top)) return;
+    void deps.saveSettings({ floatingButtonTop: Math.max(0, Math.min(1, message.top)) }).then(
+      () => sendResponse(true),
+      () => sendResponse(false),
+    );
+    return true;
+  });
+}
+
 /** Background: supplies page settings without handing the key to a content script. */
 export function listenForPageSettings(deps: {
   getSettings(): Promise<Settings>;
@@ -83,6 +103,8 @@ function isPageSettings(value: unknown): value is PageSettings {
     && TRANSLATION_STYLES.some((style) => style === settings.translationStyle)
     && typeof settings.hoverEnabled === 'boolean'
     && typeof settings.floatingButtonEnabled === 'boolean'
+    && typeof settings.floatingButtonTop === 'number' && Number.isFinite(settings.floatingButtonTop)
+    && settings.floatingButtonTop >= 0 && settings.floatingButtonTop <= 1
     && HOVER_MODIFIERS.some((modifier) => modifier === settings.hoverModifier)
     && !!settings.translateRegions && typeof settings.translateRegions === 'object'
     && !Array.isArray(settings.translateRegions)

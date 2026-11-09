@@ -5,6 +5,7 @@ import type { PageSettings } from './settings-values';
 interface FloatingButtonDeps extends Pick<PageTranslatorDeps, 'document' | 'getSettings' | 'watchSettings'> {
   translator: PageTranslator;
   openOptions(): Promise<void>;
+  saveFloatingButtonTop(top: number): Promise<void>;
   signal: AbortSignal;
 }
 
@@ -15,6 +16,7 @@ export function isTopFrame(win: { top: unknown; self: unknown }): boolean {
 const HOST_TAG = 'bilingual-web-floating-button';
 const BUTTON_SIZE = 40;
 const NEAR_DISTANCE = 48;
+const DRAG_THRESHOLD = 4;
 
 /*!
  * @license Lucide languages icon — ISC License
@@ -41,17 +43,24 @@ const STYLES = `
   position: fixed !important;
   display: block !important;
   z-index: 2147483647 !important;
-  top: calc(50% - ${BUTTON_SIZE / 2}px) !important;
+  top: 0 !important;
   right: 0 !important;
   bottom: auto !important;
   left: auto !important;
   width: ${BUTTON_SIZE}px !important;
-  height: ${BUTTON_SIZE}px !important;
+  height: 0 !important;
   margin: 0 !important;
   padding: 0 !important;
   border: 0 !important;
   pointer-events: none !important;
   direction: ltr !important;
+}
+[data-position] {
+  position: absolute;
+  right: 0;
+  width: ${BUTTON_SIZE}px;
+  height: ${BUTTON_SIZE}px;
+  pointer-events: none;
 }
 button {
   all: initial;
@@ -68,11 +77,13 @@ button {
   color: #1f2937;
   box-shadow: 0 2px 8px #0003;
   cursor: pointer;
+  touch-action: none;
+  user-select: none;
   pointer-events: auto;
   transform: translateX(50%);
   transition: transform 150ms;
 }
-button.near, :host(:hover) button, button:focus-visible { transform: translateX(0); }
+button.near, button.dragging, :host(:hover) button, button:focus-visible { transform: translateX(0); }
 @media (prefers-reduced-motion: reduce) {
   button { transition: none; }
 }
@@ -97,7 +108,7 @@ button:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
 `;
 
 /** Owns one isolated control outside body; the handle exposes the native button for tests. */
-export function createFloatingButton(deps: FloatingButtonDeps): { button: HTMLButtonElement } {
+export function createFloatingButton(deps: FloatingButtonDeps): { button: HTMLButtonElement; wrapper: HTMLDivElement } {
   const { document, translator, signal } = deps;
   const host = document.createElement(HOST_TAG);
   const shadow = host.attachShadow({ mode: 'closed' });
@@ -107,7 +118,10 @@ export function createFloatingButton(deps: FloatingButtonDeps): { button: HTMLBu
   button.type = 'button';
   button.setAttribute('aria-label', messages.translatePage);
   button.innerHTML = LANGUAGES_ICON;
-  shadow.append(style, button);
+  const wrapper = document.createElement('div');
+  wrapper.setAttribute('data-position', '');
+  wrapper.append(button);
+  shadow.append(style, wrapper);
   const badge = document.createElement('span');
   badge.setAttribute('data-badge', '');
   badge.setAttribute('aria-hidden', 'true');
@@ -115,7 +129,27 @@ export function createFloatingButton(deps: FloatingButtonDeps): { button: HTMLBu
 
   let settings: PageSettings | undefined;
   let translatorReady = false;
+  let gesture: { pointerId: number; startY: number; startTop: number; dragging: boolean } | undefined;
+  let deferredPosition = false;
+  let suppressClick = false;
+  function applyPosition() {
+    if (gesture) return;
+    const height = document.defaultView?.innerHeight ?? 0;
+    wrapper.style.top = `${Math.max(0, Math.min(height - BUTTON_SIZE,
+      (settings?.floatingButtonTop ?? 0.5) * height - BUTTON_SIZE / 2))}px`;
+  }
+  function cancelDrag() {
+    const pointerId = gesture?.pointerId;
+    gesture = undefined;
+    suppressClick = false;
+    button.classList.remove('dragging');
+    if (pointerId !== undefined && button.hasPointerCapture(pointerId)) {
+      button.releasePointerCapture(pointerId);
+    }
+    applyPosition();
+  }
   function renderState() {
+    applyPosition();
     const translated = translator.getState() === 'translated';
     button.setAttribute('aria-pressed', String(translated));
     button.title = !settings?.hasApiKey ? messages.noApiKeyPrompt
@@ -126,13 +160,15 @@ export function createFloatingButton(deps: FloatingButtonDeps): { button: HTMLBu
         && translator.getSiteRule() !== 'never' && !document.fullscreenElement) {
       if (!host.isConnected) document.documentElement.append(host);
     } else {
+      cancelDrag();
       host.remove();
     }
   }
   renderState();
-  if (signal.aborted) return { button };
+  if (signal.aborted) return { button, wrapper };
   const unlisten = translator.onStateChange(renderState);
   document.addEventListener('fullscreenchange', renderState, { signal });
+  document.defaultView?.addEventListener('resize', applyPosition, { signal });
   const clearNear = () => button.classList.remove('near');
   const onPointerOut = (event: MouseEvent) => {
     if (event.relatedTarget === null) clearNear();
@@ -149,7 +185,8 @@ export function createFloatingButton(deps: FloatingButtonDeps): { button: HTMLBu
     const inViewport = event.clientX >= 0 && event.clientX <= clientWidth
       && event.clientY >= 0 && event.clientY <= clientHeight;
     const dx = Math.max(clientWidth - BUTTON_SIZE / 2 - event.clientX, 0);
-    const dy = Math.max(Math.abs(event.clientY - clientHeight / 2) - BUTTON_SIZE / 2, 0);
+    const centreY = Number.parseFloat(wrapper.style.top) + BUTTON_SIZE / 2;
+    const dy = Math.max(Math.abs(event.clientY - centreY) - BUTTON_SIZE / 2, 0);
     button.classList.toggle('near', inViewport && Math.hypot(dx, dy) <= NEAR_DISTANCE);
   }, { capture: true, passive: true, signal });
   void translator.ready.then(() => {
@@ -159,6 +196,7 @@ export function createFloatingButton(deps: FloatingButtonDeps): { button: HTMLBu
   const unwatch = deps.watchSettings((next) => {
     if (signal.aborted) return;
     settings = next;
+    if (gesture) deferredPosition = true;
     renderState();
   });
   void deps.getSettings().then((read) => {
@@ -167,9 +205,53 @@ export function createFloatingButton(deps: FloatingButtonDeps): { button: HTMLBu
     renderState();
   }, () => {});
   let pending = false;
-  button.addEventListener('pointerdown', event => event.stopPropagation(), { signal });
+  button.addEventListener('pointerdown', event => {
+    event.stopPropagation();
+    if (event.button !== 0 || gesture) return;
+    suppressClick = false;
+    deferredPosition = false;
+    gesture = { pointerId: event.pointerId, startY: event.clientY,
+      startTop: Number.parseFloat(wrapper.style.top), dragging: false };
+    button.setPointerCapture(event.pointerId);
+  }, { signal });
+  button.addEventListener('pointermove', event => {
+    event.stopPropagation();
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    if (!gesture.dragging && Math.abs(event.clientY - gesture.startY) <= DRAG_THRESHOLD) return;
+    gesture.dragging = true;
+    button.classList.add('dragging');
+    const height = document.defaultView?.innerHeight ?? 0;
+    wrapper.style.top = `${Math.max(0, Math.min(height - BUTTON_SIZE,
+      gesture.startTop + event.clientY - gesture.startY))}px`;
+  }, { signal });
+  button.addEventListener('pointerup', event => {
+    event.stopPropagation();
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    if (gesture.dragging) {
+      suppressClick = true;
+      const height = document.defaultView?.innerHeight ?? 0;
+      const top = height > 0 ? Math.min(1, (Number.parseFloat(wrapper.style.top) + BUTTON_SIZE / 2) / height) : 0.5;
+      if (settings && !deferredPosition) settings = { ...settings, floatingButtonTop: top };
+      void deps.saveFloatingButtonTop(top).catch(() => {});
+    }
+    gesture = undefined;
+    button.classList.remove('dragging');
+    button.releasePointerCapture(event.pointerId);
+    applyPosition();
+  }, { signal });
+  const cancelGesture = (event: PointerEvent) => {
+    event.stopPropagation();
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    cancelDrag();
+  };
+  button.addEventListener('pointercancel', cancelGesture, { signal });
+  button.addEventListener('lostpointercapture', cancelGesture, { signal });
   button.addEventListener('click', (event) => {
     event.stopPropagation();
+    if (suppressClick && event.detail !== 0) {
+      suppressClick = false;
+      return;
+    }
     if (pending || !settings) return;
     pending = true;
     const action = settings.hasApiKey ? translator.toggle() : deps.openOptions();
@@ -181,5 +263,5 @@ export function createFloatingButton(deps: FloatingButtonDeps): { button: HTMLBu
     unlisten();
     unwatch();
   }, { once: true });
-  return { button };
+  return { button, wrapper };
 }

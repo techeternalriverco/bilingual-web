@@ -4,6 +4,7 @@ import { createPageTranslator } from '@/utils/page-translator';
 import { createFloatingButton, isTopFrame } from '@/utils/floating-button';
 import {
   listenForPageMessages, requestTranslation, requestPageSettings, watchPageSettings, requestOpenOptionsPage,
+  saveFloatingButtonTop,
 } from '@/utils/messaging';
 
 export default defineContentScript({
@@ -25,6 +26,7 @@ export default defineContentScript({
         getSettings: requestPageSettings,
         watchSettings: watchPageSettings,
         openOptions: requestOpenOptionsPage,
+        saveFloatingButtonTop,
         signal: ctx.signal,
       });
     }

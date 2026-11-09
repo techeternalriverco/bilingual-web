@@ -1,7 +1,7 @@
 import { browser } from 'wxt/browser';
 import { TOGGLE_COMMAND } from '@/utils/commands';
-import { listenForOpenOptionsPage, listenForPageSettings, listenForTranslateRequests, toggleActiveTab } from '@/utils/messaging';
-import { getSettings, watchSettings } from '@/utils/settings';
+import { listenForOpenOptionsPage, listenForPageSettings, listenForSaveFloatingButtonTop, listenForTranslateRequests, toggleActiveTab } from '@/utils/messaging';
+import { getSettings, saveSettings, watchSettings } from '@/utils/settings';
 import { createIndexedDbTranslationCache } from '@/utils/translation-cache';
 import { createTranslationService } from '@/utils/translation-service';
 
@@ -11,6 +11,7 @@ export default defineBackground(() => {
   });
   listenForOpenOptionsPage();
   listenForPageSettings({ getSettings, watchSettings });
+  listenForSaveFloatingButtonTop({ saveSettings });
   listenForTranslateRequests(
     createTranslationService({ getSettings, cache: createIndexedDbTranslationCache() }),
   );

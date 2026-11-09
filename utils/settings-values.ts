@@ -12,6 +12,8 @@ export interface Settings {
   hoverEnabled: boolean;
   /** Whether the on-page translate button is shown. */
   floatingButtonEnabled: boolean;
+  /** The button centre's vertical position as a global viewport-height fraction. */
+  floatingButtonTop: number;
   /** The key that triggers hover translation. */
   hoverModifier: HoverModifier;
   /** Per-site rules by `location.hostname`; a hostname with no entry follows the default. */
@@ -47,6 +49,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   translationStyle: 'none',
   hoverEnabled: true,
   floatingButtonEnabled: true,
+  floatingButtonTop: 0.5,
   hoverModifier: 'shift',
   siteRules: {},
   translateRegions: { header: false, footer: false, navigation: false, sidebar: false },
