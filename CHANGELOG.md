@@ -2,6 +2,16 @@
 
 All notable changes to this component, newest first. One release per delivered change; versions are MAJOR.MINOR.PATCH, and each entry says what users can see.
 
+## [0.5.0] - 2026-11-09
+
+### Changed
+
+- Links in the original stay links in the translation, at the place the translation puts them, and open the same page.
+- @mentions, #hashtags, $cashtags, and web addresses appear in the translation exactly as in the original.
+- Emoji shown as pictures, such as on X, appear in the translation as the same pictures.
+
+Brief: `briefs/2026-11-09/12-keep-links-and-emoji-in-translations.md`
+
 ## [0.4.0] - 2026-11-09
 
 ### Changed
