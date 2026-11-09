@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 03: Emoji images appear in translations as the same images
 
 **What to build:** An inline image in a paragraph's own text whose `alt` is an emoji (as X draws emoji) appears in the translation as a copy of that image, at the place the reply puts its marker. Other images (icons, avatars, descriptive `alt`) are not carried into translations. An emoji inside a link stays inside the translated link. A paragraph whose only own content is an emoji image is still not collected.

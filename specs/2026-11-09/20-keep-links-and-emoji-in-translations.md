@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # Keep links and emoji in translations
 
 Brief: `briefs/2026-11-09/12-keep-links-and-emoji-in-translations.md`

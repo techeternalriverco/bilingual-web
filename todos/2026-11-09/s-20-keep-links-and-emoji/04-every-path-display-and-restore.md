@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 04: Links and emoji survive every translation path, translation-only mode, and restore
 
 **What to build:** Links and emoji images are preserved on every translation path: page toggle, an `always` rule, content added later, hover, Retry, and X re-translation of expanded post text. In translation-only mode the translation's links and emoji stay visible and clickable while the original is hidden. Restore removes every inserted translation with its copied links and emoji, leaving `body.innerHTML` byte-for-byte as before.

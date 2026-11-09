@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 01: Translations keep the original's links, with verbatim mention, hashtag, cashtag, and URL text
 
 **What to build:** When a page is translated with the toggle, every `a[href]` in a paragraph's own text shows up in the translation as a link at the place the model's reply puts it, copying the original's `href`, `target`, `rel`, and `class`. Link text that is an @mention, #hashtag, $cashtag, or URL reads exactly as the original (even if the model rewrote it); other link text, such as "read the full report", is the model's translation. A paragraph without links sends exactly today's text and inserts its reply as plain text, as today. This Ticket covers well-formed replies on the toggle path; imperfect replies and link safety are Ticket 02, emoji Ticket 03, the other paths Ticket 04.

@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 02: Imperfect replies still show a translation, and script links are never copied
 
 **What to build:** When the model's reply loses, repeats, reorders, or garbles link markers, the translation is still inserted with no error and no retry: every intact marker becomes its link, broken markers leave their inner text as plain text, and no marker syntax shows on the page. A link whose `href` resolves to a protocol other than `http:`, `https:`, or `mailto:` (such as `javascript:`) is never copied as a live link; its content is inserted as plain text. Reply text that looks like HTML is always inserted as text.
