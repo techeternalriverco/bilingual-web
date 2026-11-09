@@ -1,4 +1,4 @@
-Status: ready_for_planning
+Status: planned
 # Show the version in the popup
 
 Brief: `briefs/2026-11-09/09-show-the-version-in-the-popup.md`
