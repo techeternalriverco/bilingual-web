@@ -5,6 +5,7 @@ import type { PageSettings } from './settings-values';
 interface FloatingButtonDeps extends Pick<PageTranslatorDeps, 'document' | 'getSettings' | 'watchSettings'> {
   translator: PageTranslator;
   openOptions(): Promise<void>;
+  saveFloatingButtonTop(top: number): Promise<void>;
   signal: AbortSignal;
 }
 
@@ -75,11 +76,13 @@ button {
   color: #1f2937;
   box-shadow: 0 2px 8px #0003;
   cursor: pointer;
+  touch-action: none;
+  user-select: none;
   pointer-events: auto;
   transform: translateX(50%);
   transition: transform 150ms;
 }
-button.near, :host(:hover) button, button:focus-visible { transform: translateX(0); }
+button.near, button.dragging, :host(:hover) button, button:focus-visible { transform: translateX(0); }
 @media (prefers-reduced-motion: reduce) {
   button { transition: none; }
 }
@@ -125,7 +128,10 @@ export function createFloatingButton(deps: FloatingButtonDeps): { button: HTMLBu
 
   let settings: PageSettings | undefined;
   let translatorReady = false;
+  let gesture: { pointerId: number; startY: number; startTop: number; dragging: boolean } | undefined;
+  let deferredPosition = false;
   function applyPosition() {
+    if (gesture) return;
     const height = document.defaultView?.innerHeight ?? 0;
     wrapper.style.top = `${Math.max(0, Math.min(height - BUTTON_SIZE,
       (settings?.floatingButtonTop ?? 0.5) * height - BUTTON_SIZE / 2))}px`;
@@ -177,6 +183,7 @@ export function createFloatingButton(deps: FloatingButtonDeps): { button: HTMLBu
   const unwatch = deps.watchSettings((next) => {
     if (signal.aborted) return;
     settings = next;
+    if (gesture) deferredPosition = true;
     renderState();
   });
   void deps.getSettings().then((read) => {
@@ -185,9 +192,58 @@ export function createFloatingButton(deps: FloatingButtonDeps): { button: HTMLBu
     renderState();
   }, () => {});
   let pending = false;
-  button.addEventListener('pointerdown', event => event.stopPropagation(), { signal });
+  let suppressClick = false;
+  button.addEventListener('pointerdown', event => {
+    event.stopPropagation();
+    if (event.button !== 0 || gesture) return;
+    suppressClick = false;
+    deferredPosition = false;
+    gesture = { pointerId: event.pointerId, startY: event.clientY,
+      startTop: Number.parseFloat(wrapper.style.top), dragging: false };
+    button.setPointerCapture(event.pointerId);
+  }, { signal });
+  button.addEventListener('pointermove', event => {
+    event.stopPropagation();
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    if (!gesture.dragging && Math.abs(event.clientY - gesture.startY) <= 4) return;
+    gesture.dragging = true;
+    button.classList.add('dragging');
+    const height = document.defaultView?.innerHeight ?? 0;
+    wrapper.style.top = `${Math.max(0, Math.min(height - BUTTON_SIZE,
+      gesture.startTop + event.clientY - gesture.startY))}px`;
+  }, { signal });
+  button.addEventListener('pointerup', event => {
+    event.stopPropagation();
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    if (gesture.dragging) {
+      suppressClick = true;
+      const height = document.defaultView?.innerHeight ?? 0;
+      const top = height > 0 ? Math.min(1, (Number.parseFloat(wrapper.style.top) + BUTTON_SIZE / 2) / height) : 0.5;
+      if (settings && !deferredPosition) settings = { ...settings, floatingButtonTop: top };
+      void deps.saveFloatingButtonTop(top).catch(() => {});
+    }
+    gesture = undefined;
+    button.classList.remove('dragging');
+    button.releasePointerCapture(event.pointerId);
+    applyPosition();
+  }, { signal });
+  const cancelGesture = (event: PointerEvent) => {
+    event.stopPropagation();
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    gesture = undefined;
+    button.classList.remove('dragging');
+    suppressClick = false;
+    if (event.type === 'pointercancel') button.releasePointerCapture(event.pointerId);
+    applyPosition();
+  };
+  button.addEventListener('pointercancel', cancelGesture, { signal });
+  button.addEventListener('lostpointercapture', cancelGesture, { signal });
   button.addEventListener('click', (event) => {
     event.stopPropagation();
+    if (suppressClick && event.detail !== 0) {
+      suppressClick = false;
+      return;
+    }
     if (pending || !settings) return;
     pending = true;
     const action = settings.hasApiKey ? translator.toggle() : deps.openOptions();

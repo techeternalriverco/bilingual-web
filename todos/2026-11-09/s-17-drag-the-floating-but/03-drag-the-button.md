@@ -1,4 +1,4 @@
-Status: ready_for_agent
+Status: completed
 # 03: The reader drags the floating button along the right edge
 
 **What to build:** The reader presses the floating button and drags it up or down; it follows the pointer vertically along the right edge, stays fully in view and fully inside the window, and on release its new height is saved for every site. Dragging never toggles the page. A press that barely moves is still a click and toggles exactly as before. Enter and Space still toggle; there is no keyboard repositioning.
@@ -15,16 +15,16 @@ Follow the Spec's Implementation Decisions exactly:
 
 Testing notes (from the Spec): drive `createFloatingButton` in jsdom with `PointerEvent`, stub `setPointerCapture`/`releasePointerCapture` (absent in jsdom), and dispatch the `click` after `pointerup` by hand (jsdom does not synthesize it).
 
-- [ ] pointerdown, move 100 px down, pointerup, click: the wrapper top moved by 100 px, `toggle` was not called, and `saveFloatingButtonTop` was sent with the expected fraction.
-- [ ] A press that moves 3 px and releases toggles and sends no save.
-- [ ] Dragging past the top or bottom keeps the button fully inside the viewport and saves `20/768` and `748/768` at jsdom's default `innerHeight`.
-- [ ] Horizontal pointer movement does not move the button sideways and does not by itself start a drag.
-- [ ] `pointercancel` during a drag saves nothing, and the next plain click still toggles.
-- [ ] The button stays fully slid in during a drag.
-- [ ] A settings push during a drag does not move the button until the drag ends, then applies.
-- [ ] Host page `pointerdown`/`pointermove`/`pointerup` listeners do not receive the button's events.
-- [ ] Enter and Space still toggle.
-- [ ] `docs/behavior.md` describes dragging.
+- [x] pointerdown, move 100 px down, pointerup, click: the wrapper top moved by 100 px, `toggle` was not called, and `saveFloatingButtonTop` was sent with the expected fraction.
+- [x] A press that moves 3 px and releases toggles and sends no save.
+- [x] Dragging past the top or bottom keeps the button fully inside the viewport and saves `20/768` and `748/768` at jsdom's default `innerHeight`.
+- [x] Horizontal pointer movement does not move the button sideways and does not by itself start a drag.
+- [x] `pointercancel` during a drag saves nothing, and the next plain click still toggles.
+- [x] The button stays fully slid in during a drag.
+- [x] A settings push during a drag does not move the button until the drag ends, then applies.
+- [x] Host page `pointerdown`/`pointermove`/`pointerup` listeners do not receive the button's events.
+- [x] Enter and Space still toggle.
+- [x] `docs/behavior.md` describes dragging.
 
 **Validation:**
 - `pnpm compile` — type check passes.
@@ -32,3 +32,13 @@ Testing notes (from the Spec): drive `createFloatingButton` in jsdom with `Point
 - `pnpm test` — the full suite passes.
 - `pnpm check:zip` — the bundle builds and packages.
 - Manual (after merge, recorded as untested if not done): in Chrome, drag the button, reload, open another site: it sits at the dragged height; a quick click still toggles.
+
+**Validation results:**
+- TDD seam: `createFloatingButton` through PointerEvent gestures and the runtime messaging boundary, as agreed in the Spec. Observed red-to-green for capture/delta movement, the 4 px threshold, clamping, cancellation, deferred settings pushes, fully revealed dragging, capture loss, and short-viewport saves.
+- Independent Validator (`result:validate-drag#1`): all four commands exited 0; no source edits.
+- `pnpm compile`: passed.
+- `pnpm test utils/floating-button.test.ts`: 46 tests passed, including keyboard activation, horizontal motion, event containment, abort, and multiple pointers.
+- `pnpm test`: 493 tests passed across 22 files.
+- `pnpm check:zip`: passed; valid Manifest V3 package.
+- Manual Chrome checks remain untested as scheduled after merge; recorded in `backlog/backlog.jsonl` as `2026-11-09-s-17-drag-the-floating-but-01`. jsdom cannot verify native pointer capture, real click synthesis, or layout hit testing.
+- Non-blocking save-feedback gap recorded as `2026-11-09-s-17-drag-the-floating-but-02`; no new error UI is required by this Spec.

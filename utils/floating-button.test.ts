@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
+import { browser } from 'wxt/browser';
+import { saveFloatingButtonTop } from './messaging';
 import { createFloatingButton, isTopFrame } from './floating-button';
 import { createPageTranslator } from './page-translator';
 import { DEFAULT_SETTINGS, toPageSettings, type PageSettings } from './settings-values';
@@ -27,11 +29,14 @@ function setup(initial: Partial<PageSettings> = {}, read?: () => Promise<PageSet
     signal: controller.signal,
   });
   const openOptions = vi.fn(async () => {});
+  const sendMessage = vi.spyOn(browser.runtime, 'sendMessage').mockResolvedValue(undefined);
   const handle = createFloatingButton({
-    document, translator, getSettings, watchSettings, openOptions, signal: controller.signal,
+    document, translator, getSettings, watchSettings, openOptions, saveFloatingButtonTop, signal: controller.signal,
   });
+  handle.button.setPointerCapture = vi.fn();
+  handle.button.releasePointerCapture = vi.fn();
   return {
-    ...handle, translator, translate, controller, openOptions, getSettings,
+    ...handle, translator, translate, controller, openOptions, getSettings, sendMessage,
     changeSettings(changes: Partial<PageSettings>) {
       settings = { ...settings, ...changes };
       for (const listener of listeners) listener(settings);
@@ -53,7 +58,200 @@ afterEach(() => {
   host()?.remove();
 });
 
+function pointer(button: HTMLButtonElement, type: string, clientY: number, clientX = 1010, pointerId = 1) {
+  button.dispatchEvent(new PointerEvent(type, {
+    bubbles: true, composed: true, pointerId, button: 0, clientX, clientY,
+  }));
+}
+function pointerClick(button: HTMLButtonElement) {
+  button.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, detail: 1 }));
+}
+
 describe('floating button', () => {
+  it.each([3, 4])('treats %s px of vertical movement as a click without saving', async (delta) => {
+    const { button, wrapper, translator, sendMessage } = setup();
+    await translator.ready;
+    const toggle = vi.spyOn(translator, 'toggle');
+    pointer(button, 'pointerdown', 384);
+    pointer(button, 'pointermove', 384 + delta);
+    pointer(button, 'pointerup', 384 + delta);
+    pointerClick(button);
+    expect(wrapper.style.top).toBe('364px');
+    expect(toggle).toHaveBeenCalledTimes(1);
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+  it.each([[-1000, '0px', 20 / 768], [2000, '728px', 748 / 768]] as const)(
+    'clamps a drag to pointer Y %s and saves its reachable centre', async (endY, top, fraction) => {
+      const { button, wrapper, translator, sendMessage } = setup();
+      await translator.ready;
+      pointer(button, 'pointerdown', 384);
+      pointer(button, 'pointermove', endY);
+      pointer(button, 'pointerup', endY);
+      pointerClick(button);
+      expect(wrapper.style.top).toBe(top);
+      expect(sendMessage).toHaveBeenCalledExactlyOnceWith({ type: 'saveFloatingButtonTop', top: fraction });
+    },
+  );
+  it('cancels a drag without saving and allows the next plain click', async () => {
+    const { button, translator, sendMessage } = setup();
+    await translator.ready;
+    const toggle = vi.spyOn(translator, 'toggle');
+    pointer(button, 'pointerdown', 384);
+    pointer(button, 'pointermove', 484);
+    pointer(button, 'pointercancel', 484);
+    pointer(button, 'pointerdown', 484);
+    pointer(button, 'pointerup', 484);
+    pointerClick(button);
+    expect(sendMessage).not.toHaveBeenCalled();
+    expect(toggle).toHaveBeenCalledTimes(1);
+  });
+  it('defers pushed positions during a drag and applies the latest one on release', async () => {
+    const { button, wrapper, translator, changeSettings, sendMessage } = setup();
+    await translator.ready;
+    pointer(button, 'pointerdown', 384);
+    pointer(button, 'pointermove', 484);
+    changeSettings({ floatingButtonTop: 0.1 });
+    changeSettings({ floatingButtonTop: 0.2 });
+    expect(wrapper.style.top).toBe('464px');
+    pointer(button, 'pointerup', 484);
+    expect(wrapper.style.top).toBe('133.6px');
+    expect(sendMessage).toHaveBeenCalledExactlyOnceWith({ type: 'saveFloatingButtonTop', top: 484 / 768 });
+  });
+  it('stays fully slid in throughout a drag, even when the pointer leaves or the window blurs', async () => {
+    const { button, translator } = setup();
+    await translator.ready;
+    pointer(button, 'pointerdown', 384);
+    pointer(button, 'pointermove', 484, 50);
+    window.dispatchEvent(new Event('blur'));
+    document.dispatchEvent(new PointerEvent('pointerout', { relatedTarget: null }));
+    expect(button).toHaveClass('dragging');
+    const css = (button.getRootNode() as ShadowRoot).querySelector('style')!.textContent!;
+    expect(css).toContain('button.dragging');
+    expect(css).toContain('touch-action: none');
+    pointer(button, 'pointerup', 484, 50);
+    expect(button).not.toHaveClass('dragging');
+  });
+  it('ignores horizontal motion without starting a drag or moving sideways', async () => {
+    const { button, wrapper, translator, sendMessage } = setup();
+    await translator.ready;
+    const toggle = vi.spyOn(translator, 'toggle');
+    pointer(button, 'pointerdown', 384, 1010);
+    pointer(button, 'pointermove', 384, 100);
+    pointer(button, 'pointerup', 384, 100);
+    pointerClick(button);
+    expect(wrapper.style.top).toBe('364px');
+    expect(wrapper.style.left).toBe('');
+    expect(wrapper.style.right).toBe('');
+    expect(toggle).toHaveBeenCalledTimes(1);
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+  it('keeps pointer events off host page bubbling listeners', async () => {
+    const { button, translator } = setup();
+    await translator.ready;
+    const page = vi.fn();
+    const types = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'];
+    for (const type of types) document.addEventListener(type, page);
+    try {
+      pointer(button, 'pointerdown', 384);
+      pointer(button, 'pointermove', 484);
+      pointer(button, 'pointerup', 484);
+      pointer(button, 'pointerdown', 484);
+      pointer(button, 'pointercancel', 484);
+      expect(page).not.toHaveBeenCalled();
+    } finally {
+      for (const type of types) document.removeEventListener(type, page);
+    }
+  });
+  it('cancels a gesture if pointer capture is lost, so settings can move the button again', async () => {
+    const { button, wrapper, translator, changeSettings, sendMessage } = setup();
+    await translator.ready;
+    pointer(button, 'pointerdown', 384);
+    pointer(button, 'pointermove', 484);
+    pointer(button, 'lostpointercapture', 484);
+    changeSettings({ floatingButtonTop: 0.75 });
+    expect(wrapper.style.top).toBe('556px');
+    expect(button).not.toHaveClass('dragging');
+    pointer(button, 'pointerup', 484);
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+  it('saves a valid fraction even in a viewport shorter than the button', async () => {
+    vi.stubGlobal('innerHeight', 10);
+    const { button, wrapper, translator, sendMessage } = setup();
+    await translator.ready;
+    pointer(button, 'pointerdown', 5);
+    pointer(button, 'pointermove', 50);
+    pointer(button, 'pointerup', 50);
+    expect(wrapper.style.top).toBe('0px');
+    expect(sendMessage).toHaveBeenCalledExactlyOnceWith({ type: 'saveFloatingButtonTop', top: 1 });
+  });
+  it.each(['{Enter}', ' '])('keeps keyboard activation %s working after a drag', async (key) => {
+    const { button, translator } = setup();
+    await translator.ready;
+    const toggle = vi.spyOn(translator, 'toggle');
+    pointer(button, 'pointerdown', 384);
+    pointer(button, 'pointermove', 484);
+    pointer(button, 'pointerup', 484);
+    button.focus();
+    // user-event cannot traverse a closed shadow root to find its focused native button.
+    vi.spyOn(document, 'activeElement', 'get').mockReturnValue(button);
+    await userEvent.keyboard(key);
+    expect(toggle).toHaveBeenCalledTimes(1);
+  });
+  it('applies the latest deferred position after cancellation without saving', async () => {
+    const { button, wrapper, translator, changeSettings, sendMessage } = setup();
+    await translator.ready;
+    pointer(button, 'pointerdown', 384);
+    pointer(button, 'pointermove', 484);
+    changeSettings({ floatingButtonTop: 0.75 });
+    expect(wrapper.style.top).toBe('464px');
+    pointer(button, 'pointercancel', 484);
+    expect(wrapper.style.top).toBe('556px');
+    expect(sendMessage).not.toHaveBeenCalled();
+    expect(button).not.toHaveClass('dragging');
+  });
+  it('removes drag handlers on abort and never saves the interrupted gesture', async () => {
+    const { button, wrapper, translator, controller, sendMessage } = setup();
+    await translator.ready;
+    pointer(button, 'pointerdown', 384);
+    pointer(button, 'pointermove', 484);
+    controller.abort();
+    pointer(button, 'pointermove', 584);
+    pointer(button, 'pointerup', 584);
+    expect(wrapper.style.top).toBe('464px');
+    expect(sendMessage).not.toHaveBeenCalled();
+    expect(host()).toBeNull();
+  });
+  it('ignores other pointers and keeps a drag classified after returning to the start', async () => {
+    const { button, wrapper, translator, sendMessage } = setup();
+    await translator.ready;
+    const toggle = vi.spyOn(translator, 'toggle');
+    pointer(button, 'pointerdown', 384);
+    pointer(button, 'pointermove', 484, 1010, 2);
+    pointer(button, 'pointerup', 484, 1010, 2);
+    expect(wrapper.style.top).toBe('364px');
+    pointer(button, 'pointermove', 484);
+    pointer(button, 'pointermove', 384);
+    pointer(button, 'pointerup', 384);
+    pointerClick(button);
+    expect(toggle).not.toHaveBeenCalled();
+    expect(sendMessage).toHaveBeenCalledExactlyOnceWith({ type: 'saveFloatingButtonTop', top: 0.5 });
+  });
+  it('moves by the pointer delta, saves the new centre fraction, and does not toggle after a drag', async () => {
+    const { button, wrapper, translator, sendMessage } = setup();
+    button.setPointerCapture = vi.fn();
+    button.releasePointerCapture = vi.fn();
+    await translator.ready;
+    const toggle = vi.spyOn(translator, 'toggle');
+    pointer(button, 'pointerdown', 370);
+    expect(button.setPointerCapture).toHaveBeenCalledWith(1);
+    pointer(button, 'pointermove', 470);
+    expect(wrapper.style.top).toBe('464px');
+    pointer(button, 'pointerup', 470);
+    pointerClick(button);
+    expect(toggle).not.toHaveBeenCalled();
+    expect(sendMessage).toHaveBeenCalledExactlyOnceWith({ type: 'saveFloatingButtonTop', top: 484 / 768 });
+    expect(button.releasePointerCapture).toHaveBeenCalledWith(1);
+  });
   it.each([[0, '0px'], [1, '728px']] as const)('clamps the position fraction %s inside the viewport', async (floatingButtonTop, top) => {
     const { wrapper, translator } = setup({ floatingButtonTop });
     await translator.ready;
