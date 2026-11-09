@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # Show the version in the popup
 
 Brief: `briefs/2026-11-09/09-show-the-version-in-the-popup.md`

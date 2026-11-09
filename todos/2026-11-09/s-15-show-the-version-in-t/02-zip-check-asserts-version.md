@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 02: The zip check proves the built manifest version equals package.json
 
 **What to build:** `pnpm check:zip` also fails when the built extension's manifest `version` differs from the `version` in `package.json`, naming both values in the failure, and passes when they agree. This proves the version the popup shows (the manifest version) is the project's version file, so the popup and `chrome://extensions` can never disagree with `package.json`. Follow the Spec's **Build check** decision: the assertion lives in the existing zip check script beside its other manifest checks. No change to `wxt.config.ts` or `package.json`.

@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 01: The popup shows the loaded build's version in every state
 
 **What to build:** Opening the popup shows the version of the build Chrome has loaded as `v<version>` (for example `v0.2.0`), as quiet secondary text on the right of the popup's last row, with the "Settings" link on the left. The value is the manifest version Chrome reports, which WXT takes from `package.json`, so it matches the extension's card at `chrome://extensions`. It shows in every popup state: no API key, a key on a translatable page, a key on a page that is "Not available on this page", and before settings load. Nothing else in the popup moves or changes look.
