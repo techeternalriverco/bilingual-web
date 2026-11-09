@@ -14,6 +14,7 @@ export function isTopFrame(win: { top: unknown; self: unknown }): boolean {
 
 const HOST_TAG = 'bilingual-web-floating-button';
 const BUTTON_SIZE = 40;
+const NEAR_DISTANCE = 48;
 
 /*!
  * @license Lucide languages icon — ISC License
@@ -68,6 +69,12 @@ button {
   box-shadow: 0 2px 8px #0003;
   cursor: pointer;
   pointer-events: auto;
+  transform: translateX(50%);
+  transition: transform 150ms;
+}
+button.near, :host(:hover) button, button:focus-visible { transform: translateX(0); }
+@media (prefers-reduced-motion: reduce) {
+  button { transition: none; }
 }
 button:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
 [data-badge] {
@@ -126,6 +133,14 @@ export function createFloatingButton(deps: FloatingButtonDeps): { button: HTMLBu
   if (signal.aborted) return { button };
   const unlisten = translator.onStateChange(renderState);
   document.addEventListener('fullscreenchange', renderState, { signal });
+  document.addEventListener('pointermove', (event) => {
+    const win = document.defaultView;
+    if (!win || !host.isConnected) return;
+    // Distance to the idle visible half, independent of layout measurement and host page CSS.
+    const dx = Math.max(win.innerWidth - BUTTON_SIZE / 2 - event.clientX, 0);
+    const dy = Math.max(Math.abs(event.clientY - win.innerHeight / 2) - BUTTON_SIZE / 2, 0);
+    button.classList.toggle('near', Math.hypot(dx, dy) <= NEAR_DISTANCE);
+  }, { capture: true, passive: true, signal });
   void translator.ready.then(() => {
     translatorReady = true;
     renderState();

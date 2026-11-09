@@ -51,6 +51,39 @@ afterEach(() => {
 });
 
 describe('floating button', () => {
+  it('defines the idle, approach, hover, focus, and reduced-motion slide without an overlay', async () => {
+    const { button, translator } = setup();
+    await translator.ready;
+    const shadow = button.getRootNode() as ShadowRoot;
+    const css = shadow.querySelector('style')!.textContent!;
+    expect(css).toContain('transform: translateX(50%)');
+    expect(css).toContain('button.near');
+    expect(css).toContain(':host(:hover) button');
+    expect(css).toContain('button:focus-visible');
+    expect(css).toContain('transform: translateX(0)');
+    expect(css).toContain('transition: transform 150ms');
+    expect(css).toContain('@media (prefers-reduced-motion: reduce)');
+    expect(css).toContain('transition: none');
+    expect(css).toContain('pointer-events: none !important');
+    const pageClick = vi.fn();
+    const paragraph = document.querySelector('p')!;
+    paragraph.addEventListener('click', pageClick);
+    await userEvent.click(paragraph);
+    expect(pageClick).toHaveBeenCalledTimes(1);
+  });
+  it('slides in only near the visible area and detaches proximity tracking on abort', async () => {
+    const { button, translator, controller } = setup();
+    await translator.ready;
+    document.dispatchEvent(new MouseEvent('pointermove', { clientX: window.innerWidth - 60, clientY: window.innerHeight / 2 }));
+    expect(button).toHaveClass('near');
+    document.dispatchEvent(new MouseEvent('pointermove', { clientX: window.innerWidth - 100, clientY: window.innerHeight / 2 }));
+    expect(button).not.toHaveClass('near');
+    document.dispatchEvent(new MouseEvent('pointermove', { clientX: window.innerWidth, clientY: window.innerHeight / 2 + 100 }));
+    expect(button).not.toHaveClass('near');
+    controller.abort();
+    document.dispatchEvent(new MouseEvent('pointermove', { clientX: window.innerWidth, clientY: window.innerHeight / 2 }));
+    expect(button).not.toHaveClass('near');
+  });
   it.each(['resolve', 'reject', 'abort'] as const)('stays hidden until a delayed settings read can %s', async (outcome) => {
     let resolve!: (settings: PageSettings) => void;
     let reject!: (error: Error) => void;

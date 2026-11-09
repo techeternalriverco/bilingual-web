@@ -86,6 +86,7 @@ The options page offers a fixed list, each shown as its name followed by its cod
 ### Floating button
 
 - With `floatingButtonEnabled` on (the default), every HTTP/HTTPS page shows one 40 px round translate button at the right edge, vertically centred, in the top frame only (never inside iframes). It uses the Lucide languages SVG icon under the ISC license and follows the preferred light/dark colour scheme.
+- Idle, half of the button sits off the right edge (`translateX(50%)`). It slides fully into view when the pointer comes within 48 px of the visible half, on hover, or on keyboard focus, and slides back afterwards. The transition is 150 ms, disabled under `prefers-reduced-motion: reduce`. Only the button itself receives pointer events; there is no overlay blocking nearby page content.
 - The options page has a "Floating button" card after Hover translation. It and the popup (while a key is set, between Translation style and This site) offer "Show floating translate button" with help and the usual "Saved." feedback. The switch applies immediately to every open tab without reloading.
 - The button is hidden when the site rule in effect is `never` or the document is in fullscreen, and returns when fullscreen ends. It is not shown before settings are read, or when the read fails.
 - Clicking it runs the same page toggle as `Alt+A`; a second click restores. While a toggle is pending another click is ignored. Its click and pointer-down events do not bubble to host page listeners.

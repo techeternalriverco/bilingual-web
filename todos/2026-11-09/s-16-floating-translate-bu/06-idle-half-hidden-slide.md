@@ -1,4 +1,4 @@
-Status: ready_for_agent
+Status: completed
 # 06: The idle floating button is half hidden and slides in on approach or focus
 
 **What to build:** While idle the floating button sits half off the right edge of the window, so it does not cover what the reader is reading. It slides fully into view when the pointer comes within 48 px of its visible area, when hovered, or when it has keyboard focus, and slides back afterwards. Nothing outside the button's own box intercepts pointer events, so page content beside it stays clickable.
@@ -12,11 +12,13 @@ Follow the Spec's Implementation Decisions exactly:
 
 **Blocked by:** 03: A floating button on the page toggles translation and shows a badge.
 
-- [ ] A `pointermove` within 48 px of the button's visible area adds the `near` class; one farther away removes it.
-- [ ] A click on page content beside the button reaches the page.
-- [ ] The shadow stylesheet sets the idle `translateX(50%)`, slides to `translateX(0)` for `near`, `:host(:hover)`, and `button:focus-visible`, and drops the transition under `prefers-reduced-motion: reduce`.
-- [ ] After abort, `pointermove` no longer changes the class.
-- [ ] `docs/behavior.md` describes the idle position and the slide.
+- [x] A `pointermove` within 48 px of the button's visible area adds the `near` class; one farther away removes it.
+- [x] A click on page content beside the button reaches the page.
+- [x] The shadow stylesheet sets the idle `translateX(50%)`, slides to `translateX(0)` for `near`, `:host(:hover)`, and `button:focus-visible`, and drops the transition under `prefers-reduced-motion: reduce`.
+- [x] After abort, `pointermove` no longer changes the class.
+- [x] `docs/behavior.md` describes the idle position and the slide.
+
+**Validation results:** `pnpm compile` passed; floating-button suite passed (18 tests); `pnpm test` passed (448 tests); `pnpm check:zip` passed. TDD seams: proximity pointer events and the shadow stylesheet specified in the Spec; both proximity and slide-style assertions were observed red before implementation. Near/far movement, post-abort inertness, and page click-through are covered. Chrome real-page idle/approach/keyboard-focus visuals are deferred until after merge and recorded in the backlog before handoff.
 
 **Validation:**
 - `pnpm compile` — type check passes.
