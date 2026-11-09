@@ -236,6 +236,43 @@ function xThread(): string {
 }
 
 describe('site content', () => {
+  it.each(['x.com', 'example.com'])('applies the Show more hover exclusion only on X (%s)', async (hostname) => {
+    document.body.innerHTML = '<div data-testid="tweetText">Post text <span data-testid="tweet-text-show-more-link">Show more</span></div>';
+    const { translator, translate } = setup({ hostname });
+    await translator.ready;
+    movePointer(document.querySelector('span')!, 'shift');
+    await settle();
+    expect(sentTexts(translate)).toEqual(hostname === 'x.com' ? [] : ['Post text Show more']);
+    movePointer(document.querySelector('div')!, 'shift');
+    await settle();
+    expect(sentTexts(translate)).toEqual([hostname === 'x.com' ? 'Post text' : 'Post text Show more']);
+  });
+
+  it('keeps Show more markup eligible on non-X pages', async () => {
+    document.body.innerHTML = '<div data-testid="tweetText">Post <span data-testid="tweet-text-show-more-link">Show more</span></div><div data-testid="tweet-text-show-more-link">Show more</div>';
+    const { translator, translate } = setup();
+    await translator.toggle();
+    scrollAllIntoView();
+    await settle();
+    expect(sentTexts(translate)).toEqual(['Post Show more', 'Show more']);
+  });
+  it('excludes Show more inside and next to X post text, initially and when added later', async () => {
+    const post = '<div data-testid="tweetText">Post text <span data-testid="tweet-text-show-more-link"><div>Show more</div></span></div><div data-testid="tweet-text-show-more-link">Show more</div>';
+    document.body.innerHTML = post;
+    const { translator, translate } = setup({ hostname: 'x.com' });
+    await translator.toggle();
+    scrollAllIntoView();
+    await settle();
+    expect(sentTexts(translate)).toEqual(['Post text']);
+
+    const added = document.createElement('article');
+    added.innerHTML = post;
+    document.body.append(added);
+    await settle();
+    scrollAllIntoView();
+    await settle();
+    expect(sentTexts(translate)).toEqual(['Post text', 'Post text']);
+  });
   it('hover-translates an X display name and keeps it without resending on toggle', async () => {
     document.body.innerHTML = xPost('Main');
     const original = document.body.innerHTML;
@@ -366,6 +403,291 @@ describe('site content', () => {
       ]));
     },
   );
+});
+
+describe('changed X post text', () => {
+  it.each(['bilingual', 'translationOnly'] as const)('restores expanded host markup exactly and stops observing (%s)', async (displayMode) => {
+    document.body.innerHTML = '<div data-testid="tweetText">Short <em>post</em></div>';
+    const { translator, translate } = setup({ hostname: 'x.com', settings: { ...withKey, displayMode } });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(100);
+    const post = document.querySelector('div')!;
+    post.append(' expanded');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(translations()).toHaveLength(1);
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe('<div data-testid="tweetText">Short <em>post</em> expanded</div>');
+    expect(document.documentElement.hasAttribute('data-bilingual-web-mode')).toBe(false);
+    post.append(' later');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(sentTexts(translate)).toEqual(['Short post', 'Short post expanded']);
+    expect(translations()).toHaveLength(0);
+    expect(errors()).toHaveLength(0);
+    expect(document.querySelector('[data-bilingual-web-pending]')).toBeNull();
+  });
+
+  it.each(['example.com', 'notx.com', 'x.com.example.org'])('never re-sends changed paragraphs on %s', async (hostname) => {
+    document.body.innerHTML = '<div data-testid="tweetText">Short post</div>';
+    const { translator, translate } = setup({ hostname });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(100);
+    document.querySelector('div')!.append(' expanded');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(sentTexts(translate)).toEqual(['Short post']);
+    expect(translations()[0]?.textContent).toBe('[zh] Short post');
+  });
+  it('replaces an initial error when the post changes and ignores its own errors and mode wrappers', async () => {
+    document.body.innerHTML = '<div data-testid="tweetText">Short post</div>';
+    const translate = echoService().mockRejectedValueOnce(new Error('offline'));
+    const { translator, changeSettings } = setup({ hostname: 'x.com', translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(errors()).toHaveLength(1);
+    expect(sentTexts(translate)).toEqual(['Short post']);
+    document.querySelector('div')!.firstChild!.nodeValue = 'Full expanded post';
+    await Promise.resolve();
+    expect(errors()).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(translations()[0]?.textContent).toBe('[zh] Full expanded post');
+    changeSettings({ displayMode: 'translationOnly' });
+    await vi.advanceTimersByTimeAsync(500);
+    changeSettings({ displayMode: 'bilingual', translationStyle: 'grey' });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(sentTexts(translate)).toEqual(['Short post', 'Full expanded post']);
+  });
+  it('uses the normal 300 ms spinner, inline error, and Retry for expanded text', async () => {
+    document.body.innerHTML = '<div data-testid="tweetText">Short post</div>';
+    let reject!: (error: Error) => void;
+    const translate = echoService().mockImplementationOnce(async (request) =>
+      Object.fromEntries(request.paragraphs.map((p) => [p.id, '[zh] Short post'])),
+    ).mockImplementationOnce(() => new Promise((_, fail) => { reject = fail; }));
+    const { translator } = setup({ hostname: 'x.com', translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(100);
+    document.querySelector('div')!.append(' expanded');
+    await vi.advanceTimersByTimeAsync(299);
+    expect(translations()).toHaveLength(0);
+    expect(document.querySelector('[data-bilingual-web-pending]')).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(document.querySelectorAll('[data-bilingual-web-pending]')).toHaveLength(1);
+    expect(sentTexts(translate)).toEqual(['Short post', 'Short post expanded']);
+    reject(new Error('offline'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(document.querySelector('[data-bilingual-web-pending]')).toBeNull();
+    expect(errors()).toHaveLength(1);
+    errors()[0]!.querySelector('button')!.click();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(sentTexts(translate)).toEqual(['Short post', 'Short post expanded', 'Short post expanded']);
+    expect(errors()).toHaveLength(0);
+    expect(translations()[0]?.textContent).toBe('[zh] Short post expanded');
+  });
+  it('reveals only the changed original in translation-only mode while the new result is pending', async () => {
+    document.body.innerHTML = '<div data-testid="tweetText">Short <em>post</em><p>Nested paragraph</p></div><div data-testid="tweetText">Other post</div>';
+    const { translator, translate } = setup({ hostname: 'x.com', settings: { ...withKey, displayMode: 'translationOnly' } });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(100);
+    const post = document.body.firstElementChild!;
+    const other = document.body.lastElementChild!;
+    const nested = document.querySelector('p')!;
+    const originalText = post.querySelector('[data-bilingual-web-original]')!.firstChild;
+    post.append(' expanded');
+    await Promise.resolve();
+    expect(post.hasAttribute('data-bilingual-web-translated')).toBe(false);
+    expect(post.querySelector(':scope > [data-bilingual-web-original]')).toBeNull();
+    expect(post.firstChild).toBe(originalText);
+    expect(getComputedStyle(post.querySelector('em')!).display).not.toBe('none');
+    expect(other.hasAttribute('data-bilingual-web-translated')).toBe(true);
+    expect(nested.hasAttribute('data-bilingual-web-translated')).toBe(true);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(post.hasAttribute('data-bilingual-web-translated')).toBe(true);
+    expect(getComputedStyle(post.querySelector('em')!).display).toBe('none');
+    expect(sentTexts(translate)).toEqual(['Short post', 'Nested paragraph', 'Other post', 'Short post expanded']);
+  });
+
+  it('updates a hover-only X translation and ignores Show more control changes', async () => {
+    document.body.innerHTML = '<div data-testid="tweetText">Short <em>post</em></div>';
+    const { translator, translate } = setup({ hostname: 'twitter.com' });
+    await translator.ready;
+    const post = document.querySelector('div')!;
+    movePointer(post, 'shift');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(translations()[0]?.textContent).toBe('[zh] Short post');
+    const link = document.createElement('span');
+    link.setAttribute('data-testid', 'tweet-text-show-more-link');
+    link.textContent = 'Show more';
+    post.append(link);
+    await vi.advanceTimersByTimeAsync(150);
+    link.remove();
+    await vi.advanceTimersByTimeAsync(150);
+    expect(sentTexts(translate)).toEqual(['Short post']);
+
+    document.querySelector('em')!.firstChild!.nodeValue = 'post expanded in full';
+    await Promise.resolve();
+    expect(translations()).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(translator.getState()).toBe('original');
+    expect(sentTexts(translate)).toEqual(['Short post', 'Short post expanded in full']);
+    expect(translations()[0]?.textContent).toBe('[zh] Short post expanded in full');
+  });
+
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it.each(['append', 'replace'] as const)('replaces a page translation with the full expanded text (%s)', async (change) => {
+    document.body.innerHTML = '<div data-testid="tweetText">Short post</div>';
+    const { translator, translate } = setup({ hostname: 'x.com' });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(translations()[0]?.textContent).toBe('[zh] Short post');
+
+    const post = document.querySelector('div')!;
+    if (change === 'append') post.append(' expanded in full');
+    else post.replaceChildren('Short post expanded in full');
+    await Promise.resolve();
+    expect(translations()).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(sentTexts(translate)).toEqual(['Short post', 'Short post expanded in full']);
+    expect(translations().map((node) => node.textContent)).toEqual(['[zh] Short post expanded in full']);
+  });
+});
+
+describe('X expansion races and handled results', () => {
+  it('keeps the expanded translation when the old result arrives last', async () => {
+    document.body.innerHTML = '<div data-testid="tweetText">Short post</div>';
+    let finish!: () => void;
+    const translate = echoService().mockImplementationOnce((request) => new Promise((resolve) => {
+      finish = () => resolve(Object.fromEntries(request.paragraphs.map((p) => [p.id, 'Stale translation'])));
+    }));
+    const { translator } = setup({ hostname: 'x.com', translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(100);
+    document.querySelector('div')!.append(' expanded');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(translations().map((node) => node.textContent)).toEqual(['[zh] Short post expanded']);
+    finish();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(translations().map((node) => node.textContent)).toEqual(['[zh] Short post expanded']);
+    expect(sentTexts(translate)).toEqual(['Short post', 'Short post expanded']);
+  });
+  it.each(['language-check', 'pending', 'unchanged', 'target-language'] as const)('restores during expansion from %s and ignores late work', async (initial) => {
+    const source = initial === 'target-language' ? '短文' : 'Short post';
+    document.body.innerHTML = `<div data-testid="tweetText">${source}</div>`;
+    const finishChecks: (() => void)[] = [];
+    const detector: LanguageDetector = initial === 'language-check' ? {
+      detect: () => new Promise((resolve) => {
+        finishChecks.push(() => resolve({ language: 'en', reliable: true }));
+      }),
+    } : fakeDetector;
+    const finishBatches: (() => void)[] = [];
+    const translate = vi.fn((request: TranslateRequest): Promise<TranslateResponse> => new Promise((resolve) => {
+      finishBatches.push(() => resolve(Object.fromEntries(request.paragraphs.map((p) => [p.id, '[zh] late result']))));
+    }));
+    if (initial === 'unchanged') translate.mockImplementationOnce(async (request) =>
+      Object.fromEntries(request.paragraphs.map((p) => [p.id, p.text])),
+    );
+    const { translator } = setup({ hostname: 'x.com', translate, detector, settings: { ...withKey, displayMode: 'translationOnly' } });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(100);
+    document.querySelector('div')!.replaceChildren('Full expanded post');
+    await vi.advanceTimersByTimeAsync(300);
+    await translator.toggle();
+    const restored = '<div data-testid="tweetText">Full expanded post</div>';
+    expect(document.body.innerHTML).toBe(restored);
+    for (const finish of finishChecks) finish();
+    for (const finish of finishBatches) finish();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(document.body.innerHTML).toBe(restored);
+    expect(document.querySelector('[data-bilingual-web-stylesheet]')).toBeNull();
+    expect(document.documentElement.hasAttribute('data-bilingual-web-mode')).toBe(false);
+    const calls = translate.mock.calls.length;
+    document.querySelector('div')!.append(' changed after restore');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(translate).toHaveBeenCalledTimes(calls);
+  });
+  it.each(['unchanged', 'target-language'] as const)('translates expanded text after the first text was %s', async (initial) => {
+    const source = initial === 'unchanged' ? 'Short post' : '短文';
+    document.body.innerHTML = `<div data-testid="tweetText">${source}</div>`;
+    const translate = echoService();
+    if (initial === 'unchanged') translate.mockImplementationOnce(async (request) =>
+      Object.fromEntries(request.paragraphs.map((p) => [p.id, p.text])),
+    );
+    const { translator } = setup({ hostname: 'x.com', translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(translations()).toHaveLength(0);
+    expect(sentTexts(translate)).toEqual(initial === 'unchanged' ? ['Short post'] : []);
+    document.querySelector('div')!.replaceChildren('Full English post expanded');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(sentTexts(translate)).toEqual(initial === 'unchanged' ? ['Short post', 'Full English post expanded'] : ['Full English post expanded']);
+    expect(translations().map((node) => node.textContent)).toEqual(['[zh] Full English post expanded']);
+  });
+  it.each(['success', 'failure'] as const)('ignores a stale pending %s and shows only the full translation', async (stale) => {
+    document.body.innerHTML = '<div data-testid="tweetText">Short post</div>';
+    let finish!: () => void;
+    const translate = echoService().mockImplementationOnce((request) => new Promise((resolve, reject) => {
+      finish = () => stale === 'failure' ? reject(new Error('offline')) :
+        resolve(Object.fromEntries(request.paragraphs.map((p) => [p.id, 'Stale translation'])));
+    }));
+    const { translator } = setup({ hostname: 'x.com', translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(100);
+    const post = document.querySelector('div')!;
+    post.append(' expanded');
+    await vi.advanceTimersByTimeAsync(0);
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(translations()).toHaveLength(0);
+    expect(errors()).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(sentTexts(translate)).toEqual(['Short post', 'Short post expanded']);
+    expect(translations().map((node) => node.textContent)).toEqual(['[zh] Short post expanded']);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(document.querySelector('[data-bilingual-web-pending]')).toBeNull();
+  });
+  it('drops superseded text still queued in the debounce before sending the full post once', async () => {
+    document.body.innerHTML = '<div data-testid="tweetText">Short post</div>';
+    const { translator, translate } = setup({ hostname: 'x.com' });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(50);
+    document.querySelector('div')!.append(' expanded');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(translate).toHaveBeenCalledTimes(1);
+    expect(sentTexts(translate)).toEqual(['Short post expanded']);
+    expect(translations().map((node) => node.textContent)).toEqual(['[zh] Short post expanded']);
+  });
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('sends only the full text when expansion happens during the first language check', async () => {
+    document.body.innerHTML = '<div data-testid="tweetText">Short post</div>';
+    let finishCheck!: () => void;
+    const detector: LanguageDetector = {
+      detect: vi.fn().mockImplementationOnce(() => new Promise((resolve) => {
+        finishCheck = () => resolve({ language: 'en', reliable: true });
+      })).mockResolvedValue({ language: 'en', reliable: true }),
+    };
+    const { translator, translate } = setup({ hostname: 'x.com', detector });
+    await translator.toggle();
+    scrollAllIntoView();
+    document.querySelector('div')!.append(' expanded in full');
+    await vi.advanceTimersByTimeAsync(0);
+    finishCheck();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(translate).toHaveBeenCalledTimes(1);
+    expect(sentTexts(translate)).toEqual(['Short post expanded in full']);
+    expect(translations().map((node) => node.textContent)).toEqual(['[zh] Short post expanded in full']);
+  });
 });
 
 describe('page regions', () => {

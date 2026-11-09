@@ -11,7 +11,7 @@ import {
 } from './paragraph-collector';
 import { failureMessage, messages } from './messages';
 import { isInSkippedPageRegion } from './page-regions';
-import { siteContentSelector } from './site-content';
+import { siteContentRules } from './site-content';
 import { createPageDisplay, type DisplayOptions } from './page-display';
 import {
   siteRuleFor,
@@ -68,8 +68,8 @@ const EDITABLE_SELECTOR = 'input, textarea, select, [contenteditable]:not([conte
 
 /**
  * The translations on the page, from the page toggle and hover alike, from the first request until
- * restore. Every paragraph goes through it at most once, so hover and the page run never send the
- * same paragraph twice.
+ * restore. Every paragraph goes through it at most once, except changed post text on X, so hover
+ * and the page run share handled paragraphs rather than sending them twice.
  */
 interface Session {
   /** Sends `paragraph` unless it was already requested or is in the target language. */
@@ -88,6 +88,9 @@ interface PageRun {
 
 export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
   const { document } = deps;
+  const contentRules = siteContentRules(deps.hostname);
+  const isSiteExcluded = (element: Element) =>
+    !!contentRules && !!element.closest(contentRules.excludedSelector);
   let state: PageState = 'original';
   const stateListeners = new Set<(state: PageState) => void>();
   function setState(next: PageState) {
@@ -138,6 +141,9 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     // Ids live only in this Map, never in the DOM, so restore leaves the markup unchanged.
     const elements = new Map<string, Element>();
     const texts = new Map<Element, string>();
+    const targetLanguages = new Map<Element, string>();
+    const generations = new Map<Element, number>();
+    const shownTranslations = new Map<Element, Element>();
     // The inline error each paragraph currently shows, replaced by its next result.
     const shownErrors = new Map<Element, Element>();
     const pendingTimers = new Map<Element, ReturnType<typeof setTimeout>>();
@@ -153,6 +159,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       element.textContent = text;
       paragraph.append(element);
       inserted.add(element);
+      shownTranslations.set(paragraph, element);
     }
 
     /** Appends an inline error with a Retry button that calls `onRetry`. Returns the error element. */
@@ -235,6 +242,9 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     }
 
     async function translateBatch(batch: SourceParagraph[]) {
+      // A post may expand while its old text is still waiting in the debounce queue.
+      batch = batch.filter(({ id }) => elements.has(id));
+      if (ended || batch.length === 0) return;
       let translations: TranslateResponse;
       try {
         translations = await deps.translate({ title: document.title, paragraphs: batch });
@@ -278,22 +288,54 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       display.start(options);
     }
 
+    async function request({ element, text }: Paragraph, targetLanguage: string) {
+      if (texts.has(element)) return;
+      texts.set(element, text);
+      targetLanguages.set(element, targetLanguage);
+      const generation = (generations.get(element) ?? 0) + 1;
+      generations.set(element, generation);
+      if (await isInTargetLanguage(deps.detector, text, targetLanguage)) return;
+      if (ended || generations.get(element) !== generation) return;
+      // A hover translation follows the mode and style current when it is first sent.
+      if (settings) startDisplay(displayOptions(settings));
+      send(element);
+    }
+
+    // Session-scoped so hover-only translations follow expanded X posts too.
+    const changes = contentRules?.retranslateChangedText ? new MutationObserver((records) => {
+      if (ended) return;
+      for (const [element, previous] of texts) {
+        if (!element.closest(contentRules.selector) ||
+          !records.some((record) => element.contains(record.target))) continue;
+        const text = paragraphAt(element, isSiteExcluded)?.text ?? '';
+        if (text === previous) continue;
+        clearPending(element);
+        clearError(element);
+        const translation = shownTranslations.get(element);
+        if (translation) {
+          translation.remove();
+          inserted.delete(translation);
+          shownTranslations.delete(element);
+        }
+        display.unmarkTranslated(element);
+        for (const [id, requested] of elements) {
+          if (requested === element) elements.delete(id);
+        }
+        texts.delete(element);
+        void request({ element, text }, targetLanguages.get(element)!);
+      }
+    }) : undefined;
+    changes?.observe(document.body, { childList: true, characterData: true, subtree: true });
+
     return {
-      async request({ element, text }, targetLanguage) {
-        if (texts.has(element)) return;
-        texts.set(element, text);
-        if (await isInTargetLanguage(deps.detector, text, targetLanguage)) return;
-        if (ended) return;
-        // A hover translation follows the mode and style current when it is first sent.
-        if (settings) startDisplay(displayOptions(settings));
-        send(element);
-      },
+      request,
       startDisplay,
       updateDisplay(options) {
         if (displayStarted) display.update(options);
       },
       end() {
         ended = true;
+        changes?.disconnect();
         batcher.cancel();
         for (const timer of pendingTimers.values()) clearTimeout(timer);
         pendingTimers.clear();
@@ -309,9 +351,9 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
   function startPageRun(current: Session, targetLanguage: string, regions: PageSettings['translateRegions']): PageRun {
     let stopped = false;
     const texts = new Map<Element, string>();
-    const contentSelector = siteContentSelector(deps.hostname);
+    const contentSelector = contentRules?.selector;
     const skip = contentSelector
-      ? (element: Element) => !element.closest(contentSelector)
+      ? (element: Element) => !element.closest(contentSelector) || isSiteExcluded(element)
       : (element: Element) => isInSkippedPageRegion(element, regions);
 
     const observer = new IntersectionObserver(
@@ -391,7 +433,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     if (siteRule === undefined || siteRule === 'never') return;
     if (!settings?.hoverEnabled || !settings.hasApiKey) return;
     if (!(target instanceof Element)) return;
-    const paragraph = paragraphAt(target);
+    const paragraph = paragraphAt(target, isSiteExcluded);
     if (!paragraph) return;
     session ??= createSession();
     session.request(paragraph, settings.targetLanguage);
