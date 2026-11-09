@@ -122,14 +122,21 @@ The options page offers a fixed list, each shown as its name followed by its cod
 
 ### Paragraphs
 
-- The whole of `document.body` is walked; page-level regions are skipped during a page run (see Page regions). `<head>` is never walked.
+- Paragraphs are collected under `document.body`, restricted by the built-in site list where one applies (see Site content); on other sites, page-level regions are skipped during a page run (see Page regions). `<head>` is never walked.
 - A paragraph is an element from the fixed tag list `p, li, h1, h2, h3, h4, h5, h6, blockquote, dd, dt, td, th, figcaption, div` whose own text is non-empty after trimming. The list is fixed, not computed `display`.
 - Own text is the element's text nodes and inline descendants (`a`, `em`, `span`, …), excluding nested block-tag children and excluded contexts. Whitespace is collapsed. A nested block is its own paragraph, so an outer element's translation covers only its own text.
 - Excluded: anything inside `code`, `pre`, `script`, `style`, `.notranslate`, `[translate="no"]`, `input`, `textarea`, `select`, `[contenteditable]` (any value except `false`), and the extension's own inserted nodes. An element that itself matches is not collected, and excluded inline text (for example inline `code`) is left out of the surrounding paragraph's source text.
 
+### Site content
+
+- A built-in, storage-free list in code defines which content page translation collects on specific sites; it is not a setting and is not user-editable. Its only entry is X: `x.com`, `twitter.com`, and their subdomains (for example `mobile.x.com` and `www.twitter.com`). Matching requires the exact hostname or a `.` before the host suffix; lookalikes such as `notx.com` and `x.com.example.org` do not match.
+- On those hosts, only paragraphs whose element or ancestor matches `[data-testid="tweetText"]` are collected: main posts, replies, and quoted post text. Names, handles, timestamps, counts, and interface labels outside post text are never registered with the viewport observer or sent. Paragraph tags, own-text rules, and exclusions such as inline `code` stay unchanged.
+- This applies to the page toggle (popup and keyboard command), an `always` site rule, and content added later. The selector decides alone: `translateRegions` is ignored, so post text in a disabled sidebar is collected and non-post text in an enabled header is not. Sites outside the list keep their existing collection and page-region rules.
+- Hover translation is unaffected, including on X: a non-post paragraph can still be translated on demand.
+
 ### Page regions
 
-- Page translation skips page-level headers, footers, navigation, and sidebars by default. Regions are recognised only by semantic HTML or ARIA roles, never by class names, ids, or content-scoring heuristics:
+- On sites outside the built-in list (see Site content), page translation skips page-level headers, footers, navigation, and sidebars by default. Regions are recognised only by semantic HTML or ARIA roles, never by class names, ids, or content-scoring heuristics:
 
   | Setting | Region selector |
   |---|---|

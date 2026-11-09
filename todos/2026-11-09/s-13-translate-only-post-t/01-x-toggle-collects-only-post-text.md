@@ -1,4 +1,4 @@
-Status: ready_for_agent
+Status: completed
 # 01: Toggling translation on X collects only post text
 
 **What to build:** On x.com, twitter.com, and any subdomain of either (for example mobile.x.com), toggling page translation (popup button or `Alt+A`) sends only post text: the main post's text, each reply's text, and a quoted post's text, all inside `[data-testid="tweetText"]`. Display names, @handles, timestamps, view and engagement counts, and X's own labels are never collected or sent. On those sites the `translateRegions` switches do nothing: post text inside a page-level `aside` with Sidebar off is still sent, and non-post text inside an enabled region is still not sent. On every other hostname, including lookalikes such as `notx.com` and `x.com.example.org`, collection behaves exactly as today, region skip included.
@@ -11,12 +11,12 @@ Follow the Spec's **Site content module**, **Where it applies**, **Collection on
 
 **Blocked by:** None (can start immediately).
 
-- [ ] Site content module unit tests: `x.com`, `twitter.com`, `mobile.x.com`, `www.twitter.com` return `[data-testid="tweetText"]`; `notx.com`, `x.com.example.org`, `example.com`, `twitter.co` return `undefined`.
-- [ ] An X-like fixture (an `article` per post with display name, `@handle`, `time` in a link, view count, a `[role="group"]` of engagement buttons and counts, a "Show quoted post"-like label, a reply composer prompt, and `div[data-testid="tweetText"]` with spans, a link, and a hashtag; a main post, a reply, and a quoted post) toggled with `hostname: 'x.com'` sends exactly the three post texts to the `translate` stub and none of the name, handle, timestamp, counts, or labels.
-- [ ] The same fixture on `twitter.com` and `mobile.x.com` sends only post text; on `notx.com` and `x.com.example.org` it sends what it sends today (names and counts included).
-- [ ] On `x.com` with default settings, post text inside a page-level `aside` is sent; with `translateRegions.header: true`, a non-post paragraph inside a page-level `header` is not sent.
-- [ ] Existing page-translator and paragraph-collector tests pass unchanged (unlisted sites keep the region skip).
-- [ ] `docs/behavior.md` has the Site content subsection and the updated Paragraphs and Page regions lines.
+- [x] Site content module unit tests: `x.com`, `twitter.com`, `mobile.x.com`, `www.twitter.com` return `[data-testid="tweetText"]`; `notx.com`, `x.com.example.org`, `example.com`, `twitter.co` return `undefined`.
+- [x] An X-like fixture (an `article` per post with display name, `@handle`, `time` in a link, view count, a `[role="group"]` of engagement buttons and counts, a "Show quoted post"-like label, a reply composer prompt, and `div[data-testid="tweetText"]` with spans, a link, and a hashtag; a main post, a reply, and a quoted post) toggled with `hostname: 'x.com'` sends exactly the three post texts to the `translate` stub and none of the name, handle, timestamp, counts, or labels.
+- [x] The same fixture on `twitter.com` and `mobile.x.com` sends only post text; on `notx.com` and `x.com.example.org` it sends what it sends today (names and counts included).
+- [x] On `x.com` with default settings, post text inside a page-level `aside` is sent; with `translateRegions.header: true`, a non-post paragraph inside a page-level `header` is not sent.
+- [x] Existing page-translator and paragraph-collector tests pass unchanged (unlisted sites keep the region skip).
+- [x] `docs/behavior.md` has the Site content subsection and the updated Paragraphs and Page regions lines.
 
 **Validation:**
 - `pnpm test utils/site-content` — hostname matching, including subdomains and lookalikes.
@@ -28,3 +28,13 @@ Follow the Spec's **Site content module**, **Where it applies**, **Collection on
 - `pnpm check:zip` — the bundle builds and packages.
 
 ## Validation results
+
+- TDD seams are specified by the Spec: hostname-to-selector lookup and the page translator's DOM/viewport/translate boundary. The first lookup test failed because the module was absent, then passed; the X fixture failed with 39 observed paragraphs instead of 3, then passed after wiring the selector. Later hostname, region, nested-paragraph, and exclusion cases passed without extra production changes.
+- `pnpm test utils/site-content`: passed, 8 tests.
+- `pnpm test utils/page-translator`: passed, 139 tests.
+- `pnpm test utils/paragraph-collector`: passed, 36 tests.
+- `grep -n "Site content" docs/behavior.md`: passed; subsection and Paragraphs/Page regions references present.
+- `pnpm compile`: passed.
+- `pnpm test`: passed, 21 files / 397 tests.
+- `pnpm check:zip`: passed; valid Manifest V3 zip built.
+- Dynamic-content, always-rule, and hover regression coverage follows in Ticket 02.

@@ -11,6 +11,7 @@ import {
 } from './paragraph-collector';
 import { failureMessage, messages } from './messages';
 import { isInSkippedPageRegion } from './page-regions';
+import { siteContentSelector } from './site-content';
 import { createPageDisplay, type DisplayOptions } from './page-display';
 import {
   siteRuleFor,
@@ -295,7 +296,10 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
   function startPageRun(current: Session, targetLanguage: string, regions: PageSettings['translateRegions']): PageRun {
     let stopped = false;
     const texts = new Map<Element, string>();
-    const skip = (element: Element) => isInSkippedPageRegion(element, regions);
+    const contentSelector = siteContentSelector(deps.hostname);
+    const skip = contentSelector
+      ? (element: Element) => !element.closest(contentSelector)
+      : (element: Element) => isInSkippedPageRegion(element, regions);
 
     const observer = new IntersectionObserver(
       (entries) => {
