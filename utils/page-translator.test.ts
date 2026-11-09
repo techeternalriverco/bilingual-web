@@ -1267,6 +1267,68 @@ describe('translation line breaks', () => {
   );
 });
 
+describe('translation layout on every path', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it.each(['toggle', 'always', 'dynamic', 'hover', 'retry'] as const)(
+    'keeps line breaks and applies bilingual spacing live through %s',
+    async (path) => {
+      const markup = '<div data-testid="tweetText" style="white-space: pre-wrap; line-height: 24px">Headline<br>\nQuote.</div>';
+      document.body.innerHTML = path === 'dynamic' ? '' : markup;
+      const translate = echoService();
+      if (path === 'retry') {
+        translate.mockRejectedValueOnce(new TranslationFailure({ type: 'network' }));
+      }
+      const { translator, changeSettings } = setup({
+        translate,
+        hostname: 'x.com',
+        settings: {
+          ...withKey,
+          siteRules: path === 'always' ? { 'x.com': 'always' } : {},
+        },
+      });
+      await translator.ready;
+      if (path === 'hover') {
+        movePointer(document.querySelector('div')!, 'shift');
+      } else {
+        if (path !== 'always') await translator.toggle();
+        if (path === 'dynamic') {
+          document.body.innerHTML = markup;
+          await vi.advanceTimersByTimeAsync(0);
+        }
+        scrollAllIntoView();
+      }
+      await vi.advanceTimersByTimeAsync(1000);
+      if (path === 'retry') {
+        expect(errors()).toHaveLength(1);
+        expect(getComputedStyle(errors()[0]!).marginTop).toBe('0px');
+        errors()[0]!.querySelector('button')!.click();
+        await vi.advanceTimersByTimeAsync(1000);
+      }
+
+      expect(sentTexts(translate)).toEqual(path === 'retry'
+        ? ['Headline\n\nQuote.', 'Headline\n\nQuote.'] : ['Headline\n\nQuote.']);
+      const translation = translations()[0]!;
+      expect(translations()).toHaveLength(1);
+      expect(translation.textContent).toBe('[zh] Headline\n\nQuote.');
+      expect(getComputedStyle(translation).whiteSpace).toBe('pre-line');
+      expect(getComputedStyle(translation).marginTop).toBe('24px');
+
+      changeSettings({ displayMode: 'translationOnly' });
+      expect(getComputedStyle(translation).marginTop).toBe('0px');
+      changeSettings({ displayMode: 'bilingual' });
+      expect(getComputedStyle(translation).marginTop).toBe('24px');
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(translate).toHaveBeenCalledTimes(path === 'retry' ? 2 : 1);
+      if (path === 'hover') await translator.toggle();
+      await translator.toggle();
+      expect(document.body.innerHTML).toBe(markup);
+      expect(document.querySelector('[data-bilingual-web-stylesheet]')).toBeNull();
+    },
+  );
+});
+
 describe('display mode', () => {
   const translationOnly: PageSettings = { ...withKey, displayMode: 'translationOnly' };
 
