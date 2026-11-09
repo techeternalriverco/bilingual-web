@@ -33,8 +33,10 @@ function setup(initial: Partial<PageSettings> = {}, read?: () => Promise<PageSet
   const handle = createFloatingButton({
     document, translator, getSettings, watchSettings, openOptions, saveFloatingButtonTop, signal: controller.signal,
   });
-  handle.button.setPointerCapture = vi.fn();
-  handle.button.releasePointerCapture = vi.fn();
+  let capturedPointer: number | undefined;
+  handle.button.setPointerCapture = vi.fn(id => { capturedPointer = id; });
+  handle.button.releasePointerCapture = vi.fn(() => { capturedPointer = undefined; });
+  handle.button.hasPointerCapture = vi.fn(id => capturedPointer === id);
   return {
     ...handle, translator, translate, controller, openOptions, getSettings, sendMessage,
     changeSettings(changes: Partial<PageSettings>) {
@@ -68,6 +70,47 @@ function pointerClick(button: HTMLButtonElement) {
 }
 
 describe('floating button', () => {
+  it.each(['settings', 'fullscreen'] as const)('cancels without saving when %s hides the host mid-drag, then allows positioning and new drags', async (reason) => {
+    const { button, wrapper, translator, changeSettings, sendMessage } = setup();
+    await translator.ready;
+    let fullscreen: Element | null = null;
+    if (reason === 'fullscreen') {
+      Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => fullscreen });
+    }
+    pointer(button, 'pointerdown', 384);
+    pointer(button, 'pointermove', 484);
+    if (reason === 'settings') changeSettings({ floatingButtonEnabled: false, floatingButtonTop: 0.75 });
+    else {
+      changeSettings({ floatingButtonTop: 0.75 });
+      fullscreen = document.body;
+      document.dispatchEvent(new Event('fullscreenchange'));
+    }
+    expect(host()).toBeNull();
+    expect(button).not.toHaveClass('dragging');
+    expect(button.releasePointerCapture).toHaveBeenCalledWith(1);
+    expect(sendMessage).not.toHaveBeenCalled();
+    if (reason === 'settings') changeSettings({ floatingButtonEnabled: true });
+    else {
+      fullscreen = null;
+      document.dispatchEvent(new Event('fullscreenchange'));
+    }
+    expect(host()).not.toBeNull();
+    expect(wrapper.style.top).toBe('556px');
+    pointer(button, 'pointermove', 584);
+    expect(wrapper.style.top).toBe('556px');
+    vi.stubGlobal('innerHeight', 1000);
+    window.dispatchEvent(new Event('resize'));
+    expect(wrapper.style.top).toBe('730px');
+    changeSettings({ floatingButtonTop: 0.5 });
+    expect(wrapper.style.top).toBe('480px');
+    pointer(button, 'pointerdown', 500);
+    pointer(button, 'pointermove', 600);
+    expect(wrapper.style.top).toBe('580px');
+    expect(sendMessage).not.toHaveBeenCalled();
+    pointer(button, 'pointerup', 600);
+    pointerClick(button);
+    expect(sendMessage).toHaveBeenCalledExactlyOnceWith({ type: 'saveFloatingButtonTop', top: 0.6 });
+  });
   it.each([3, 4])('treats %s px of vertical movement as a click without saving', async (delta) => {
     const { button, wrapper, translator, sendMessage } = setup();
     await translator.ready;

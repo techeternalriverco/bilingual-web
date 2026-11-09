@@ -42,3 +42,10 @@ Testing notes (from the Spec): drive `createFloatingButton` in jsdom with `Point
 - `pnpm check:zip`: passed; valid Manifest V3 package.
 - Manual Chrome checks remain untested as scheduled after merge; recorded in `backlog/backlog.jsonl` as `2026-11-09-s-17-drag-the-floating-but-01`. jsdom cannot verify native pointer capture, real click synthesis, or layout hit testing.
 - Non-blocking save-feedback gap recorded as `2026-11-09-s-17-drag-the-floating-but-02`; no new error UI is required by this Spec.
+
+**Review round 1:**
+- Fixed the stuck gesture when fullscreen or a visibility settings push removes the host mid-drag. Cancellation clears gesture/click-suppression state, releases capture only while held, and applies the latest deferred position without saving.
+- Added regression cases for both hiding paths, remounting, harmless unpressed movement, resize/settings updates, and a fresh successful drag. Both cases failed before the fix and pass now.
+- Named the 4 px threshold `DRAG_THRESHOLD`. Other non-blocking review observations are recorded in backlog records `2026-11-09-s-17-drag-the-floating-but-03` through `-06`.
+- Independent Validator (`result:validate-drag#2`): `pnpm compile`, targeted floating-button tests (48), full suite (495 across 22 files), and `pnpm check:zip` all exited 0. No code edits by the Validator.
+- Real Chrome checks remain deferred and tracked by backlog record `2026-11-09-s-17-drag-the-floating-but-01`.
