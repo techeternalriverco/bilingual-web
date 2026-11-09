@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 02: A blank line separates body paragraphs from their translations in bilingual mode
 
 **What to build:** In bilingual mode, the translation of a `p`, `div`, `blockquote`, or `figcaption` paragraph starts one blank line (about one line height) below its original, so the reader can see where the original ends. Translations of `li`, `td`, `th`, `dt`, `dd`, and `h1`–`h6` keep their current tight spacing, translation-only mode adds no gap, spinners and inline errors keep their spacing, and switching the mode applies the change live. Restore leaves no trace.

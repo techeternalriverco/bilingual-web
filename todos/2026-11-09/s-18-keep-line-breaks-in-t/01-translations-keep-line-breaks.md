@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 01: Translations keep the original's displayed line breaks
 
 **What to build:** A paragraph whose page shows line breaks (every `<br>`, and every newline inside text whose computed `white-space` preserves newlines, such as an X post) is sent for translation with those breaks as `\n`, including blank lines. The prompt asks the model to keep them, and the inserted translation shows the line breaks it was returned with, as one block after the whole original. Newlines the page collapses into spaces (ordinary HTML source formatting) still become spaces, so a paragraph with no displayed line breaks sends exactly today's text. This works on every translation path (toggle, `always`, content added later, hover, Retry), and restore still leaves the page unchanged.
