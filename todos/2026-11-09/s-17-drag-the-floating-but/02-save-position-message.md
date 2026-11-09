@@ -1,4 +1,4 @@
-Status: ready_for_agent
+Status: completed
 # 02: Pages save the button position through the background
 
 **What to build:** A content script can ask the background to store a new floating button position, and every open tab then receives it through the existing settings push. The background accepts only this one field from pages, validates and clamps it, and never changes any other setting.
@@ -13,16 +13,23 @@ Follow the Spec's Implementation Decisions exactly:
 
 **Blocked by:** 01: The floating button sits at the stored vertical position.
 
-- [ ] The content-side helper sends `{ type: 'saveFloatingButtonTop', top }`.
-- [ ] The background listener saves a valid value as `{ floatingButtonTop: top }` and nothing else.
-- [ ] It clamps an out-of-range finite value (e.g. `-0.3` → `0`, `1.7` → `1`).
-- [ ] It ignores a non-number, `NaN`, or `Infinity` and calls `saveSettings` not at all.
-- [ ] It ignores other message types.
-- [ ] `utils/content-imports.test.ts` stays green; the background wires the listener.
-- [ ] `docs/behavior.md` Settings access describes the page-originated write.
+- [x] The content-side helper sends `{ type: 'saveFloatingButtonTop', top }`.
+- [x] The background listener saves a valid value as `{ floatingButtonTop: top }` and nothing else.
+- [x] It clamps an out-of-range finite value (e.g. `-0.3` → `0`, `1.7` → `1`).
+- [x] It ignores a non-number, `NaN`, or `Infinity` and calls `saveSettings` not at all.
+- [x] It ignores other message types.
+- [x] `utils/content-imports.test.ts` stays green; the background wires the listener.
+- [x] `docs/behavior.md` Settings access describes the page-originated write.
 
 **Validation:**
 - `pnpm compile` — type check passes.
 - `pnpm test utils/messaging.test.ts utils/background.test.ts utils/content-imports.test.ts` — listener, helper, wiring, and import-boundary tests pass.
 - `pnpm test` — the full suite passes.
 - `pnpm check:zip` — the bundle builds and packages.
+
+**Validation results:**
+- TDD seam: runtime messages and background startup, as agreed in the Spec. Observed red-to-green for the save request, clamping, invalid-value rejection, and startup wiring.
+- `pnpm compile`: passed.
+- Targeted messaging/background/import-boundary checks: 74 tests passed.
+- `pnpm test`: 476 tests passed across 22 files.
+- `pnpm check:zip`: passed; valid Manifest V3 package.

@@ -3,7 +3,7 @@ import { browser } from 'wxt/browser';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { TOGGLE_COMMAND } from './commands';
 import background from '@/entrypoints/background';
-import { requestPageSettings, requestTranslation } from '@/utils/messaging';
+import { requestPageSettings, requestTranslation, saveFloatingButtonTop } from '@/utils/messaging';
 import { saveSettings } from '@/utils/settings';
 
 beforeEach(() => {
@@ -12,6 +12,23 @@ beforeEach(() => {
 });
 
 describe('background startup', () => {
+  it('persists a page-originated position and pushes it to every tab without changing other settings', async () => {
+    await saveSettings({ apiKey: 'sk-or-secret', targetLanguage: 'de' });
+    await fakeBrowser.windows.create({ focused: true });
+    const first = await fakeBrowser.tabs.create({ url: 'https://example.com' });
+    const second = await fakeBrowser.tabs.create({ url: 'https://other.example' });
+    const send = vi.spyOn(browser.tabs, 'sendMessage').mockResolvedValue(undefined);
+    background.main();
+    await saveFloatingButtonTop(0.2);
+    const settings = await requestPageSettings();
+    expect(settings).toMatchObject({ floatingButtonTop: 0.2, targetLanguage: 'de', hasApiKey: true });
+    await vi.waitFor(() => {
+      for (const tab of [first, second]) expect(send).toHaveBeenCalledWith(tab.id, {
+        type: 'pageSettingsChanged', settings,
+      });
+    });
+    expect(settings).not.toHaveProperty('apiKey');
+  });
   it('registers the content-script setup action', async () => {
     const open = vi.spyOn(browser.runtime, 'openOptionsPage').mockResolvedValue();
     background.main();

@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   getActiveTabPage,
   listenForOpenOptionsPage,
+  listenForSaveFloatingButtonTop,
+  saveFloatingButtonTop,
   requestOpenOptionsPage,
   listenForPageSettings,
   requestPageSettings,
@@ -27,6 +29,30 @@ async function openTab(url: string) {
 const request = { title: 'Title', paragraphs: [{ id: '0', text: 'Hello.' }] };
 
 describe('runtime messages', () => {
+  it.each([[-0.3, 0], [1.7, 1]])('clamps a saved position %s to %s and ignores extra settings', async (top, expected) => {
+    const save = vi.fn(async () => {});
+    listenForSaveFloatingButtonTop({ saveSettings: save });
+    await browser.runtime.sendMessage({ type: 'saveFloatingButtonTop', top, apiKey: 'ignored', floatingButtonEnabled: false });
+    expect(save).toHaveBeenCalledExactlyOnceWith({ floatingButtonTop: expected });
+  });
+  it.each(['0.2', null, undefined, NaN, Infinity, -Infinity])('ignores an invalid saved position %s', async (top) => {
+    const save = vi.fn(async () => {});
+    listenForSaveFloatingButtonTop({ saveSettings: save });
+    await browser.runtime.sendMessage({ type: 'saveFloatingButtonTop', top }).catch(() => {});
+    expect(save).not.toHaveBeenCalled();
+  });
+  it('ignores unrelated position message types', async () => {
+    const save = vi.fn(async () => {});
+    listenForSaveFloatingButtonTop({ saveSettings: save });
+    await browser.runtime.sendMessage({ type: 'saveSettings', top: 0.2 }).catch(() => {});
+    expect(save).not.toHaveBeenCalled();
+  });
+  it('sends a page-originated position save through the background', async () => {
+    const save = vi.fn(async () => {});
+    listenForSaveFloatingButtonTop({ saveSettings: save });
+    await saveFloatingButtonTop(0.2);
+    expect(save).toHaveBeenCalledExactlyOnceWith({ floatingButtonTop: 0.2 });
+  });
   it('opens options through a content-to-background message', async () => {
     const open = vi.spyOn(browser.runtime, 'openOptionsPage').mockResolvedValue();
     listenForOpenOptionsPage();
