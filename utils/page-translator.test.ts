@@ -193,6 +193,67 @@ function xThread(): string {
 }
 
 describe('site content', () => {
+  it('hover-translates an X display name and keeps it without resending on toggle', async () => {
+    document.body.innerHTML = xPost('Main');
+    const original = document.body.innerHTML;
+    const { translator, translate } = setup({ hostname: 'x.com' });
+    await translator.ready;
+    movePointer(document.querySelector('article > div')!);
+    pressModifier('shift');
+    await vi.waitFor(() => expect(sentTexts(translate)).toEqual(['Display Name']));
+    const hovered = translations()[0];
+    expect(translator.getState()).toBe('original');
+
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(sentTexts(translate)).toEqual([
+      'Display Name', 'Main post link #topic',
+    ]));
+    expect(translations()[0]).toBe(hovered);
+    await settle();
+    scrollAllIntoView();
+    expect(sentTexts(translate)).toEqual(['Display Name', 'Main post link #topic']);
+
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+
+  it('auto-starts an always rule on X with only post text', async () => {
+    document.body.innerHTML = xThread();
+    const { translator, translate } = setup({
+      hostname: 'x.com',
+      settings: { ...withKey, siteRules: { 'x.com': 'always' } },
+    });
+    await translator.ready;
+    expect(translator.getState()).toBe('translated');
+    expect(translator.getSiteRule()).toBe('always');
+    expect([...currentObserver()!.observed]).toEqual([
+      ...document.querySelectorAll('[data-testid="tweetText"]'),
+    ]);
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(sentTexts(translate)).toEqual([
+      'Main post link #topic', 'Quoted post link #topic', 'Reply post link #topic',
+    ]));
+  });
+
+  it('collects only post text in articles appended after the X toggle', async () => {
+    document.body.innerHTML = xPost('Main');
+    const { translator, translate } = setup({ hostname: 'x.com' });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(sentTexts(translate)).toEqual(['Main post link #topic']));
+
+    document.body.insertAdjacentHTML('beforeend', xPost('Later reply'));
+    await settle();
+    expect([...currentObserver()!.observed]).toEqual([
+      document.querySelectorAll('[data-testid="tweetText"]')[1],
+    ]);
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(sentTexts(translate)).toEqual([
+      'Main post link #topic', 'Later reply post link #topic',
+    ]));
+  });
+
   it.each(['x.com', 'twitter.com', 'mobile.x.com', 'www.twitter.com'])(
     'collects and translates only main, quoted, and reply post text on %s',
     async (hostname) => {

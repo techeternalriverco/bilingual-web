@@ -89,7 +89,7 @@ The options page offers a fixed list, each shown as its name followed by its cod
 ### Dynamic content
 
 - While the page is translated, a `MutationObserver` on `document.body` picks up content added later (infinite scroll, SPA navigation). It is not active while the page shows the original.
-- Added subtrees go through the same paragraph rules (tag list, own text, exclusions), the page-region skip from the run's snapshot, and the same viewport gating and target-language skip as the initial page. A paragraph already watched is not watched twice.
+- Added subtrees go through the same paragraph rules (tag list, own text, exclusions), the site-content filter (see Site content) or, on unlisted sites, the page-region skip from the run's snapshot, and the same viewport gating and target-language skip as the initial page. A paragraph already watched is not watched twice.
 - The extension's own inserted translations, errors, and spinners are never collected, so inserting them does not retrigger collection.
 - Restore stops the `MutationObserver` together with the viewport observer, so content added after restore is ignored.
 
@@ -221,7 +221,7 @@ The options page offers a fixed list, each shown as its name followed by its cod
 - The paragraph is the nearest block-tag element containing the pointer, by the tag list, own text, and exclusions, ignoring page regions. Over excluded content (for example inline `code`, an `input`, or `.notranslate`) or over the extension's own translations, errors, and spinners, nothing is sent.
 - A hover paragraph takes the same path as page translation: key gate (no key, nothing is sent), target-language skip, the 100 ms batcher, the cache, rendering in the current display mode and style, and inline errors with Retry.
 - A paragraph is sent at most once: hovering a paragraph already translated, pending, or showing an error (by hover or by the page toggle) sends nothing. Use Retry on an error.
-- Hover translations do not change the page state: the page still counts as showing the original, so the popup reads "Translate page". Toggling then translates the rest of the page except skipped page-level regions and never re-sends a hover-translated paragraph.
+- Hover translations do not change the page state: the page still counts as showing the original, so the popup reads "Translate page". Toggling then translates the rest of the eligible page content, following the built-in site-content rule (see Site content) or, on unlisted sites, skipping disabled page-level regions; it keeps hover translations and never re-sends a hover-translated paragraph.
 - Restore removes every inserted translation, error, and spinner, hover ones included, with the display attributes and stylesheet, so the page is byte-for-byte as before (see Insertion and restore). A hover result that arrives after restore inserts nothing. With no API key, a toggle on a page holding hover translations removes them, since nothing can be sent to translate the rest.
 
 ### Site rules
