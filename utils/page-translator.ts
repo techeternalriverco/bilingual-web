@@ -142,6 +142,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     const elements = new Map<string, Element>();
     const texts = new Map<Element, string>();
     const targetLanguages = new Map<Element, string>();
+    const generations = new Map<Element, number>();
     const shownTranslations = new Map<Element, Element>();
     // The inline error each paragraph currently shows, replaced by its next result.
     const shownErrors = new Map<Element, Element>();
@@ -241,6 +242,9 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     }
 
     async function translateBatch(batch: SourceParagraph[]) {
+      // A post may expand while its old text is still waiting in the debounce queue.
+      batch = batch.filter(({ id }) => elements.has(id));
+      if (ended || batch.length === 0) return;
       let translations: TranslateResponse;
       try {
         translations = await deps.translate({ title: document.title, paragraphs: batch });
@@ -288,8 +292,10 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       if (texts.has(element)) return;
       texts.set(element, text);
       targetLanguages.set(element, targetLanguage);
+      const generation = (generations.get(element) ?? 0) + 1;
+      generations.set(element, generation);
       if (await isInTargetLanguage(deps.detector, text, targetLanguage)) return;
-      if (ended) return;
+      if (ended || generations.get(element) !== generation) return;
       // A hover translation follows the mode and style current when it is first sent.
       if (settings) startDisplay(displayOptions(settings));
       send(element);
