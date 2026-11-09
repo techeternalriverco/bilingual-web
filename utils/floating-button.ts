@@ -142,8 +142,10 @@ export function createFloatingButton(deps: FloatingButtonDeps): { button: HTMLBu
   document.defaultView?.addEventListener('blur', clearNear, { signal });
   document.addEventListener('pointermove', (event) => {
     if (!host.isConnected) return;
-    // Fixed positioning uses the layout viewport, excluding classic scrollbars.
-    const { clientWidth, clientHeight } = document.documentElement;
+    // CSSOM exposes the scrollbar-free viewport on body in quirks mode, root otherwise.
+    const viewport = document.compatMode === 'BackCompat'
+      ? document.body ?? document.documentElement : document.documentElement;
+    const { clientWidth, clientHeight } = viewport;
     const inViewport = event.clientX >= 0 && event.clientX <= clientWidth
       && event.clientY >= 0 && event.clientY <= clientHeight;
     const dx = Math.max(clientWidth - BUTTON_SIZE / 2 - event.clientX, 0);

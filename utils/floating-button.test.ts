@@ -54,6 +54,38 @@ afterEach(() => {
 });
 
 describe('floating button', () => {
+  it('falls back to the root viewport if a quirks-mode body is temporarily absent', async () => {
+    vi.spyOn(document, 'compatMode', 'get').mockReturnValue('BackCompat');
+    const { button, translator } = setup();
+    await translator.ready;
+    const body = document.body;
+    body.remove();
+    try {
+      document.dispatchEvent(new MouseEvent('pointermove', {
+        clientX: window.innerWidth - 60, clientY: window.innerHeight / 2,
+      }));
+      expect(button).toHaveClass('near');
+    } finally {
+      document.documentElement.insertBefore(body, host());
+    }
+  });
+  it('uses the body viewport for proximity on a long quirks-mode page', async () => {
+    vi.spyOn(document, 'compatMode', 'get').mockReturnValue('BackCompat');
+    vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1200);
+    vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(5000);
+    vi.spyOn(document.body, 'clientWidth', 'get').mockReturnValue(1009);
+    vi.spyOn(document.body, 'clientHeight', 'get').mockReturnValue(600);
+    const { button, translator } = setup();
+    await translator.ready;
+    document.dispatchEvent(new MouseEvent('pointermove', { clientX: 941, clientY: 300 }));
+    expect(button).toHaveClass('near');
+    document.dispatchEvent(new MouseEvent('pointermove', { clientX: 940, clientY: 300 }));
+    expect(button).not.toHaveClass('near');
+    document.dispatchEvent(new MouseEvent('pointermove', { clientX: 1000, clientY: 368 }));
+    expect(button).toHaveClass('near');
+    document.dispatchEvent(new MouseEvent('pointermove', { clientX: 1000, clientY: 369 }));
+    expect(button).not.toHaveClass('near');
+  });
   it.each(['pointerout', 'mouseout', 'blur'] as const)('returns to idle on %s and detaches leave tracking on abort', async (type) => {
     const { button, translator, controller } = setup();
     await translator.ready;

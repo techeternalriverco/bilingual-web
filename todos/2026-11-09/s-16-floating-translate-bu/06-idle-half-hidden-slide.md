@@ -22,6 +22,8 @@ Follow the Spec's Implementation Decisions exactly:
 
 **Review round 1 fixes:** Reproduced both findings with failing tests before changing code. Proximity now uses `document.documentElement.clientWidth/clientHeight`, with exact 48 px boundaries and scrollbar exclusion covered. Document `pointerout`/`mouseout` with a null related target and window `blur` clear proximity; interior transitions retain it and abort removes all three listeners. `pnpm compile`, `pnpm test utils/floating-button.test.ts` (22 tests), `pnpm test` (452 tests), and `pnpm check:zip` all passed. Classic-scrollbar rendering and window-leave behavior in real Chrome remain manual follow-ups.
 
+**Review round 2 fix:** Reproduced the quirks-mode regression red with `BackCompat`, a 5000 px root height, and a 600 px body viewport. Proximity now uses the CSSOM viewport element (body in quirks mode, root in standards mode), falling back to root when body is absent. Tests cover exact horizontal/vertical 48 px boundaries in quirks mode and the missing-body fallback. `pnpm compile`, `pnpm test utils/floating-button.test.ts` (24 tests), `pnpm test` (454 tests), and `pnpm check:zip` all passed. Real Chrome quirks-mode rendering remains a manual follow-up.
+
 **Validation:**
 - `pnpm compile` — type check passes.
 - `pnpm test utils/floating-button.test.ts` — near/far, click-through, stylesheet, and abort tests pass in jsdom.
