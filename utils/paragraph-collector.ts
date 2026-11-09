@@ -57,7 +57,7 @@ function normalize(text: string): string {
 function isVerbatim(element: HTMLAnchorElement, text: string): boolean {
   const value = text.trim();
   return /^[@#＃$][\p{L}\p{N}_]+$/u.test(value) ||
-    (!/\s/.test(value) && /^(?:https?:\/\/|www\.|[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.[\p{L}]{2,}(?:[/:?#]|$))/iu.test(value)) ||
+    (!/\s/.test(value) && /^(?:https?:\/\/|www\.|[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.[\p{L}]{2,}(?:[/:?#…]|$))/iu.test(value)) ||
     value === element.getAttribute('href') || value === element.href;
 }
 
@@ -163,7 +163,7 @@ function toParagraphs(candidates: Element[], skip?: (element: Element) => boolea
     const items: InlineItem[] = [];
     const text = normalize(ownText(element, items, skip));
     const plainText = normalize(unmarkedText(text, items));
-    const hasOwnText = normalize(text.replace(/<\/?a\d+>|<e\d+\/>/g, ''));
+    const hasOwnText = normalize(text.replace(/<\/?a\d+>|<e\d+\/>/g, '')).length > 0;
     return hasOwnText ? [{ element, text, plainText, items }] : [];
   });
 }

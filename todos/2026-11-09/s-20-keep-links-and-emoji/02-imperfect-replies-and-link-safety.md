@@ -34,3 +34,13 @@ Follow the Spec's Implementation Decisions exactly:
 - `pnpm test`: 583 passed across 22 files.
 - `pnpm check:zip`: passed; valid Manifest V3 zip.
 - Documentation grep and `git diff --check`: passed. Independent review follows implementation.
+
+## Review round 1 validation
+
+- Truncated marker tokens no longer consume following words. Unsafe links now build the same content as safe links without an anchor, preserving emoji and hidden verbatim child spans. Observed each regression test fail before its fix.
+- `pnpm compile`: passed.
+- All Ticket-specific test files run together (collector, page translator, translation service, page display): 338 passed across 4 files.
+- `pnpm test`: 605 passed across 22 files.
+- `pnpm check:zip`: passed; valid Manifest V3 zip.
+- All four documentation grep commands and `git diff --check`: passed.
+- Retained marker-grammar and item-lookup/id-allocation duplication recorded as backlog `2026-11-09-s-20-keep-links-and-emoji-02` and `2026-11-09-s-20-keep-links-and-emoji-03`.

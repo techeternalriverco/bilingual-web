@@ -47,3 +47,13 @@ Follow the Spec's Implementation Decisions exactly:
 - `pnpm check:zip`: passed; valid Manifest V3 zip.
 - Documentation grep and `git diff --check`: passed.
 - Independent review is the next pipeline stage; no manual X verification in this Ticket.
+
+## Review round 1 validation
+
+- Truncated domain displays without a path (`example.com…`) now stay verbatim. Observed the added DOM test fail before the classification fix.
+- `pnpm compile`: passed.
+- All Ticket-specific test files run together (collector, page translator, translation service, page display): 338 passed across 4 files.
+- `pnpm test`: 605 passed across 22 files.
+- `pnpm check:zip`: passed; valid Manifest V3 zip.
+- All four documentation grep commands and `git diff --check`: passed.
+- Retained marker-grammar and item-lookup/id-allocation duplication recorded as backlog `2026-11-09-s-20-keep-links-and-emoji-02` and `2026-11-09-s-20-keep-links-and-emoji-03`.

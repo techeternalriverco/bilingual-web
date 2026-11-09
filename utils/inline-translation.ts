@@ -7,7 +7,10 @@ export function comparableText(text: string): string {
 
 /** Drops marker-like syntax only; other model-supplied HTML remains literal text. */
 function withoutMarkers(text: string): string {
-  return text.replace(/<\s*\/?\s*[aAeE](?:\d[^<>]*|[A-Z][^<>]*|\s+\d[^<>]*|\/?)(?:>|$)/g, '');
+  return text
+    .replace(/<\s*\/?\s*[aAeE](?:\d[^<>]*|[A-Z][^<>]*|\s+\d[^<>]*|\/?)>/g, '')
+    // Without a closing angle bracket, remove only the token, never the following words.
+    .replace(/<\s*\/?\s*[aAeE]\s*\d+\/?(?=\s|$)/g, '');
 }
 
 function isSafeLink(element: HTMLAnchorElement): boolean {
@@ -54,16 +57,7 @@ export function buildInlineTranslation(document: Document, text: string, items: 
     const item = items.find((item) => item.kind === 'link' && item.id === id);
     if (item?.kind === 'link' && !used.has(id)) {
       used.add(id);
-      if (!isSafeLink(item.element)) {
-        result.append(item.verbatim ? item.element.textContent ?? '' : withoutMarkers(match[2]!));
-        cursor = match.index! + match[0].length;
-        continue;
-      }
-      const link = document.createElement('a');
-      for (const attribute of ['href', 'target', 'rel', 'class']) {
-        const value = item.element.getAttribute(attribute);
-        if (value !== null) link.setAttribute(attribute, value);
-      }
+      const content = document.createDocumentFragment();
       if (item.verbatim) {
         for (const child of item.element.childNodes) {
           const clone = child.cloneNode(true);
@@ -71,12 +65,22 @@ export function buildInlineTranslation(document: Document, text: string, items: 
             clone.removeAttribute('id');
             for (const descendant of clone.querySelectorAll('[id]')) descendant.removeAttribute('id');
           }
-          link.append(clone);
+          content.append(clone);
         }
       } else {
-        appendText(link, match[2]!);
+        appendText(content, match[2]!);
       }
-      result.append(link);
+      if (isSafeLink(item.element)) {
+        const link = document.createElement('a');
+        for (const attribute of ['href', 'target', 'rel', 'class']) {
+          const value = item.element.getAttribute(attribute);
+          if (value !== null) link.setAttribute(attribute, value);
+        }
+        link.append(content);
+        result.append(link);
+      } else {
+        result.append(content);
+      }
     } else {
       appendText(result, match[2]!);
     }

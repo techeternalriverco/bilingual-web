@@ -151,7 +151,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     const inserted = new Set<Element>();
     // Ids live only in this Map, never in the DOM, so restore leaves the markup unchanged.
     const elements = new Map<string, Element>();
-    const paragraphs = new Map<Element, Paragraph>();
+    const paragraphsByElement = new Map<Element, Paragraph>();
     const targetLanguages = new Map<Element, string>();
     const generations = new Map<Element, number>();
     const shownTranslations = new Map<Element, Element>();
@@ -167,7 +167,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       const element = document.createElement('span');
       element.setAttribute(TRANSLATION_ATTRIBUTE, '');
       element.style.display = 'block';
-      element.append(buildInlineTranslation(document, text, paragraphs.get(paragraph)!.items));
+      element.append(buildInlineTranslation(document, text, paragraphsByElement.get(paragraph)!.items));
       paragraph.append(element);
       inserted.add(element);
       shownTranslations.set(paragraph, element);
@@ -241,7 +241,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       const id = String(nextId++);
       elements.set(id, element);
       startPending(element);
-      batcher.add({ id, text: paragraphs.get(element)!.text });
+      batcher.add({ id, text: paragraphsByElement.get(element)!.text });
     }
 
     /**
@@ -280,7 +280,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
           continue;
         }
         clearError(element);
-        if (comparableText(text) === comparableText(paragraphs.get(element)!.text)) {
+        if (comparableText(text) === comparableText(paragraphsByElement.get(element)!.text)) {
           clearPending(element);
           continue;
         }
@@ -301,8 +301,8 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
 
     async function request(paragraph: Paragraph, targetLanguage: string) {
       const { element, plainText } = paragraph;
-      if (paragraphs.has(element)) return;
-      paragraphs.set(element, snapshotParagraph(paragraph));
+      if (paragraphsByElement.has(element)) return;
+      paragraphsByElement.set(element, snapshotParagraph(paragraph));
       targetLanguages.set(element, targetLanguage);
       const generation = (generations.get(element) ?? 0) + 1;
       generations.set(element, generation);
@@ -316,7 +316,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     // Session-scoped so hover-only translations follow expanded X posts too.
     const changes = contentRules?.retranslateChangedText ? new MutationObserver((records) => {
       if (ended) return;
-      for (const [element, previous] of paragraphs) {
+      for (const [element, previous] of paragraphsByElement) {
         if (!element.closest(contentRules.selector) ||
           !records.some((record) => element.contains(record.target))) continue;
         const paragraph = paragraphAt(element, isSiteExcluded);
@@ -333,7 +333,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
         for (const [id, requested] of elements) {
           if (requested === element) elements.delete(id);
         }
-        paragraphs.delete(element);
+        paragraphsByElement.delete(element);
         if (paragraph) void request(paragraph, targetLanguages.get(element)!);
       }
     }) : undefined;

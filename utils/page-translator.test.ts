@@ -274,6 +274,53 @@ describe('inline emoji images', () => {
 });
 
 describe('imperfect inline replies', () => {
+  it('keeps unsafe verbatim children hidden and strips their ids without creating a link', async () => {
+    document.body.innerHTML = '<p>See <a href="javascript:alert(1)"><span id="scheme" style="display:none">javascript:</span><span id="label"><b id="nested">alert(1)</b></span></a>.</p>';
+    const translate = vi.fn(async (request: TranslateRequest) => ({ [request.paragraphs[0]!.id]: '查看<a1>改寫</a1>。' }));
+    const { translator } = setup({ translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    const inserted = translations()[0]!;
+    expect(inserted.querySelector('a')).toBeNull();
+    expect(inserted.querySelector('[id]')).toBeNull();
+    expect(inserted.querySelector('span')?.textContent).toBe('javascript:');
+    expect(getComputedStyle(inserted.querySelector('span')!).display).toBe('none');
+    expect(inserted.querySelector('b')?.textContent).toBe('alert(1)');
+  });
+
+  it('preserves emoji content inside an unsafe link without creating a live anchor', async () => {
+    document.body.innerHTML = '<p>Read <a href="javascript:alert(1)">the report <img id="emoji" src="/smile.png" alt="😀"></a>.</p>';
+    const translate = vi.fn(async (request: TranslateRequest) => ({ [request.paragraphs[0]!.id]: '閱讀<a1>報告<e1/></a1>。' }));
+    const { translator } = setup({ translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    const inserted = translations()[0]!;
+    expect(inserted.textContent).toBe('閱讀報告。');
+    expect(inserted.querySelector('a')).toBeNull();
+    expect(inserted.querySelector('img')?.getAttribute('src')).toBe('/smile.png');
+    expect(inserted.querySelector('img')?.getAttribute('alt')).toBe('😀');
+    expect(inserted.querySelector('[id]')).toBeNull();
+  });
+
+  it.each([
+    ['if x <a 3 then more text here', 'if x  then more text here'],
+    ['<a1 hello world', ' hello world'],
+    ['譯文 <e1/ followed by words', '譯文  followed by words'],
+    ['譯文 </a1 followed by words', '譯文  followed by words'],
+  ])('keeps words after a truncated marker: %s', async (reply, visible) => {
+    document.body.innerHTML = '<p>Read <a href="/report">the report</a>.</p>';
+    const translate = vi.fn(async (request: TranslateRequest) => ({ [request.paragraphs[0]!.id]: reply }));
+    const { translator } = setup({ translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    expect(translations()[0]!.textContent).toBe(visible);
+    expect(errors()).toHaveLength(0);
+    expect(translate).toHaveBeenCalledTimes(1);
+  });
+
   it.each(['javascript:alert(1)', 'data:text/html,hello', 'file:///etc/passwd', 'tel:123', 'javascript&#58;alert(1)'])('never copies unsafe %s links', async (href) => {
     document.body.innerHTML = `<p>Read <a href="${href}">the report</a> now.</p>`;
     const translate = vi.fn(async (request: TranslateRequest) => ({ [request.paragraphs[0]!.id]: '閱讀<a1>報告</a1>，<b>x</b>。' }));
@@ -321,7 +368,7 @@ describe('inline links', () => {
       .toEqual([['https://example.com/appendix', '看附錄'], ['https://example.com/report', '閱讀完整報告']]);
   });
 
-  it.each(['#AI', '＃台灣', '$AMD', 'https://example.com/path', 'www.example.com', 'github.com/foo…', '/profile'])('keeps %s verbatim even if rewritten', async (label) => {
+  it.each(['#AI', '＃台灣', '$AMD', 'https://example.com/path', 'www.example.com', 'github.com/foo…', 'example.com…', '/profile'])('keeps %s verbatim even if rewritten', async (label) => {
     document.body.innerHTML = `<p>Read <a href="/profile">${label}</a> today.</p>`;
     const translate = vi.fn(async (request: TranslateRequest) => ({ [request.paragraphs[0]!.id]: '今天讀<a1>改寫</a1>。' }));
     const { translator } = setup({ translate, detector: { detect: async () => ({ language: 'en', reliable: true }) } });
