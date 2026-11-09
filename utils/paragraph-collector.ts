@@ -91,10 +91,10 @@ export function collectParagraphsIncludingRoot(root: Element, skip?: (element: E
  * by the same rules as `collectParagraphs`, or undefined when `target` is in excluded content or
  * that block has no own text.
  */
-export function paragraphAt(target: Element): Paragraph | undefined {
-  if (target.closest(EXCLUDED_SELECTOR)) return undefined;
+export function paragraphAt(target: Element, skip?: (element: Element) => boolean): Paragraph | undefined {
+  if (target.closest(EXCLUDED_SELECTOR) || skip?.(target)) return undefined;
   const block = target.closest(BLOCK_SELECTOR);
-  return block ? toParagraphs([block])[0] : undefined;
+  return block ? toParagraphs([block], skip)[0] : undefined;
 }
 
 function toParagraphs(candidates: Element[], skip?: (element: Element) => boolean): Paragraph[] {

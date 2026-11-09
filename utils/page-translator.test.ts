@@ -236,6 +236,43 @@ function xThread(): string {
 }
 
 describe('site content', () => {
+  it.each(['x.com', 'example.com'])('applies the Show more hover exclusion only on X (%s)', async (hostname) => {
+    document.body.innerHTML = '<div data-testid="tweetText">Post text <span data-testid="tweet-text-show-more-link">Show more</span></div>';
+    const { translator, translate } = setup({ hostname });
+    await translator.ready;
+    movePointer(document.querySelector('span')!, 'shift');
+    await settle();
+    expect(sentTexts(translate)).toEqual(hostname === 'x.com' ? [] : ['Post text Show more']);
+    movePointer(document.querySelector('div')!, 'shift');
+    await settle();
+    expect(sentTexts(translate)).toEqual([hostname === 'x.com' ? 'Post text' : 'Post text Show more']);
+  });
+
+  it('keeps Show more markup eligible on non-X pages', async () => {
+    document.body.innerHTML = '<div data-testid="tweetText">Post <span data-testid="tweet-text-show-more-link">Show more</span></div><div data-testid="tweet-text-show-more-link">Show more</div>';
+    const { translator, translate } = setup();
+    await translator.toggle();
+    scrollAllIntoView();
+    await settle();
+    expect(sentTexts(translate)).toEqual(['Post Show more', 'Show more']);
+  });
+  it('excludes Show more inside and next to X post text, initially and when added later', async () => {
+    const post = '<div data-testid="tweetText">Post text <span data-testid="tweet-text-show-more-link"><div>Show more</div></span></div><div data-testid="tweet-text-show-more-link">Show more</div>';
+    document.body.innerHTML = post;
+    const { translator, translate } = setup({ hostname: 'x.com' });
+    await translator.toggle();
+    scrollAllIntoView();
+    await settle();
+    expect(sentTexts(translate)).toEqual(['Post text']);
+
+    const added = document.createElement('article');
+    added.innerHTML = post;
+    document.body.append(added);
+    await settle();
+    scrollAllIntoView();
+    await settle();
+    expect(sentTexts(translate)).toEqual(['Post text', 'Post text']);
+  });
   it('hover-translates an X display name and keeps it without resending on toggle', async () => {
     document.body.innerHTML = xPost('Main');
     const original = document.body.innerHTML;

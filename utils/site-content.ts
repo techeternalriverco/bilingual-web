@@ -1,11 +1,15 @@
 /** Built-in page content rules; not settings and never stored. */
 const SITE_CONTENT = [
-  { hosts: ['x.com', 'twitter.com'], selector: '[data-testid="tweetText"]' },
+  {
+    hosts: ['x.com', 'twitter.com'],
+    selector: '[data-testid="tweetText"]',
+    excludedSelector: '[data-testid="tweet-text-show-more-link"]',
+  },
 ];
 
-/** Returns the site's content selector, matching exact hosts and their subdomains only. */
-export function siteContentSelector(hostname: string): string | undefined {
+/** Returns the site's content rules, matching exact hosts and their subdomains only. */
+export function siteContentRules(hostname: string) {
   return SITE_CONTENT.find(({ hosts }) => hosts.some(
     (host) => hostname === host || hostname.endsWith(`.${host}`),
-  ))?.selector;
+  ));
 }

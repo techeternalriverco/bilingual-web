@@ -11,7 +11,7 @@ import {
 } from './paragraph-collector';
 import { failureMessage, messages } from './messages';
 import { isInSkippedPageRegion } from './page-regions';
-import { siteContentSelector } from './site-content';
+import { siteContentRules } from './site-content';
 import { createPageDisplay, type DisplayOptions } from './page-display';
 import {
   siteRuleFor,
@@ -88,6 +88,9 @@ interface PageRun {
 
 export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
   const { document } = deps;
+  const contentRules = siteContentRules(deps.hostname);
+  const isSiteExcluded = (element: Element) =>
+    !!contentRules && !!element.closest(contentRules.excludedSelector);
   let state: PageState = 'original';
   const stateListeners = new Set<(state: PageState) => void>();
   function setState(next: PageState) {
@@ -309,9 +312,9 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
   function startPageRun(current: Session, targetLanguage: string, regions: PageSettings['translateRegions']): PageRun {
     let stopped = false;
     const texts = new Map<Element, string>();
-    const contentSelector = siteContentSelector(deps.hostname);
+    const contentSelector = contentRules?.selector;
     const skip = contentSelector
-      ? (element: Element) => !element.closest(contentSelector)
+      ? (element: Element) => !element.closest(contentSelector) || isSiteExcluded(element)
       : (element: Element) => isInSkippedPageRegion(element, regions);
 
     const observer = new IntersectionObserver(
@@ -391,7 +394,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     if (siteRule === undefined || siteRule === 'never') return;
     if (!settings?.hoverEnabled || !settings.hasApiKey) return;
     if (!(target instanceof Element)) return;
-    const paragraph = paragraphAt(target);
+    const paragraph = paragraphAt(target, isSiteExcluded);
     if (!paragraph) return;
     session ??= createSession();
     session.request(paragraph, settings.targetLanguage);
