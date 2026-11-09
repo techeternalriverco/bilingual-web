@@ -8,6 +8,7 @@ const optionsUrl = browser.runtime.getURL('/options.html');
 
 export default function App() {
   const settings = useSettings();
+  const version = browser.runtime.getManifest().version;
 
   return (
     <main className="popup">
@@ -22,9 +23,12 @@ export default function App() {
       {settings && hasApiKey(settings) && (
         <ActivePageControls settings={settings} />
       )}
-      <a className="settings-link" href={optionsUrl} target="_blank" rel="noreferrer">
-        {messages.settingsLink}
-      </a>
+      <footer className="popup-footer">
+        <a className="settings-link" href={optionsUrl} target="_blank" rel="noreferrer">
+          {messages.settingsLink}
+        </a>
+        <span className="popup-version">{messages.popupVersion(version)}</span>
+      </footer>
     </main>
   );
 }

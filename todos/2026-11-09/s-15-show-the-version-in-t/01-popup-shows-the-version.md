@@ -1,4 +1,4 @@
-Status: ready_for_agent
+Status: completed
 # 01: The popup shows the loaded build's version in every state
 
 **What to build:** Opening the popup shows the version of the build Chrome has loaded as `v<version>` (for example `v0.2.0`), as quiet secondary text on the right of the popup's last row, with the "Settings" link on the left. The value is the manifest version Chrome reports, which WXT takes from `package.json`, so it matches the extension's card at `chrome://extensions`. It shows in every popup state: no API key, a key on a translatable page, a key on a page that is "Not available on this page", and before settings load. Nothing else in the popup moves or changes look.
@@ -16,13 +16,13 @@ Follow the Spec's Implementation Decisions exactly:
 
 **Blocked by:** None (can start immediately).
 
-- [ ] With the manifest stub returning `9.8.7`, the popup shows `v9.8.7`.
-- [ ] The version shows with no API key, with a key on a translatable page, and with a key when the page is unavailable ("Not available on this page").
-- [ ] The version is not inside the translate button, the notice, or the status text, and the popup's focusable elements and Tab order are unchanged.
-- [ ] The "Settings" link and the version share one footer row; the divider above it spans the full popup width.
-- [ ] `assets/ui.test.js` asserts the `.popup-version` rule uses `var(--help)` and a `font-size` smaller than `0.875rem`.
-- [ ] Every existing popup test still passes without per-test manifest setup.
-- [ ] `docs/behavior.md` states that the popup shows the version and that it comes from `package.json` through the manifest.
+- [x] With the manifest stub returning `9.8.7`, the popup shows `v9.8.7`.
+- [x] The version shows with no API key, with a key on a translatable page, and with a key when the page is unavailable ("Not available on this page").
+- [x] The version is not inside the translate button, the notice, or the status text, and the popup's focusable elements and Tab order are unchanged.
+- [x] The "Settings" link and the version share one footer row; the divider above it spans the full popup width.
+- [x] `assets/ui.test.js` asserts the `.popup-version` rule uses `var(--help)` and a `font-size` smaller than `0.875rem`.
+- [x] Every existing popup test still passes without per-test manifest setup.
+- [x] `docs/behavior.md` states that the popup shows the version and that it comes from `package.json` through the manifest.
 
 **Validation:**
 - `pnpm compile` — type check passes.
@@ -31,3 +31,13 @@ Follow the Spec's Implementation Decisions exactly:
 - `pnpm check:zip` — the bundle builds and packages.
 - `grep -n "package.json" docs/behavior.md` — the version line is present under API key gate.
 - Manual (after merge, recorded as untested if not done): load the built extension; the popup's version matches its card at `chrome://extensions`.
+
+**Validation results:**
+- Pre-agreed seams: popup rendering and keyboard behavior through React Testing Library with the WXT fake browser, plus source CSS assertions, as specified in the Spec. Manifest and storage stubs stay at browser API boundaries.
+- TDD red: the manifest-version rendering test failed because `v9.8.7` was absent; minimal footer and message implementation made it pass. The CSS footer test then failed because `.popup-footer` was absent; moving the divider and adding the secondary version style made it pass.
+- `pnpm compile` — passed.
+- `pnpm test entrypoints/popup/App.test.tsx assets/ui.test.js` — passed, 34 tests, including settings still loading and Tab order in all three loaded states.
+- `pnpm test` — passed, 21 files / 417 tests.
+- `pnpm check:zip` — passed; built and packaged `bilingual-web-0.1.0-chrome.zip`.
+- `grep -n "package.json" docs/behavior.md` — passed; version-source rule present under API key gate.
+- Real Chrome loading, visual layout, and comparison with `chrome://extensions` remain untested; recorded as `2026-11-09-s-15-show-the-version-in-t-01` in `backlog/backlog.jsonl`.

@@ -171,10 +171,14 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
   color: var(--notice-text);
   background: var(--notice-background);
 }
-.popup .settings-link {
+.popup-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
   border-top: 1px solid var(--divider);
   padding-top: var(--space-2);
 }
+.popup-version { color: var(--help); font-size: 0.75rem; }
 
 @media (forced-colors: active) {
   input[role="switch"] { appearance: auto; }
