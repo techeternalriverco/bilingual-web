@@ -172,6 +172,7 @@ describe('runtime messages', () => {
         return state;
       }),
       getState: () => state,
+      onStateChange: () => () => {},
       getSiteRule: () => 'never',
       hostname: 'example.com',
       ready: Promise.resolve(),
@@ -196,6 +197,7 @@ describe('runtime messages', () => {
     const translator: PageTranslator = {
       toggle: vi.fn(async () => 'original' as const),
       getState: () => 'original',
+      onStateChange: () => () => {},
       getSiteRule: () => siteRule,
       hostname: 'example.com',
       ready: new Promise<void>((resolve) => (loaded = resolve)),

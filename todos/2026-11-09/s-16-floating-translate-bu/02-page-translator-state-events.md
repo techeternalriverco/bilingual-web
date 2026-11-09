@@ -1,4 +1,4 @@
-Status: ready_for_agent
+Status: completed
 # 02: The page translator announces page state changes
 
 **What to build:** Prefactor for the floating button. `PageTranslator` gains `onStateChange(listener: (state: PageState) => void): () => void`. Listeners are called whenever `getState()` changes: a toggle from any caller (popup, `Alt+A` messaging), an `always` site rule start, and abort. Hover translations do not change the state and fire nothing. The returned function unsubscribes. No user-visible change yet.
@@ -14,6 +14,8 @@ Status: ready_for_agent
 - [ ] A hover translation fires no state change.
 - [ ] A listener is not called when the state does not change, and is not called after it unsubscribes.
 - [ ] Existing `PageTranslator` fakes compile with the new member.
+
+**Validation results:** `pnpm compile` passed; translator/messaging suite passed (200 tests); `pnpm test` passed (425 tests). TDD seam: the specified `PageTranslator.onStateChange` interface, observed red before adding the implementation; always startup, hover, no-op toggle, abort, and unsubscribe are covered.
 
 **Validation:**
 - `pnpm compile` — type check passes, including the updated fakes.

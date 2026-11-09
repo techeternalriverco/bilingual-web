@@ -113,6 +113,49 @@ beforeEach(() => {
   installFakeIntersectionObserver();
 });
 
+describe('state changes', () => {
+  it('announces always startup before ready and stops after unsubscribe', async () => {
+    const { translator, controller } = setup({ settings: { ...withKey, siteRules: { 'example.com': 'always' } } });
+    const listener = vi.fn();
+    const unsubscribe = translator.onStateChange(listener);
+    await translator.ready;
+    expect(listener).toHaveBeenCalledExactlyOnceWith('translated');
+    unsubscribe();
+    await translator.toggle();
+    controller.abort();
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not announce hover translations or a key-gated toggle', async () => {
+    document.body.innerHTML = '<p>English paragraph.</p>';
+    const { translator, translate, changeSettings } = setup();
+    const listener = vi.fn();
+    translator.onStateChange(listener);
+    await translator.ready;
+    document.querySelector('p')!.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, shiftKey: true }));
+    await vi.waitFor(() => expect(translate).toHaveBeenCalledTimes(1));
+    expect(translator.getState()).toBe('original');
+    expect(listener).not.toHaveBeenCalled();
+    changeSettings({ hasApiKey: false });
+    await translator.toggle();
+    expect(listener).not.toHaveBeenCalled();
+  });
+  it('announces toggles and abort only when the page state changes, until unsubscribed', async () => {
+    const { translator, controller } = setup();
+    const listener = vi.fn();
+    const unsubscribe = translator.onStateChange(listener);
+    await translator.ready;
+    expect(listener).not.toHaveBeenCalled();
+    await translator.toggle();
+    await translator.toggle();
+    await translator.toggle();
+    controller.abort();
+    expect(listener.mock.calls.map(([state]) => state)).toEqual(['translated', 'original', 'translated', 'original']);
+    unsubscribe();
+    expect(listener).toHaveBeenCalledTimes(4);
+  });
+});
+
 describe('invalidation', () => {
   it('cannot start an always rule after invalidation during the initial settings read', async () => {
     document.body.innerHTML = '<p>Original.</p>';
