@@ -68,8 +68,8 @@ const EDITABLE_SELECTOR = 'input, textarea, select, [contenteditable]:not([conte
 
 /**
  * The translations on the page, from the page toggle and hover alike, from the first request until
- * restore. Every paragraph goes through it at most once, so hover and the page run never send the
- * same paragraph twice.
+ * restore. Every paragraph goes through it at most once, except changed post text on X, so hover
+ * and the page run share handled paragraphs rather than sending them twice.
  */
 interface Session {
   /** Sends `paragraph` unless it was already requested or is in the target language. */
@@ -141,6 +141,8 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     // Ids live only in this Map, never in the DOM, so restore leaves the markup unchanged.
     const elements = new Map<string, Element>();
     const texts = new Map<Element, string>();
+    const targetLanguages = new Map<Element, string>();
+    const shownTranslations = new Map<Element, Element>();
     // The inline error each paragraph currently shows, replaced by its next result.
     const shownErrors = new Map<Element, Element>();
     const pendingTimers = new Map<Element, ReturnType<typeof setTimeout>>();
@@ -156,6 +158,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       element.textContent = text;
       paragraph.append(element);
       inserted.add(element);
+      shownTranslations.set(paragraph, element);
     }
 
     /** Appends an inline error with a Retry button that calls `onRetry`. Returns the error element. */
@@ -281,22 +284,52 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       display.start(options);
     }
 
+    async function request({ element, text }: Paragraph, targetLanguage: string) {
+      if (texts.has(element)) return;
+      texts.set(element, text);
+      targetLanguages.set(element, targetLanguage);
+      if (await isInTargetLanguage(deps.detector, text, targetLanguage)) return;
+      if (ended) return;
+      // A hover translation follows the mode and style current when it is first sent.
+      if (settings) startDisplay(displayOptions(settings));
+      send(element);
+    }
+
+    // Session-scoped so hover-only translations follow expanded X posts too.
+    const changes = contentRules?.retranslateChangedText ? new MutationObserver((records) => {
+      if (ended) return;
+      for (const [element, previous] of texts) {
+        if (!element.closest(contentRules.selector) ||
+          !records.some((record) => element.contains(record.target))) continue;
+        const text = paragraphAt(element, isSiteExcluded)?.text ?? '';
+        if (text === previous) continue;
+        clearPending(element);
+        clearError(element);
+        const translation = shownTranslations.get(element);
+        if (translation) {
+          translation.remove();
+          inserted.delete(translation);
+          shownTranslations.delete(element);
+        }
+        display.unmarkTranslated(element);
+        for (const [id, requested] of elements) {
+          if (requested === element) elements.delete(id);
+        }
+        texts.delete(element);
+        void request({ element, text }, targetLanguages.get(element)!);
+      }
+    }) : undefined;
+    changes?.observe(document.body, { childList: true, characterData: true, subtree: true });
+
     return {
-      async request({ element, text }, targetLanguage) {
-        if (texts.has(element)) return;
-        texts.set(element, text);
-        if (await isInTargetLanguage(deps.detector, text, targetLanguage)) return;
-        if (ended) return;
-        // A hover translation follows the mode and style current when it is first sent.
-        if (settings) startDisplay(displayOptions(settings));
-        send(element);
-      },
+      request,
       startDisplay,
       updateDisplay(options) {
         if (displayStarted) display.update(options);
       },
       end() {
         ended = true;
+        changes?.disconnect();
         batcher.cancel();
         for (const timer of pendingTimers.values()) clearTimeout(timer);
         pendingTimers.clear();

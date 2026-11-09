@@ -1,4 +1,4 @@
-Status: ready_for_agent
+Status: completed
 # 02: Changed post text on X is re-translated in full
 
 **What to build:** On X and Twitter hosts, when post text (`[data-testid="tweetText"]`) that already shows a translation changes, for example because "Show more" expanded it, its old translation, spinner, and inline error are removed at once and the full new text is sent as one request, whose translation replaces it. This works whether the translation came from page translation (toggle or `always`) or from hover while the page shows the original. The usual 300 ms spinner, inline error with Retry, cache, and identical-result rules apply. In translation-only mode the expanded original stays visible until the new translation arrives. Other sites never re-translate changed text. Restore removes everything, including re-translations, and leaves the original markup unchanged.
@@ -17,16 +17,16 @@ This Ticket covers paragraphs whose first result was a translation or an error. 
 
 **Blocked by:** 01 (uses the per-host lookup and excluded selector; both edit the site content module and `docs/behavior.md`).
 
-- [ ] Site content lookup tests: X and Twitter hosts get the re-translate flag; other hosts do not.
-- [ ] On `x.com`, after page translation of a post, appending text nodes or replacing its children removes the old translation synchronously after the mutation callback, sends exactly one request with the full new text, and inserts its translation.
-- [ ] The same holds for a post translated by hover while the page shows the original.
-- [ ] A "Show more" link inside post text appearing or disappearing alone sends no request.
-- [ ] With fake timers, a slow re-translation shows a spinner after 300 ms; a failed one shows the inline error, and Retry sends the new text. A post whose first result was an error and whose text then changes is requested with the new text.
-- [ ] In translation-only mode, the expanded original is visible after the change until the new translation is shown, then hidden.
-- [ ] On a non-X host, changing an already translated paragraph's text sends no request.
-- [ ] On `x.com`, translating, showing errors and spinners, and switching display modes send no extra requests.
-- [ ] After a re-translation, restore leaves `body.innerHTML` as before the first translation, and later mutations send nothing.
-- [ ] `docs/behavior.md` and the `Session` doc comment state the X re-translation rule and its exceptions.
+- [x] Site content lookup tests: X and Twitter hosts get the re-translate flag; other hosts do not.
+- [x] On `x.com`, after page translation of a post, appending text nodes or replacing its children removes the old translation synchronously after the mutation callback, sends exactly one request with the full new text, and inserts its translation.
+- [x] The same holds for a post translated by hover while the page shows the original.
+- [x] A "Show more" link inside post text appearing or disappearing alone sends no request.
+- [x] With fake timers, a slow re-translation shows a spinner after 300 ms; a failed one shows the inline error, and Retry sends the new text. A post whose first result was an error and whose text then changes is requested with the new text.
+- [x] In translation-only mode, the expanded original is visible after the change until the new translation is shown, then hidden.
+- [x] On a non-X host, changing an already translated paragraph's text sends no request.
+- [x] On `x.com`, translating, showing errors and spinners, and switching display modes send no extra requests.
+- [x] After a re-translation, restore leaves `body.innerHTML` as before the first translation, and later mutations send nothing.
+- [x] `docs/behavior.md` and the `Session` doc comment state the X re-translation rule and its exceptions.
 
 **Validation:**
 - `pnpm test utils/site-content` — re-translate flag per host.
@@ -36,3 +36,5 @@ This Ticket covers paragraphs whose first result was a translation or an error. 
 - `pnpm test` — the full suite passes.
 - `pnpm check:zip` — the bundle builds and packages.
 - Manual after merge (not a blocker for `completed`): on x.com, "Show more" shows no translation, and pressing it replaces the translation with one of the full expanded post (Brief Acceptance 14, second part).
+
+**Validation results:** Site flag, expanded page translation, and translation-only reveal each exercised red → green at the Spec's pre-agreed seams. Site lookup: 8 passed. Page translator + display: 201 passed (11 expanded-post cases). `pnpm compile` passed. Full suite: 544 passed across 22 files. `pnpm check:zip` and documentation grep passed. Restore preserves host-expanded markup while removing extension state. Live x.com acceptance remains a post-merge manual check and will be recorded in backlog.

@@ -8,6 +8,7 @@ describe('site content', () => {
       expect(siteContentRules(hostname)).toMatchObject({
         selector: '[data-testid="tweetText"]',
         excludedSelector: '[data-testid="tweet-text-show-more-link"]',
+        retranslateChangedText: true,
       });
     },
   );

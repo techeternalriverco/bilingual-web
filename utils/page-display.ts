@@ -90,7 +90,7 @@ export function createPageDisplay(document: Document) {
   let mode: DisplayMode = 'bilingual';
   let stylesheet: HTMLStyleElement | undefined;
   const translated = new Set<Element>();
-  const wrappers = new Set<Element>();
+  const wrappers = new Map<Element, Element>();
 
   function wrapText(paragraph: Element) {
     for (const child of [...paragraph.childNodes]) {
@@ -99,13 +99,13 @@ export function createPageDisplay(document: Document) {
       wrapper.setAttribute(ORIGINAL_TEXT_ATTRIBUTE, '');
       child.replaceWith(wrapper);
       wrapper.append(child);
-      wrappers.add(wrapper);
+      wrappers.set(wrapper, paragraph);
     }
   }
 
   function unwrapAll() {
     // The original Text node moves back in place of its wrapper, so host references stay valid.
-    for (const wrapper of wrappers) wrapper.replaceWith(...wrapper.childNodes);
+    for (const wrapper of wrappers.keys()) wrapper.replaceWith(...wrapper.childNodes);
     wrappers.clear();
   }
 
@@ -126,6 +126,17 @@ export function createPageDisplay(document: Document) {
       translated.add(paragraph);
       paragraph.setAttribute(TRANSLATED_ATTRIBUTE, '');
       if (mode === 'translationOnly') wrapText(paragraph);
+    },
+
+    /** Reveals just this paragraph while a replacement translation is pending. */
+    unmarkTranslated(paragraph: Element) {
+      translated.delete(paragraph);
+      paragraph.removeAttribute(TRANSLATED_ATTRIBUTE);
+      for (const [wrapper, owner] of wrappers) {
+        if (owner !== paragraph) continue;
+        wrapper.replaceWith(...wrapper.childNodes);
+        wrappers.delete(wrapper);
+      }
     },
 
     /** Applies changed settings to the translated page at once. */

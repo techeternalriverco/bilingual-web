@@ -4,6 +4,7 @@ const SITE_CONTENT = [
     hosts: ['x.com', 'twitter.com'],
     selector: '[data-testid="tweetText"]',
     excludedSelector: '[data-testid="tweet-text-show-more-link"]',
+    retranslateChangedText: true,
   },
 ];
 
