@@ -9,14 +9,14 @@ import type { TranslateRequest } from './translation-service';
 const controllers: AbortController[] = [];
 const host = () => document.querySelector('bilingual-web-floating-button');
 
-function setup(initial: Partial<PageSettings> = {}) {
+function setup(initial: Partial<PageSettings> = {}, read?: () => Promise<PageSettings>) {
   let settings = { ...toPageSettings(DEFAULT_SETTINGS), hasApiKey: true, ...initial };
   const listeners = new Set<(next: PageSettings) => void>();
   const watchSettings = (listener: (next: PageSettings) => void) => {
     listeners.add(listener);
     return () => { listeners.delete(listener); };
   };
-  const getSettings = vi.fn(async () => settings);
+  const getSettings = vi.fn(read ?? (async () => settings));
   const controller = new AbortController();
   controllers.push(controller);
   const translate = vi.fn(async (request: TranslateRequest) =>
@@ -51,6 +51,71 @@ afterEach(() => {
 });
 
 describe('floating button', () => {
+  it.each(['resolve', 'reject', 'abort'] as const)('stays hidden until a delayed settings read can %s', async (outcome) => {
+    let resolve!: (settings: PageSettings) => void;
+    let reject!: (error: Error) => void;
+    const pending = new Promise<PageSettings>((done, fail) => { resolve = done; reject = fail; });
+    const { translator, controller } = setup({}, () => pending);
+    expect(host()).toBeNull();
+    if (outcome === 'abort') controller.abort();
+    if (outcome === 'reject') reject(new Error('Settings unavailable'));
+    else resolve({ ...toPageSettings(DEFAULT_SETTINGS), hasApiKey: true });
+    await translator.ready;
+    await vi.waitFor(() => {
+      if (outcome === 'resolve') expect(host()).not.toBeNull();
+      else expect(host()).toBeNull();
+    });
+  });
+
+  it('keeps a newer settings push instead of a stale initial read', async () => {
+    let resolve!: (settings: PageSettings) => void;
+    const pending = new Promise<PageSettings>(done => { resolve = done; });
+    const { translator, changeSettings } = setup({}, () => pending);
+    changeSettings({ floatingButtonEnabled: false });
+    resolve({ ...toPageSettings(DEFAULT_SETTINGS), hasApiKey: true });
+    await translator.ready;
+    expect(host()).toBeNull();
+    changeSettings({ floatingButtonEnabled: true });
+    expect(host()).not.toBeNull();
+  });
+  it('hides in fullscreen and restores on exit, but never remounts after abort', async () => {
+    let fullscreen: Element | null = null;
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => fullscreen });
+    const { translator, controller, changeSettings } = setup();
+    await translator.ready;
+    try {
+      expect(host()).not.toBeNull();
+      fullscreen = document.body;
+      document.dispatchEvent(new Event('fullscreenchange'));
+      expect(host()).toBeNull();
+      fullscreen = null;
+      document.dispatchEvent(new Event('fullscreenchange'));
+      expect(host()).not.toBeNull();
+      controller.abort();
+      document.dispatchEvent(new Event('fullscreenchange'));
+      changeSettings({ floatingButtonEnabled: true });
+      expect(host()).toBeNull();
+    } finally {
+      Reflect.deleteProperty(document, 'fullscreenElement');
+    }
+  });
+  it('stays hidden under the rule in effect even after the saved rule changes', async () => {
+    const { translator, changeSettings } = setup({ siteRules: { 'example.com': 'never' } });
+    await translator.ready;
+    expect(host()).toBeNull();
+    changeSettings({ siteRules: {} });
+    expect(host()).toBeNull();
+  });
+  it('follows the global visibility switch live while keeping the same button', async () => {
+    const { button, translator, changeSettings } = setup();
+    await translator.ready;
+    expect(host()).not.toBeNull();
+    changeSettings({ floatingButtonEnabled: false });
+    expect(host()).toBeNull();
+    changeSettings({ floatingButtonEnabled: true });
+    expect(host()).not.toBeNull();
+    expect(button.isConnected).toBe(true);
+  });
   it('opens setup without translating when no key is set and follows live key changes', async () => {
     const { button, translator, translate, openOptions, changeSettings } = setup({ hasApiKey: false });
     await translator.ready;

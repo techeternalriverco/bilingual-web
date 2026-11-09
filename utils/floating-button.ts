@@ -107,6 +107,7 @@ export function createFloatingButton(deps: FloatingButtonDeps): { button: HTMLBu
   badge.innerHTML = '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m2 5 2 2 4-4"/></svg>';
 
   let settings: PageSettings | undefined;
+  let translatorReady = false;
   function renderState() {
     const translated = translator.getState() === 'translated';
     button.setAttribute('aria-pressed', String(translated));
@@ -114,10 +115,21 @@ export function createFloatingButton(deps: FloatingButtonDeps): { button: HTMLBu
       : translated ? messages.showOriginal : messages.translatePage;
     if (translated) button.append(badge);
     else badge.remove();
+    if (!signal.aborted && translatorReady && settings?.floatingButtonEnabled
+        && translator.getSiteRule() !== 'never' && !document.fullscreenElement) {
+      if (!host.isConnected) document.documentElement.append(host);
+    } else {
+      host.remove();
+    }
   }
   renderState();
   if (signal.aborted) return { button };
   const unlisten = translator.onStateChange(renderState);
+  document.addEventListener('fullscreenchange', renderState, { signal });
+  void translator.ready.then(() => {
+    translatorReady = true;
+    renderState();
+  });
   const unwatch = deps.watchSettings((next) => {
     if (signal.aborted) return;
     settings = next;
@@ -138,7 +150,6 @@ export function createFloatingButton(deps: FloatingButtonDeps): { button: HTMLBu
     void action.catch(() => {}).finally(() => { pending = false; });
   }, { signal });
   document.querySelectorAll(HOST_TAG).forEach(element => element.remove());
-  document.documentElement.append(host);
   signal.addEventListener('abort', () => {
     host.remove();
     unlisten();

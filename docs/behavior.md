@@ -85,7 +85,9 @@ The options page offers a fixed list, each shown as its name followed by its cod
 
 ### Floating button
 
-- Every HTTP/HTTPS page shows one 40 px round translate button at the right edge, vertically centred, in the top frame only (never inside iframes). It uses the Lucide languages SVG icon under the ISC license and follows the preferred light/dark colour scheme.
+- With `floatingButtonEnabled` on (the default), every HTTP/HTTPS page shows one 40 px round translate button at the right edge, vertically centred, in the top frame only (never inside iframes). It uses the Lucide languages SVG icon under the ISC license and follows the preferred light/dark colour scheme.
+- The options page has a "Floating button" card after Hover translation. It and the popup (while a key is set, between Translation style and This site) offer "Show floating translate button" with help and the usual "Saved." feedback. The switch applies immediately to every open tab without reloading.
+- The button is hidden when the site rule in effect is `never` or the document is in fullscreen, and returns when fullscreen ends. It is not shown before settings are read, or when the read fails.
 - Clicking it runs the same page toggle as `Alt+A`; a second click restores. While a toggle is pending another click is ignored. Its click and pointer-down events do not bubble to host page listeners.
 - With no API key, clicking the button opens the options page through the background without a translation request. Its tooltip is "Set your OpenRouter API key to start translating."; setting or clearing a key updates it live.
 - A green check badge means the whole page is in the translated state, including toggles from the popup, keyboard, or an `always` rule. Hover-only translations show no badge. There is no progress or error indicator on the button.
@@ -245,7 +247,7 @@ The options page offers a fixed list, each shown as its name followed by its cod
 - A site rule is keyed by the page's `location.hostname` (for example `news.example.com`), so every page on that hostname behaves the same. A hostname with no entry in `siteRules` follows the default behaviour. Rules live in `chrome.storage.local` with the other settings, so they survive browser restarts.
 - The content script reads the rule for its hostname once, when it starts on a page:
   - `always`: the page enters the translated state automatically, exactly as if the toggle had been pressed, subject to the same key gate: with no key, nothing is sent and the page stays original.
-  - `never`: the toggle (keyboard command and popup button) does nothing, leaves the page original, and sends no request; hover translation sends nothing either.
+  - `never`: the toggle (keyboard command and popup button) does nothing, leaves the page original, and sends no request; hover translation sends nothing either, and no floating button is shown.
 - The rule read at load governs the page for its lifetime. A rule changed later takes effect from the next page load; the open page keeps its current state and behaviour.
 - The content script reports its hostname and the rule in effect (`default`, `always`, or `never`) together with its state, for the popup. It answers only after it has read the rule. If the settings cannot be read, the page follows the default rule.
 - Popup control (shown only while a key is set and the active tab's content script answers): "This site:" followed by the hostname the content script reports (the extension has no `tabs` permission), and a choice of "Default", "Always translate", or "Never translate". It shows the saved rule for that hostname. Choosing "Always translate" or "Never translate" saves that rule under the hostname in `siteRules`; choosing "Default" removes the hostname's entry. Rules for other hostnames are kept. When injection is rejected or no valid content-script status is returned after the one injection and retry in Toggle, the control is not shown.

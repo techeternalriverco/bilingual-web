@@ -1,4 +1,4 @@
-Status: ready_for_agent
+Status: completed
 # 05: The floating button follows the setting, `never` site rules, and fullscreen
 
 **What to build:** The floating button exists only while the `floatingButtonEnabled` setting is on, the site rule in effect is not `never`, and the document is not in fullscreen. Turning the setting off in the popup or the options page removes the button from every open tab with no reload, and turning it on brings it back. Entering fullscreen hides it; leaving fullscreen restores it.
@@ -13,12 +13,14 @@ Follow the Spec's Implementation Decisions exactly:
 
 **Blocked by:** 01: The floating button setting can be changed in the options page and the popup; 03: A floating button on the page toggles translation and shows a badge.
 
-- [ ] On a site whose rule in effect is `never`, no host is mounted.
-- [ ] A settings push with `floatingButtonEnabled: false` removes the host; `true` brings it back; never-saved settings show it.
-- [ ] No host is shown before the first settings read resolves, or when it fails.
-- [ ] With `document.fullscreenElement` stubbed and `fullscreenchange` dispatched, the host is removed; clearing it and dispatching again restores it.
-- [ ] After abort, `fullscreenchange` and settings pushes no longer mount a host.
-- [ ] `docs/behavior.md` documents the setting, `never`, and fullscreen rules for the button.
+- [x] On a site whose rule in effect is `never`, no host is mounted.
+- [x] A settings push with `floatingButtonEnabled: false` removes the host; `true` brings it back; never-saved settings show it.
+- [x] No host is shown before the first settings read resolves, or when it fails.
+- [x] With `document.fullscreenElement` stubbed and `fullscreenchange` dispatched, the host is removed; clearing it and dispatching again restores it.
+- [x] After abort, `fullscreenchange` and settings pushes no longer mount a host.
+- [x] `docs/behavior.md` documents the setting, `never`, and fullscreen rules for the button.
+
+**Validation results:** `pnpm compile` passed; floating-button/content suite passed (23 tests); `pnpm test` passed (446 tests); fullscreen documentation grep passed. TDD seams: the specified floating-button interface and content settings-push channel; visibility switch, effective never rule, and fullscreen were each red before implementation. Deferred/failed/stale settings reads and post-abort events are covered. Chrome fullscreen video and cross-tab live switching are deferred until after merge and recorded in the backlog before handoff.
 
 **Validation:**
 - `pnpm compile` — type check passes.
