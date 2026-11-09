@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 02: The X post-text rule holds for later content, `always` rules, and leaves hover alone
 
 **What to build:** On x.com and the other listed hostnames, every page-translation path follows the post-text rule from Ticket 01: posts and replies that load after the page is translated (infinite scroll, opening a thread) send only their post text, and an `always` site rule's automatic start sends only post text. Hover translation is unchanged: holding the hover modifier over a non-post paragraph on X (for example a display name) still translates it, and toggling afterwards keeps that hover translation and does not re-send it, as today.

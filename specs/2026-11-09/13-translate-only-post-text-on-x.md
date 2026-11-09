@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # Translate only post text on X
 
 Brief: `briefs/2026-11-09/08-translate-only-post-text-on-x.md`

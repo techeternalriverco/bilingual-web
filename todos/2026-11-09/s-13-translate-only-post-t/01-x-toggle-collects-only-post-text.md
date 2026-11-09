@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 01: Toggling translation on X collects only post text
 
 **What to build:** On x.com, twitter.com, and any subdomain of either (for example mobile.x.com), toggling page translation (popup button or `Alt+A`) sends only post text: the main post's text, each reply's text, and a quoted post's text, all inside `[data-testid="tweetText"]`. Display names, @handles, timestamps, view and engagement counts, and X's own labels are never collected or sent. On those sites the `translateRegions` switches do nothing: post text inside a page-level `aside` with Sidebar off is still sent, and non-post text inside an enabled region is still not sent. On every other hostname, including lookalikes such as `notx.com` and `x.com.example.org`, collection behaves exactly as today, region skip included.
