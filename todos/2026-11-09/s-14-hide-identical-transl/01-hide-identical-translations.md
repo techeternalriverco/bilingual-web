@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 01: A translation returned unchanged inserts nothing and leaves the paragraph handled
 
 **What to build:** On every site and every page-translation path (toggle, `always` site rule, content added later, hover translation, Retry), when the model returns a paragraph's translation unchanged, the page shows the paragraph once. "Unchanged" means the returned text, with every whitespace run collapsed to one space and trimmed, is exactly equal to the paragraph's source text (the collected own text, already collapsed and trimmed). Case and punctuation count as differences, so such translations are still shown.
