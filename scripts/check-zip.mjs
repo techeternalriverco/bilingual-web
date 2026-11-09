@@ -1,7 +1,7 @@
 // Verifies the zip built by `pnpm zip`: it exists and holds a Manifest V3 manifest.json
-// with the permissions the extension needs. Run via `pnpm check:zip`.
+// with the permissions the extension needs and package.json's version. Run via `pnpm check:zip`.
 import { execFileSync } from 'node:child_process';
-import { readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 
 const zips = readdirSync('.output').filter((name) => name.endsWith('-chrome.zip'));
 if (zips.length !== 1) {
@@ -14,6 +14,10 @@ const manifest = JSON.parse(
 
 const problems = [];
 if (manifest.manifest_version !== 3) problems.push('manifest_version is not 3');
+const packageVersion = JSON.parse(readFileSync('package.json', 'utf8')).version;
+if (manifest.version !== packageVersion) {
+  problems.push(`manifest version "${manifest.version}" does not match package.json version "${packageVersion}"`);
+}
 for (const permission of ['storage', 'scripting', 'activeTab']) {
   if (!manifest.permissions?.includes(permission)) problems.push(`missing permission "${permission}"`);
 }

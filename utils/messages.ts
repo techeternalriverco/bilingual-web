@@ -7,6 +7,7 @@ export const messages = {
   extensionName: 'bilingual-web',
   extensionDescription: 'Bilingual webpage translation, powered by your own OpenRouter key.',
   settingsLink: 'Settings',
+  popupVersion: (version: string) => `v${version}`,
   noApiKeyPrompt: 'Set your OpenRouter API key to start translating.',
   openSettingsLink: 'Open settings',
   optionsTitle: 'bilingual-web settings',

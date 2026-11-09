@@ -29,6 +29,47 @@ async function openPage(initial: PageState, siteRule: SiteRuleChoice = 'default'
 }
 
 describe('popup', () => {
+  it('shows the loaded manifest version next to Settings without an API key', async () => {
+    vi.mocked(fakeBrowser.runtime.getManifest).mockReturnValue({
+      manifest_version: 3, name: 'bilingual-web', version: '9.8.7',
+    });
+    render(<App />);
+
+    await screen.findByText('Set your OpenRouter API key to start translating.');
+    const version = screen.getByText('v9.8.7');
+    const settings = screen.getByRole('link', { name: 'Settings' });
+    expect(settings.parentElement).toHaveClass('popup-footer');
+    expect(version.parentElement).toBe(settings.parentElement);
+    expect(version).toHaveClass('popup-version');
+    expect(version.closest('button, a, .notice, [role="status"], [aria-live]')).toBeNull();
+    expect(version).not.toHaveAttribute('tabindex');
+    const user = userEvent.setup();
+    await user.tab();
+    expect(screen.getByRole('link', { name: 'Open settings' })).toHaveFocus();
+    await user.tab();
+    expect(settings).toHaveFocus();
+    await user.tab();
+    expect(document.body).toHaveFocus();
+  });
+
+  it('shows the version before settings load', async () => {
+    let finishRead!: (value: Record<string, unknown>) => void;
+    vi.spyOn(fakeBrowser.storage.local, 'get').mockImplementationOnce(
+      () => new Promise((resolve) => { finishRead = resolve; }),
+    );
+    render(<App />);
+
+    await waitFor(() => expect(finishRead).toBeTypeOf('function'));
+    expect(screen.queryByText('Set your OpenRouter API key to start translating.'))
+      .not.toBeInTheDocument();
+    expect(screen.getByText('v0.0.0-test')).toBeVisible();
+    expect(screen.getByRole('main').children).toHaveLength(1);
+    await act(async () => finishRead({}));
+    expect(await screen.findByText('Set your OpenRouter API key to start translating.'))
+      .toBeInTheDocument();
+    expect(screen.getByText('v0.0.0-test')).toBeVisible();
+  });
+
   describe('save feedback', () => {
     it.each([
       ['Display mode', 'translationOnly'],
@@ -146,6 +187,12 @@ describe('popup', () => {
     }
     expect(screen.getByRole('main')).toHaveClass('popup');
     expect(controls[0]).toHaveClass('primary-button');
+    const version = screen.getByText('v0.0.0-test');
+    expect(version).toBeVisible();
+    expect(version.parentElement).toBe(controls.at(-1)!.parentElement);
+    expect(version.closest('button, a, .notice, [role="status"], [aria-live]')).toBeNull();
+    await user.tab();
+    expect(document.body).toHaveFocus();
   });
 
   it('always shows a Settings link to the options page', async () => {
@@ -272,6 +319,22 @@ describe('popup', () => {
       expect(await screen.findByText('Not available on this page.')).toHaveClass('notice');
       expect(screen.getByRole('button', { name: 'Translate page' })).toBeDisabled();
       expect(send).toHaveBeenCalledTimes(1);
+      const version = screen.getByText('v0.0.0-test');
+      expect(version).toBeVisible();
+      expect(version.parentElement).toBe(screen.getByRole('link', { name: 'Settings' }).parentElement);
+      expect(version.closest('button, a, .notice, [role="status"], [aria-live]')).toBeNull();
+      const user = userEvent.setup();
+      const controls = [
+        screen.getByRole('combobox', { name: 'Display mode' }),
+        screen.getByRole('combobox', { name: 'Translation style' }),
+        screen.getByRole('link', { name: 'Settings' }),
+      ];
+      for (const control of controls) {
+        await user.tab();
+        expect(control).toHaveFocus();
+      }
+      await user.tab();
+      expect(document.body).toHaveFocus();
     });
   });
 

@@ -58,6 +58,7 @@ The options page offers a fixed list, each shown as its name followed by its cod
 - While no key is set, the popup shows "Set your OpenRouter API key to start translating." with an "Open settings" link to the options page, and offers no translate action.
 - Every translate path checks whether a key is set before sending any request; no request is sent without a key. Trusted contexts use the `hasApiKey` helper; pages use only the `PageSettings.hasApiKey` flag from the background.
 - The popup always shows a "Settings" link to the options page.
+- The popup always shows the extension's version as `v<version>` next to the "Settings" link in its footer. The value is the manifest version, which WXT takes from `package.json`, so it matches `chrome://extensions`.
 
 ## Extension surfaces
 

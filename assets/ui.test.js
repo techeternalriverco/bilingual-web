@@ -25,6 +25,24 @@ describe('shared UI stylesheet', () => {
       .toContain("import '@/assets/ui.css'");
   });
 
+  it('keeps the popup version secondary in a full-width divided footer row', () => {
+    const footer = css.match(/\.popup-footer\s*\{([^}]*)\}/)?.[1];
+    expect(footer).toBeDefined();
+    expect(footer).toMatch(/display:\s*flex/);
+    expect(footer).toMatch(/justify-content:\s*space-between/);
+    expect(footer).toMatch(/align-items:\s*baseline/);
+    expect(footer).toMatch(/border-top:\s*1px solid var\(--divider\)/);
+    expect(footer).toMatch(/padding-top:\s*var\(--space-2\)/);
+    expect(css).not.toMatch(/\.popup \.settings-link\s*\{[^}]*border-top/);
+
+    const version = css.match(/\.popup-version\s*\{([^}]*)\}/)?.[1];
+    expect(version).toBeDefined();
+    expect(version).toMatch(/color:\s*var\(--help\)/);
+    const fontSize = version.match(/font-size:\s*([\d.]+)rem/)?.[1];
+    expect(Number(fontSize)).toBeGreaterThan(0);
+    expect(Number(fontSize)).toBeLessThan(0.875);
+  });
+
   it('follows the system scheme and exposes keyboard focus for every control', () => {
     expect(css).toContain('color-scheme: light dark');
     expect(css).toContain('@media (prefers-color-scheme: dark)');
