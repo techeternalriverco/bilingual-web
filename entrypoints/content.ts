@@ -3,7 +3,7 @@ import { chromeLanguageDetector } from '@/utils/language-check';
 import { createPageTranslator } from '@/utils/page-translator';
 import { createFloatingButton, isTopFrame } from '@/utils/floating-button';
 import {
-  listenForPageMessages, requestTranslation, requestPageSettings, watchPageSettings,
+  listenForPageMessages, requestTranslation, requestPageSettings, watchPageSettings, requestOpenOptionsPage,
 } from '@/utils/messaging';
 
 export default defineContentScript({
@@ -24,7 +24,7 @@ export default defineContentScript({
         document, translator,
         getSettings: requestPageSettings,
         watchSettings: watchPageSettings,
-        openOptions: async () => {},
+        openOptions: requestOpenOptionsPage,
         signal: ctx.signal,
       });
     }

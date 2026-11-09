@@ -51,6 +51,23 @@ afterEach(() => {
 });
 
 describe('floating button', () => {
+  it('opens setup without translating when no key is set and follows live key changes', async () => {
+    const { button, translator, translate, openOptions, changeSettings } = setup({ hasApiKey: false });
+    await translator.ready;
+    expect(host()).not.toBeNull();
+    expect(button.title).toBe('Set your OpenRouter API key to start translating.');
+    await userEvent.click(button);
+    expect(openOptions).toHaveBeenCalledTimes(1);
+    expect(translate).not.toHaveBeenCalled();
+    expect(translator.getState()).toBe('original');
+    changeSettings({ hasApiKey: true });
+    expect(button.title).toBe('Translate page');
+    await userEvent.click(button);
+    expect(button).toHaveAttribute('aria-pressed', 'true');
+    expect(openOptions).toHaveBeenCalledTimes(1);
+    changeSettings({ hasApiKey: false });
+    expect(button.title).toBe('Set your OpenRouter API key to start translating.');
+  });
   it.each(['bilingual', 'translationOnly'] as const)('preserves body and root after restore in %s mode', async (displayMode) => {
     document.documentElement.setAttribute('data-host', 'unchanged');
     const originalBody = document.body.innerHTML;

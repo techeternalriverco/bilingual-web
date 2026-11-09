@@ -3,6 +3,8 @@ import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { describe, expect, it, vi } from 'vitest';
 import {
   getActiveTabPage,
+  listenForOpenOptionsPage,
+  requestOpenOptionsPage,
   listenForPageSettings,
   requestPageSettings,
   watchPageSettings,
@@ -25,6 +27,12 @@ async function openTab(url: string) {
 const request = { title: 'Title', paragraphs: [{ id: '0', text: 'Hello.' }] };
 
 describe('runtime messages', () => {
+  it('opens options through a content-to-background message', async () => {
+    const open = vi.spyOn(browser.runtime, 'openOptionsPage').mockResolvedValue();
+    listenForOpenOptionsPage();
+    await requestOpenOptionsPage();
+    expect(open).toHaveBeenCalledExactlyOnceWith();
+  });
   it('answers a page settings request without exposing the stored key', async () => {
     await saveSettings({ apiKey: 'sk-or-secret', hoverModifier: 'alt' });
     const unwatch = listenForPageSettings({ getSettings, watchSettings });

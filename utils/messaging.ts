@@ -32,6 +32,23 @@ export interface PageStatus {
 
 // Listeners reply through sendResponse and return true: the long-supported way to answer asynchronously.
 
+/** Background: opens setup on behalf of a content script. */
+export function listenForOpenOptionsPage(): void {
+  browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    if (message?.type !== 'openOptionsPage') return;
+    void browser.runtime.openOptionsPage().then(
+      () => sendResponse(true),
+      () => sendResponse(false),
+    );
+    return true;
+  });
+}
+
+/** Content script: asks the background to open the extension's options page. */
+export async function requestOpenOptionsPage(): Promise<void> {
+  await browser.runtime.sendMessage({ type: 'openOptionsPage' });
+}
+
 /** Background: supplies page settings without handing the key to a content script. */
 export function listenForPageSettings(deps: {
   getSettings(): Promise<Settings>;

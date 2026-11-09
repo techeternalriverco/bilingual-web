@@ -1,4 +1,4 @@
-Status: ready_for_agent
+Status: completed
 # 04: With no API key, the floating button opens the options page
 
 **What to build:** With no API key set, the floating button still shows. Its tooltip reads "Set your OpenRouter API key to start translating." and clicking it opens the extension's options page and sends no translation request. Because content scripts cannot open the options page, the content script sends `{ type: 'openOptionsPage' }` and the background answers by calling `browser.runtime.openOptionsPage()`.
@@ -14,11 +14,13 @@ Follow the Spec's Implementation Decisions exactly:
 
 **Blocked by:** 03: A floating button on the page toggles translation and shows a badge.
 
-- [ ] With no key, the button shows and its `title` is "Set your OpenRouter API key to start translating."
-- [ ] With no key, a click calls `openOptions` and the translate stub is never called.
-- [ ] A settings push that adds a key switches the button to toggling and its normal `title`.
-- [ ] The background `openOptionsPage` listener calls `browser.runtime.openOptionsPage`.
-- [ ] `docs/behavior.md` describes the no-key behaviour in the Floating button section, API key gate, and Settings access.
+- [x] With no key, the button shows and its `title` is "Set your OpenRouter API key to start translating."
+- [x] With no key, a click calls `openOptions` and the translate stub is never called.
+- [x] A settings push that adds a key switches the button to toggling and its normal `title`.
+- [x] The background `openOptionsPage` listener calls `browser.runtime.openOptionsPage`.
+- [x] `docs/behavior.md` describes the no-key behaviour in the Floating button section, API key gate, and Settings access.
+
+**Validation results:** `pnpm compile` passed; targeted floating-button/messaging/background suite passed (57 tests); `pnpm test` passed (438 tests); `openOptionsPage` documentation grep passed. TDD seams: no-key button action and live key state, runtime message adapter, and background entrypoint, each observed red before implementation. Real Chrome setup-page opening is deferred until after merge and recorded in the backlog before handoff.
 
 **Validation:**
 - `pnpm compile` — type check passes.

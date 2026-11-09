@@ -26,6 +26,7 @@ Settings types, defaults, and pure helpers live in `utils/settings-values.ts`. T
 ## Settings access
 
 - On every background service-worker start, the extension restricts `chrome.storage.local` to `TRUSTED_CONTEXTS`: only the background, popup, and options page may read it. Content-script storage reads fail or return nothing. A restriction failure is logged to the background console without stopping the remaining background startup.
+- The content script sends `openOptionsPage` to the background to open setup; only the background calls `runtime.openOptionsPage()`.
 - The API key is stored unencrypted in the local Chrome profile. This is an accepted risk for a client-only extension: the options page advises setting a credit limit on the key at OpenRouter to limit the cost of a leak.
 - The content script receives only `PageSettings`: all settings except `apiKey`, plus a boolean `hasApiKey`. It never receives the key and never reads extension storage.
 - The background answers page-settings requests and pushes fresh page settings to every open tab whenever settings change. Popup and options saves apply live without reloading pages, including the key being set or cleared, language, model, display, hover, site-rule settings, `floatingButtonEnabled`, and `translateRegions`. A site's rule in effect still changes only on the next page load; `translateRegions` takes effect at the next page translation run, not on translations already shown.
@@ -58,6 +59,7 @@ The options page offers a fixed list, each shown as its name followed by its cod
 - An API key counts as set only when it is non-empty after trimming whitespace (`hasApiKey`).
 - While no key is set, the popup shows "Set your OpenRouter API key to start translating." with an "Open settings" link to the options page, and offers no translate action.
 - Every translate path checks whether a key is set before sending any request; no request is sent without a key. Trusted contexts use the `hasApiKey` helper; pages use only the `PageSettings.hasApiKey` flag from the background.
+- With no key, the floating button still shows and opens the options page instead of translating. Its tooltip reads "Set your OpenRouter API key to start translating."
 - The popup always shows a "Settings" link to the options page.
 - The popup always shows the extension's version as `v<version>` next to the "Settings" link in its footer. The value is the manifest version, which WXT takes from `package.json`, so it matches `chrome://extensions`.
 
@@ -85,6 +87,7 @@ The options page offers a fixed list, each shown as its name followed by its cod
 
 - Every HTTP/HTTPS page shows one 40 px round translate button at the right edge, vertically centred, in the top frame only (never inside iframes). It uses the Lucide languages SVG icon under the ISC license and follows the preferred light/dark colour scheme.
 - Clicking it runs the same page toggle as `Alt+A`; a second click restores. While a toggle is pending another click is ignored. Its click and pointer-down events do not bubble to host page listeners.
+- With no API key, clicking the button opens the options page through the background without a translation request. Its tooltip is "Set your OpenRouter API key to start translating."; setting or clearing a key updates it live.
 - A green check badge means the whole page is in the translated state, including toggles from the popup, keyboard, or an `always` rule. Hover-only translations show no badge. There is no progress or error indicator on the button.
 - The native button is keyboard reachable and activates with Enter or Space, with a visible focus ring, accessible name "Translate page", and `aria-pressed` reflecting the translated state. Its tooltip reads "Translate page" or "Show original".
 - The host lives directly under `document.documentElement`, outside `body`, in a closed shadow root with pinned host styles. Page CSS cannot change its look; it changes no root attributes or page styles. Restore leaves it in place and preserves the original body markup.

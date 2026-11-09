@@ -1,5 +1,6 @@
 import { messages } from './messages';
 import type { PageTranslator, PageTranslatorDeps } from './page-translator';
+import type { PageSettings } from './settings-values';
 
 interface FloatingButtonDeps extends Pick<PageTranslatorDeps, 'document' | 'getSettings' | 'watchSettings'> {
   translator: PageTranslator;
@@ -105,29 +106,43 @@ export function createFloatingButton(deps: FloatingButtonDeps): { button: HTMLBu
   badge.setAttribute('aria-hidden', 'true');
   badge.innerHTML = '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m2 5 2 2 4-4"/></svg>';
 
+  let settings: PageSettings | undefined;
   function renderState() {
     const translated = translator.getState() === 'translated';
     button.setAttribute('aria-pressed', String(translated));
-    button.title = translated ? messages.showOriginal : messages.translatePage;
+    button.title = !settings?.hasApiKey ? messages.noApiKeyPrompt
+      : translated ? messages.showOriginal : messages.translatePage;
     if (translated) button.append(badge);
     else badge.remove();
   }
   renderState();
   if (signal.aborted) return { button };
   const unlisten = translator.onStateChange(renderState);
+  const unwatch = deps.watchSettings((next) => {
+    if (signal.aborted) return;
+    settings = next;
+    renderState();
+  });
+  void deps.getSettings().then((read) => {
+    if (signal.aborted) return;
+    settings ??= read;
+    renderState();
+  }, () => {});
   let pending = false;
   button.addEventListener('pointerdown', event => event.stopPropagation(), { signal });
   button.addEventListener('click', (event) => {
     event.stopPropagation();
-    if (pending) return;
+    if (pending || !settings) return;
     pending = true;
-    void translator.toggle().catch(() => {}).finally(() => { pending = false; });
+    const action = settings.hasApiKey ? translator.toggle() : deps.openOptions();
+    void action.catch(() => {}).finally(() => { pending = false; });
   }, { signal });
   document.querySelectorAll(HOST_TAG).forEach(element => element.remove());
   document.documentElement.append(host);
   signal.addEventListener('abort', () => {
     host.remove();
     unlisten();
+    unwatch();
   }, { once: true });
   return { button };
 }
