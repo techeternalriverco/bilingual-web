@@ -19,7 +19,7 @@ const BLOCK_TAGS = [
 
 export interface Paragraph {
   element: Element;
-  /** The element's own text, whitespace collapsed. */
+  /** The element's own text, whitespace collapsed within lines, displayed line breaks kept as `\n`. */
   text: string;
 }
 
@@ -57,12 +57,15 @@ function ownText(element: Element, skip?: (element: Element) => boolean): string
   let text = '';
   for (const child of element.childNodes) {
     if (child.nodeType === Node.TEXT_NODE) {
-      text += child.nodeValue ?? '';
+      const value = child.nodeValue ?? '';
+      const preservesNewlines = value.includes('\n') &&
+        ['pre', 'pre-wrap', 'pre-line', 'break-spaces'].includes(getComputedStyle(element).whiteSpace);
+      text += preservesNewlines ? value : value.replace(/\s+/g, ' ');
     } else if (child instanceof Element) {
       // A nested block is its own paragraph and excluded text is never sent;
       // a space keeps the text on either side apart.
       text += child.matches(BLOCK_SELECTOR) || child.matches(EXCLUDED_SELECTOR) || skip?.(child)
-        ? ' ' : ownText(child, skip);
+        ? ' ' : child.tagName === 'BR' ? '\n' : ownText(child, skip);
     }
   }
   return text;
@@ -97,7 +100,8 @@ export function paragraphAt(target: Element): Paragraph | undefined {
 function toParagraphs(candidates: Element[], skip?: (element: Element) => boolean): Paragraph[] {
   return candidates.flatMap((element) => {
     if (element.closest(EXCLUDED_SELECTOR) || skip?.(element)) return [];
-    const text = ownText(element, skip).replace(/\s+/g, ' ').trim();
+    const text = ownText(element, skip).split('\n')
+      .map((line) => line.replace(/[^\S\n]+/g, ' ').trim()).join('\n').trim();
     return text ? [{ element, text }] : [];
   });
 }

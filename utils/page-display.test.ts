@@ -8,6 +8,56 @@ afterEach(() => {
   document.documentElement.removeAttribute('data-bilingual-web-translation-style');
 });
 
+describe('bilingual paragraph spacing', () => {
+  it.each(['li', 'td', 'th', 'dt', 'dd', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'])(
+    'keeps tight spacing under %s in either mode',
+    (tag) => {
+      const paragraph = document.createElement(tag);
+      paragraph.innerHTML = 'Original.<span data-bilingual-web-translation>譯文。</span>';
+      document.body.replaceChildren(paragraph);
+      const translation = paragraph.lastElementChild!;
+      const display = createPageDisplay(document);
+      display.start({ mode: 'bilingual', style: 'none' });
+      display.markTranslated(paragraph);
+
+      expect(getComputedStyle(translation).marginTop).toBe('0px');
+      display.update({ mode: 'translationOnly', style: 'none' });
+      expect(getComputedStyle(translation).marginTop).toBe('0px');
+      display.clear();
+    },
+  );
+
+  it('does not add spacing to pending spinners or inline errors in body paragraphs', () => {
+    document.body.innerHTML = '<p>Original.<span data-bilingual-web-pending></span><span data-bilingual-web-error>Network error.</span></p>';
+    const display = createPageDisplay(document);
+    display.start({ mode: 'bilingual', style: 'none' });
+
+    for (const element of document.querySelectorAll('p > span')) {
+      expect(getComputedStyle(element).marginTop).toBe('0px');
+    }
+    display.clear();
+  });
+
+  it.each(['p', 'div', 'blockquote', 'figcaption'])(
+    'adds one line-height before a %s translation only in bilingual mode',
+    (tag) => {
+      document.body.innerHTML = `<${tag} style="line-height: 24px">Original.<span data-bilingual-web-translation>譯文。</span></${tag}>`;
+      const paragraph = document.body.firstElementChild!;
+      const translation = paragraph.lastElementChild!;
+      const display = createPageDisplay(document);
+      display.start({ mode: 'bilingual', style: 'none' });
+      display.markTranslated(paragraph);
+
+      expect(getComputedStyle(translation).marginTop).toBe('24px');
+      display.update({ mode: 'translationOnly', style: 'none' });
+      expect(getComputedStyle(translation).marginTop).toBe('0px');
+      display.update({ mode: 'bilingual', style: 'grey' });
+      expect(getComputedStyle(translation).marginTop).toBe('24px');
+      display.clear();
+    },
+  );
+});
+
 describe('pending spinner stylesheet', () => {
   it('draws a currentColor ring and replaces it with static CSS ellipsis for reduced motion', () => {
     const display = createPageDisplay(document);

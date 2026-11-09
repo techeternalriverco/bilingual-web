@@ -259,7 +259,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
           continue;
         }
         clearError(element);
-        if (text.replace(/\s+/g, ' ').trim() === texts.get(element)) {
+        if (text.replace(/\s+/g, ' ').trim() === texts.get(element)?.replace(/\s+/g, ' ').trim()) {
           clearPending(element);
           continue;
         }

@@ -18,6 +18,7 @@ export function buildTranslationPrompt(options: {
   const lines = [
     `You translate web page paragraphs into ${languageLabel(options.targetLanguage)}.`,
     'Detect the source language of each paragraph yourself.',
+    "Keep each paragraph's line breaks (\\n) and blank lines in the same places in its translation.",
   ];
   if (options.targetLanguage === 'zh-TW') {
     lines.push(
