@@ -28,6 +28,9 @@ export const STYLESHEET_ATTRIBUTE = 'data-bilingual-web-stylesheet';
  * paragraphs) and excluded content such as code, which no translation replaces.
  */
 const STYLESHEET = `
+[${TRANSLATION_ATTRIBUTE}] {
+  white-space: pre-line !important;
+}
 html[${MODE_ATTRIBUTE}="translationOnly"] [${TRANSLATED_ATTRIBUTE}] > :not([${TRANSLATION_ATTRIBUTE}], [${ERROR_ATTRIBUTE}], ${BLOCK_SELECTOR}, ${EXCLUDED_SELECTOR}) {
   display: none !important;
 }

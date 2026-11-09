@@ -12,6 +12,34 @@ beforeEach(() => {
 });
 
 describe('paragraph collector', () => {
+  it('keeps br line breaks and blank lines within the paragraph own text', () => {
+    document.body.innerHTML = '<p><br>  Title <br><br> A <em>quote</em>.  <br></p>';
+
+    expect(collectedTexts()).toEqual(['Title\n\nA quote.']);
+  });
+
+  it.each(['pre', 'pre-wrap', 'pre-line', 'break-spaces'])(
+    'keeps displayed newlines in %s text and trims whitespace within each line',
+    (whiteSpace) => {
+      document.body.innerHTML = `<p style="white-space: ${whiteSpace}">\n  Headline  \n  \n A <em>quote\n  continues</em>. \n\n</p>`;
+
+      expect(collectedTexts()).toEqual(['Headline\n\nA quote\ncontinues.']);
+      expect(paragraphAt(document.querySelector('em')!)?.text).toBe('Headline\n\nA quote\ncontinues.');
+    },
+  );
+
+  it('collapses source-formatting newlines and separates nested blocks and excluded text', () => {
+    document.body.innerHTML = '<div> Intro\n text<span>\n continues.</span><p>Nested.</p>Tail<code>omitted</code>end.</div>';
+
+    expect(collectedTexts()).toEqual(['Intro text continues. Tail end.', 'Nested.']);
+  });
+
+  it('uses each text node parent white-space rather than the paragraph alone', () => {
+    document.body.innerHTML = '<p style="white-space: pre-wrap">Title\n<span style="white-space: normal">wrapped\n source</span><span style="white-space: pre-line">\nLast\nline</span></p>';
+
+    expect(collectedTexts()).toEqual(['Title\nwrapped source\nLast\nline']);
+  });
+
   it('excludes the floating button and its descendants from collection and hover', () => {
     document.body.innerHTML = '<div>Page <bilingual-web-floating-button>Translate<p>Button text</p></bilingual-web-floating-button> text</div>';
     expect(collectedTexts()).toEqual(['Page text']);

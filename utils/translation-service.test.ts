@@ -80,6 +80,22 @@ describe('translation service', () => {
     expect(system).toContain('Rust ownership explained');
   });
 
+  it('asks to keep line breaks and blank lines while accepting a different returned line count', async () => {
+    const fetchMock = stubFetch(JSON.stringify(['標題\n合併的段落。']));
+    const translations = await service().translate({
+      title: 'Post',
+      paragraphs: [{ id: 'post', text: 'Title\n\nFirst line.\nSecond line.' }],
+    });
+
+    const body = sentBody(fetchMock);
+    expect(body.messages.find((m) => m.role === 'system')?.content)
+      .toContain("Keep each paragraph's line breaks (\\n) and blank lines in the same places in its translation.");
+    expect(JSON.parse(body.messages.find((m) => m.role === 'user')!.content))
+      .toEqual([{ n: 1, text: 'Title\n\nFirst line.\nSecond line.' }]);
+    expect(translations).toEqual({ post: '標題\n合併的段落。' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('names other target languages without the Taiwan instruction', async () => {
     const fetchMock = stubFetch('["Hallo Welt.", "Ausleihregeln."]');
 

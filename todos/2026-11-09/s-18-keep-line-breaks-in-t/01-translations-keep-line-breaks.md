@@ -1,4 +1,4 @@
-Status: ready_for_agent
+Status: completed
 # 01: Translations keep the original's displayed line breaks
 
 **What to build:** A paragraph whose page shows line breaks (every `<br>`, and every newline inside text whose computed `white-space` preserves newlines, such as an X post) is sent for translation with those breaks as `\n`, including blank lines. The prompt asks the model to keep them, and the inserted translation shows the line breaks it was returned with, as one block after the whole original. Newlines the page collapses into spaces (ordinary HTML source formatting) still become spaces, so a paragraph with no displayed line breaks sends exactly today's text. This works on every translation path (toggle, `always`, content added later, hover, Retry), and restore still leaves the page unchanged.
@@ -17,15 +17,15 @@ Follow the Spec's Implementation Decisions exactly:
 
 **Blocked by:** None (can start immediately).
 
-- [ ] `<br>` in a paragraph's own text becomes `\n` in the text sent to `translate`.
-- [ ] Text in a `white-space: pre-wrap` element keeps its `\n` and `\n\n`; spaces around newlines are trimmed per line; leading and trailing blank lines are trimmed.
-- [ ] Ordinary markup whose source contains newlines yields a single line, identical to today's text; nested blocks and excluded content still contribute a space.
-- [ ] The system prompt includes the keep-line-breaks instruction.
-- [ ] The inserted translation's text keeps the returned newlines and its computed `white-space` is `pre-line`; a returned translation with a different line count is inserted as returned with no second request.
-- [ ] A translation equal to the source apart from line-break or whitespace differences inserts nothing.
-- [ ] A hovered `pre-wrap` paragraph sends its line breaks.
-- [ ] After translating paragraphs with line breaks, restore leaves `body.innerHTML` unchanged.
-- [ ] `docs/behavior.md` describes the line-break rules in Paragraphs, Prompt, Insertion and restore, and Translation cache.
+- [x] `<br>` in a paragraph's own text becomes `\n` in the text sent to `translate`.
+- [x] Text in a `white-space: pre-wrap` element keeps its `\n` and `\n\n`; spaces around newlines are trimmed per line; leading and trailing blank lines are trimmed.
+- [x] Ordinary markup whose source contains newlines yields a single line, identical to today's text; nested blocks and excluded content still contribute a space.
+- [x] The system prompt includes the keep-line-breaks instruction.
+- [x] The inserted translation's text keeps the returned newlines and its computed `white-space` is `pre-line`; a returned translation with a different line count is inserted as returned with no second request.
+- [x] A translation equal to the source apart from line-break or whitespace differences inserts nothing.
+- [x] A hovered `pre-wrap` paragraph sends its line breaks.
+- [x] After translating paragraphs with line breaks, restore leaves `body.innerHTML` unchanged.
+- [x] `docs/behavior.md` describes the line-break rules in Paragraphs, Prompt, Insertion and restore, and Translation cache.
 
 **Validation:**
 - `pnpm compile` — type check passes.
@@ -33,3 +33,13 @@ Follow the Spec's Implementation Decisions exactly:
 - `pnpm test` — the full suite passes.
 - `pnpm check:zip` — the extension zip builds and passes its check.
 - `grep -n -i "line break" docs/behavior.md` — the Paragraphs, Prompt, Insertion and restore, and Translation cache rules are present.
+
+## Validation results
+
+- TDD at the Spec-approved collector, translation request/DOM, hover, and service prompt seams: observed red for `<br>`, preserved text newlines, the prompt instruction, rendered `pre-line`, and the unchanged comparison; each passed after its minimal implementation.
+- `pnpm compile` — passed.
+- Targeted four-file test command — passed, 241 tests.
+- `pnpm test` — passed, 508 tests across 22 files.
+- `pnpm check:zip` — passed; valid Manifest V3 zip.
+- Documentation grep — passed; all four sections describe line-break behavior.
+- Review is delegated to the pipeline Review Agent after both Tickets are committed.

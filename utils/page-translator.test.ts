@@ -1236,6 +1236,37 @@ describe('page translator', () => {
   });
 });
 
+describe('translation line breaks', () => {
+  it.each(['bilingual', 'translationOnly'] as const)(
+    'sends displayed breaks and shows returned breaks unchanged in %s mode, then restores',
+    async (displayMode) => {
+      document.body.innerHTML = '<p>Title<br><br>Quote.</p>';
+      const snapshot = document.body.innerHTML;
+      const returned = '標題\n\n第一行\n第二行';
+      const translate = vi.fn(async (request: TranslateRequest) => ({
+        [request.paragraphs[0]!.id]: returned,
+      }));
+      const { translator } = setup({ translate, settings: { ...withKey, displayMode } });
+
+      await translator.toggle();
+      scrollAllIntoView();
+      await vi.waitFor(() => expect(translations()).toHaveLength(1));
+
+      expect(sentTexts(translate)).toEqual(['Title\n\nQuote.']);
+      const translation = translations()[0]!;
+      expect(translation.textContent).toBe(returned);
+      expect(getComputedStyle(translation).whiteSpace).toBe('pre-line');
+      expect(translation.children).toHaveLength(0);
+      expect(translation).toBe(document.querySelector('p')!.lastChild);
+      expect(errors()).toHaveLength(0);
+      await settle();
+      expect(translate).toHaveBeenCalledTimes(1);
+      await translator.toggle();
+      expect(document.body.innerHTML).toBe(snapshot);
+    },
+  );
+});
+
 describe('display mode', () => {
   const translationOnly: PageSettings = { ...withKey, displayMode: 'translationOnly' };
 
@@ -1490,6 +1521,23 @@ function sentTexts(translate: Mock<(request: TranslateRequest) => Promise<Transl
 const settle = () => new Promise((resolve) => setTimeout(resolve, 150));
 
 describe('hover translation', () => {
+  it('sends displayed newlines from a hovered pre-wrap paragraph', async () => {
+    document.body.innerHTML = '<div style="white-space: pre-wrap">Headline\n\nA <em>quote.</em></div>';
+    const snapshot = document.body.innerHTML;
+    const { translator, translate } = setup({ hostname: 'x.com' });
+    await translator.ready;
+
+    movePointer(document.querySelector('em')!, 'shift');
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+
+    expect(sentTexts(translate)).toEqual(['Headline\n\nA quote.']);
+    expect(translations()[0]!.textContent).toBe('[zh] Headline\n\nA quote.');
+    expect(getComputedStyle(translations()[0]!).whiteSpace).toBe('pre-line');
+    await translator.toggle();
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(snapshot);
+  });
+
   it('translates only the paragraph under the pointer while Shift is held', async () => {
     document.body.innerHTML = '<p>First.</p><p>Second.</p><p>Third.</p>';
     const { translator, translate } = setup();
@@ -1844,6 +1892,34 @@ describe('hover translation', () => {
 });
 
 describe('identical translations', () => {
+  it.each(['Uncle Bob Martin', 'Uncle\n\nBob Martin'])(
+    'hides a translation returned as %j when only line breaks differ',
+    async (returned) => {
+      document.body.innerHTML = '<p>Uncle<br>Bob Martin</p>';
+      const snapshot = document.body.innerHTML;
+      const translate = vi.fn(async (request: TranslateRequest) => ({
+        [request.paragraphs[0]!.id]: returned,
+      }));
+      const { translator } = setup({
+        translate,
+        settings: { ...withKey, displayMode: 'translationOnly' },
+      });
+
+      await translator.toggle();
+      scrollAllIntoView();
+      await vi.advanceTimersByTimeAsync(1000);
+
+      expect(sentTexts(translate)).toEqual(['Uncle\nBob Martin']);
+      expect(translations()).toHaveLength(0);
+      expect(errors()).toHaveLength(0);
+      expect(document.querySelector('[data-bilingual-web-pending]')).toBeNull();
+      expect(document.querySelector('[data-bilingual-web-translated]')).toBeNull();
+      expect(document.body.innerHTML).toBe(snapshot);
+      expect(translate).toHaveBeenCalledTimes(1);
+      await translator.toggle();
+    },
+  );
+
   it.each(['uncle Bob Martin', 'Uncle Bob Martin.'])('shows a changed result: %s', async (text) => {
     document.body.innerHTML = '<p>Uncle Bob Martin</p>';
     const translate = vi.fn(async (request: TranslateRequest) => ({

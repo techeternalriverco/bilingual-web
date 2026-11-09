@@ -1,4 +1,4 @@
-Status: planned
+Status: implementing
 # Keep line breaks in translations
 
 Brief: `briefs/2026-11-09/11-keep-translation-layout-and-expanded-posts.md`
