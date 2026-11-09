@@ -10,6 +10,8 @@ export interface Settings {
   translationStyle: TranslationStyle;
   /** Whether holding the hover modifier over a paragraph translates just that paragraph. */
   hoverEnabled: boolean;
+  /** Whether the on-page translate button is shown. */
+  floatingButtonEnabled: boolean;
   /** The key that triggers hover translation. */
   hoverModifier: HoverModifier;
   /** Per-site rules by `location.hostname`; a hostname with no entry follows the default. */
@@ -44,6 +46,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   displayMode: 'bilingual',
   translationStyle: 'none',
   hoverEnabled: true,
+  floatingButtonEnabled: true,
   hoverModifier: 'shift',
   siteRules: {},
   translateRegions: { header: false, footer: false, navigation: false, sidebar: false },

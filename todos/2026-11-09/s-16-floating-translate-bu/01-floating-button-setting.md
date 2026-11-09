@@ -1,4 +1,4 @@
-Status: ready_for_agent
+Status: completed
 # 01: The floating button setting can be changed in the options page and the popup
 
 **What to build:** A new setting `floatingButtonEnabled`, on by default, that the reader can change from a "Floating button" card in the options page and from a matching switch in the popup. Both show "Saved." feedback like every other setting, a never-saved setting reads as on, and the value reaches content scripts through the existing page settings push. No floating button exists yet; this Ticket only makes the setting real and live.
@@ -21,6 +21,8 @@ Follow the Spec's Implementation Decisions exactly:
 - [ ] With a key set, the popup shows the same switch between the translation style and site rule controls; it saves, shows "Saved.", and reflects the saved value. With no key the popup is unchanged.
 - [ ] Every existing test still passes with the new setting in the settings shape.
 - [ ] `docs/behavior.md` lists `floatingButtonEnabled` with default on in the Settings table and among live settings in Settings access.
+
+**Validation results:** `pnpm compile` passed; targeted suite passed (96 tests); `pnpm test` passed (422 tests); documentation grep found the table and live-settings entries. TDD seams: settings reads, validated runtime replies, and options/popup controls as specified; each new behavior was observed red before implementation. Full review is delegated to the pipeline Review Agent.
 
 **Validation:**
 - `pnpm compile` — type check passes.

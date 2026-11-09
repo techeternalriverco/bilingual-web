@@ -57,6 +57,7 @@ describe('runtime messages', () => {
         expect(send).toHaveBeenCalledWith(tab.id, {
           type: 'pageSettingsChanged',
           settings: {
+            floatingButtonEnabled: true,
             hasApiKey: true, model: 'some/model', targetLanguage: 'de',
             displayMode: 'translationOnly', translationStyle: 'grey', hoverEnabled: false,
             hoverModifier: 'ctrl', siteRules: { 'example.com': 'never' },
@@ -87,6 +88,8 @@ describe('runtime messages', () => {
 
   it.each([
     undefined,
+    { ...toPageSettings(DEFAULT_SETTINGS), floatingButtonEnabled: undefined },
+    { ...toPageSettings(DEFAULT_SETTINGS), floatingButtonEnabled: 'yes' },
     { ...toPageSettings(DEFAULT_SETTINGS), translateRegions: undefined },
     { ...toPageSettings(DEFAULT_SETTINGS), translateRegions: { navigation: true } },
     { ...toPageSettings(DEFAULT_SETTINGS), translateRegions: { header: false, footer: false, navigation: 'yes', sidebar: false } },

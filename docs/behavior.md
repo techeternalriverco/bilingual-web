@@ -18,6 +18,7 @@ Settings types, defaults, and pure helpers live in `utils/settings-values.ts`. T
 | `displayMode` | `bilingual` \| `translationOnly` | `bilingual` | Whether a translated page shows originals with their translations, or translations only. See Display modes. |
 | `translationStyle` | `none` \| `grey` \| `dashedUnderline` | `none` | How translations look. See Translation styles. |
 | `hoverEnabled` | boolean | `true` | Whether holding the hover modifier over a paragraph translates it. See Hover translation. |
+| `floatingButtonEnabled` | boolean | `true` | Show the floating translate button on pages. Changed from the options page or popup. |
 | `hoverModifier` | `shift` \| `alt` \| `ctrl` | `shift` | The key that triggers hover translation. See Hover translation. |
 | `translateRegions` | object with boolean `header`, `footer`, `navigation`, `sidebar` | all `false` | Page-level regions to include in page translation; changes apply at the next page run. See Page regions. |
 | `siteRules` | map of hostname to `always` \| `never` | `{}` (empty) | Per-site rules. A hostname with no entry follows the default. See Site rules. |
@@ -27,7 +28,7 @@ Settings types, defaults, and pure helpers live in `utils/settings-values.ts`. T
 - On every background service-worker start, the extension restricts `chrome.storage.local` to `TRUSTED_CONTEXTS`: only the background, popup, and options page may read it. Content-script storage reads fail or return nothing. A restriction failure is logged to the background console without stopping the remaining background startup.
 - The API key is stored unencrypted in the local Chrome profile. This is an accepted risk for a client-only extension: the options page advises setting a credit limit on the key at OpenRouter to limit the cost of a leak.
 - The content script receives only `PageSettings`: all settings except `apiKey`, plus a boolean `hasApiKey`. It never receives the key and never reads extension storage.
-- The background answers page-settings requests and pushes fresh page settings to every open tab whenever settings change. Popup and options saves apply live without reloading pages, including the key being set or cleared, language, model, display, hover, site-rule settings, and `translateRegions`. A site's rule in effect still changes only on the next page load; `translateRegions` takes effect at the next page translation run, not on translations already shown.
+- The background answers page-settings requests and pushes fresh page settings to every open tab whenever settings change. Popup and options saves apply live without reloading pages, including the key being set or cleared, language, model, display, hover, site-rule settings, `floatingButtonEnabled`, and `translateRegions`. A site's rule in effect still changes only on the next page load; `translateRegions` takes effect at the next page translation run, not on translations already shown.
 - An unanswered page-settings request (rejected or invalid reply) is retried once. If both attempts fail, the page follows the default site rule and toggle and hover send nothing.
 
 ## Target language choices
