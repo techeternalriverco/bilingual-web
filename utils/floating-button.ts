@@ -133,13 +133,22 @@ export function createFloatingButton(deps: FloatingButtonDeps): { button: HTMLBu
   if (signal.aborted) return { button };
   const unlisten = translator.onStateChange(renderState);
   document.addEventListener('fullscreenchange', renderState, { signal });
+  const clearNear = () => button.classList.remove('near');
+  const onPointerOut = (event: MouseEvent) => {
+    if (event.relatedTarget === null) clearNear();
+  };
+  document.addEventListener('pointerout', onPointerOut, { capture: true, passive: true, signal });
+  document.addEventListener('mouseout', onPointerOut, { capture: true, passive: true, signal });
+  document.defaultView?.addEventListener('blur', clearNear, { signal });
   document.addEventListener('pointermove', (event) => {
-    const win = document.defaultView;
-    if (!win || !host.isConnected) return;
-    // Distance to the idle visible half, independent of layout measurement and host page CSS.
-    const dx = Math.max(win.innerWidth - BUTTON_SIZE / 2 - event.clientX, 0);
-    const dy = Math.max(Math.abs(event.clientY - win.innerHeight / 2) - BUTTON_SIZE / 2, 0);
-    button.classList.toggle('near', Math.hypot(dx, dy) <= NEAR_DISTANCE);
+    if (!host.isConnected) return;
+    // Fixed positioning uses the layout viewport, excluding classic scrollbars.
+    const { clientWidth, clientHeight } = document.documentElement;
+    const inViewport = event.clientX >= 0 && event.clientX <= clientWidth
+      && event.clientY >= 0 && event.clientY <= clientHeight;
+    const dx = Math.max(clientWidth - BUTTON_SIZE / 2 - event.clientX, 0);
+    const dy = Math.max(Math.abs(event.clientY - clientHeight / 2) - BUTTON_SIZE / 2, 0);
+    button.classList.toggle('near', inViewport && Math.hypot(dx, dy) <= NEAR_DISTANCE);
   }, { capture: true, passive: true, signal });
   void translator.ready.then(() => {
     translatorReady = true;

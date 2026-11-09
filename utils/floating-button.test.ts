@@ -43,6 +43,9 @@ beforeEach(() => {
   document.head.innerHTML = '<title>Test</title>';
   document.body.innerHTML = '<p>Hello <em>world</em>.</p>';
   installFakeIntersectionObserver();
+  // jsdom has no layout; match the layout viewport to the window unless a test adds scrollbars.
+  vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(window.innerWidth);
+  vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(window.innerHeight);
 });
 afterEach(() => {
   controllers.forEach(controller => controller.abort());
@@ -51,6 +54,45 @@ afterEach(() => {
 });
 
 describe('floating button', () => {
+  it.each(['pointerout', 'mouseout', 'blur'] as const)('returns to idle on %s and detaches leave tracking on abort', async (type) => {
+    const { button, translator, controller } = setup();
+    await translator.ready;
+    const moveNear = () => document.dispatchEvent(new MouseEvent('pointermove', {
+      clientX: window.innerWidth - 10, clientY: window.innerHeight / 2,
+    }));
+    const leave = () => type === 'blur'
+      ? window.dispatchEvent(new Event('blur'))
+      : document.dispatchEvent(new MouseEvent(type, { relatedTarget: null }));
+    moveNear();
+    expect(button).toHaveClass('near');
+    if (type !== 'blur') {
+      document.dispatchEvent(new MouseEvent(type, { relatedTarget: document.body }));
+      expect(button).toHaveClass('near');
+    }
+    leave();
+    expect(button).not.toHaveClass('near');
+    moveNear();
+    expect(button).toHaveClass('near');
+    controller.abort();
+    leave();
+    expect(button).toHaveClass('near');
+  });
+  it('measures the 48px proximity boundary from the viewport inside classic scrollbars', async () => {
+    vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1009);
+    vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(600);
+    const { button, translator } = setup();
+    await translator.ready;
+    document.dispatchEvent(new MouseEvent('pointermove', { clientX: 941, clientY: 300 }));
+    expect(button).toHaveClass('near');
+    document.dispatchEvent(new MouseEvent('pointermove', { clientX: 940, clientY: 300 }));
+    expect(button).not.toHaveClass('near');
+    document.dispatchEvent(new MouseEvent('pointermove', { clientX: 1000, clientY: 368 }));
+    expect(button).toHaveClass('near');
+    document.dispatchEvent(new MouseEvent('pointermove', { clientX: 1000, clientY: 369 }));
+    expect(button).not.toHaveClass('near');
+    document.dispatchEvent(new MouseEvent('pointermove', { clientX: 1015, clientY: 300 }));
+    expect(button).not.toHaveClass('near');
+  });
   it('defines the idle, approach, hover, focus, and reduced-motion slide without an overlay', async () => {
     const { button, translator } = setup();
     await translator.ready;

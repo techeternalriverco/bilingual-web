@@ -20,6 +20,8 @@ Follow the Spec's Implementation Decisions exactly:
 
 **Validation results:** `pnpm compile` passed; floating-button suite passed (18 tests); `pnpm test` passed (448 tests); `pnpm check:zip` passed. TDD seams: proximity pointer events and the shadow stylesheet specified in the Spec; both proximity and slide-style assertions were observed red before implementation. Near/far movement, post-abort inertness, and page click-through are covered. Chrome real-page idle/approach/keyboard-focus visuals are deferred until after merge and recorded in the backlog before handoff.
 
+**Review round 1 fixes:** Reproduced both findings with failing tests before changing code. Proximity now uses `document.documentElement.clientWidth/clientHeight`, with exact 48 px boundaries and scrollbar exclusion covered. Document `pointerout`/`mouseout` with a null related target and window `blur` clear proximity; interior transitions retain it and abort removes all three listeners. `pnpm compile`, `pnpm test utils/floating-button.test.ts` (22 tests), `pnpm test` (452 tests), and `pnpm check:zip` all passed. Classic-scrollbar rendering and window-leave behavior in real Chrome remain manual follow-ups.
+
 **Validation:**
 - `pnpm compile` — type check passes.
 - `pnpm test utils/floating-button.test.ts` — near/far, click-through, stylesheet, and abort tests pass in jsdom.
