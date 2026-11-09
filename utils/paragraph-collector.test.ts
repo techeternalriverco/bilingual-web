@@ -12,6 +12,15 @@ beforeEach(() => {
 });
 
 describe('paragraph collector', () => {
+  it('marks emoji images separately from links, including a bare heart and nested emoji', () => {
+    document.body.innerHTML = '<p>Hello <img src="/smile.png" alt="😀"> <a href="/hi">hi <img src="/heart.png" alt="❤"></a> <img alt="Avatar"><img alt="1"><img alt="#"><img alt="hello 😀"> end.</p><p><img alt="😀"></p><p><a href="/emoji"><img alt="😀"></a></p>';
+    const paragraphs = collectParagraphs(document.body);
+    expect(paragraphs).toHaveLength(1);
+    expect(paragraphs[0]!.text).toBe('Hello <e1/> <a1>hi <e2/></a1> end.');
+    expect(paragraphs[0]!.plainText).toBe('Hello 😀 hi ❤ end.');
+    expect(paragraphs[0]!.items.map(({ kind, id }) => [kind, id])).toEqual([['emoji', 1], ['link', 1], ['emoji', 2]]);
+  });
+
   it('marks links in own-text order while omitting excluded and skipped links', () => {
     document.body.innerHTML = '<p>Read <a href="/report">the report</a> by <a href="https://x.com/AnushElangovan">@AnushElangovan</a><code><a href="/code">ignored</a></code><span class="skip"><a href="/skip">ignored</a></span>.</p><p>Plain text.</p>';
     const paragraphs = collectParagraphs(document.body, (element) => !!element.closest('.skip'));

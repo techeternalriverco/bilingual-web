@@ -24,7 +24,22 @@ export interface LinkItem {
   verbatim: boolean;
 }
 
-export type InlineItem = LinkItem;
+export interface EmojiItem {
+  kind: 'emoji';
+  id: number;
+  element: HTMLImageElement;
+}
+
+export type InlineItem = LinkItem | EmojiItem;
+
+const EMOJI = /^(?:\p{RGI_Emoji}|\p{Extended_Pictographic})+$/v;
+
+function unmarkedText(text: string, items: InlineItem[]): string {
+  return text.replace(/<\/?a\d+>/g, '').replace(/<e(\d+)\/>/g, (_marker, id: string) => {
+    const item = items.find((item) => item.kind === 'emoji' && item.id === Number(id));
+    return item?.element.getAttribute('alt')?.trim() ?? '';
+  });
+}
 
 export interface Paragraph {
   element: Element;
@@ -91,13 +106,21 @@ function ownText(element: Element, items: InlineItem[], skip?: (element: Element
         text += ' ';
       } else if (child.tagName === 'BR') {
         text += '\n';
+      } else if (child instanceof HTMLImageElement && EMOJI.test(child.alt.trim())) {
+        const id = items.filter((item) => item.kind === 'emoji').length + 1;
+        items.push({ kind: 'emoji', id, element: child });
+        text += `<e${id}/>`;
       } else if (child instanceof HTMLAnchorElement && child.hasAttribute('href')) {
+        const id = items.filter((item) => item.kind === 'link').length + 1;
+        const item: LinkItem = { kind: 'link', id, element: child, verbatim: false };
+        items.push(item);
         const content = ownText(child, items, skip);
-        if (normalize(content)) {
-          const id = items.length + 1;
-          items.push({ kind: 'link', id, element: child, verbatim: isVerbatim(child, normalize(content)) });
+        const plain = normalize(unmarkedText(content, items));
+        if (plain) {
+          item.verbatim = isVerbatim(child, plain);
           text += `<a${id}>${content}</a${id}>`;
         } else {
+          items.splice(items.indexOf(item), 1);
           text += content;
         }
       } else {
@@ -139,7 +162,8 @@ function toParagraphs(candidates: Element[], skip?: (element: Element) => boolea
     if (element.closest(EXCLUDED_SELECTOR) || skip?.(element)) return [];
     const items: InlineItem[] = [];
     const text = normalize(ownText(element, items, skip));
-    const plainText = normalize(text.replace(/<\/?a\d+>/g, ''));
-    return plainText ? [{ element, text, plainText, items }] : [];
+    const plainText = normalize(unmarkedText(text, items));
+    const hasOwnText = normalize(text.replace(/<\/?a\d+>|<e\d+\/>/g, ''));
+    return hasOwnText ? [{ element, text, plainText, items }] : [];
   });
 }

@@ -113,6 +113,48 @@ beforeEach(() => {
   installFakeIntersectionObserver();
 });
 
+describe('inline emoji images', () => {
+  it('drops repeated, unknown, missing and malformed emoji markers but preserves intact emoji', async () => {
+    document.body.innerHTML = '<p>Hello <img src="/smile.png" alt="😀"><img src="/heart.png" alt="❤"><img src="/wave.png" alt="👋">.</p>';
+    const translate = vi.fn(async (request: TranslateRequest) => ({ [request.paragraphs[0]!.id]: '你好<e2/> <e1/> <e2/> <e99/> <e 1/> <E1/>！' }));
+    const { translator } = setup({ translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    expect(translations()[0]!.textContent).toBe('你好     ！');
+    expect([...translations()[0]!.querySelectorAll('img')].map((image) => image.alt)).toEqual(['❤', '😀']);
+    expect(errors()).toHaveLength(0);
+    expect(translate).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not send emoji-only paragraphs or image-only links', async () => {
+    document.body.innerHTML = '<p><img alt="😀"></p><p><a href="/emoji"><img alt="❤"></a></p>';
+    const { translator, translate } = setup();
+    await translator.toggle();
+    scrollAllIntoView();
+    expect(currentObserver()!.observed.size).toBe(0);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(translate).not.toHaveBeenCalled();
+  });
+
+  it('copies emoji at the reply position, including inside a link, without copying ordinary images', async () => {
+    document.body.innerHTML = '<p>Hello <img id="smile" class="emoji" src="/smile.png" alt="😀"> <a href="/hi">hi <img id="heart" src="/heart.png" alt="❤"></a><img src="/avatar.png" alt="Avatar">.</p>';
+    const translate = vi.fn(async (request: TranslateRequest) => ({ [request.paragraphs[0]!.id]: '<a1>嗨<e2/></a1>，你好<e1/>！' }));
+    const { translator } = setup({ translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    expect(translate.mock.calls[0]![0].paragraphs[0]!.text).toBe('Hello <e1/> <a1>hi <e2/></a1>.');
+    const inserted = translations()[0]!;
+    expect(inserted.querySelector('a')?.getAttribute('href')).toBe('/hi');
+    expect(inserted.querySelector('a img')?.getAttribute('alt')).toBe('❤');
+    expect([...inserted.querySelectorAll('img')].map((image) => [image.getAttribute('src'), image.getAttribute('alt')]))
+      .toEqual([['/heart.png', '❤'], ['/smile.png', '😀']]);
+    expect(inserted.querySelector('[id]')).toBeNull();
+    expect(inserted.lastElementChild?.className).toBe('emoji');
+  });
+});
+
 describe('imperfect inline replies', () => {
   it.each(['javascript:alert(1)', 'data:text/html,hello', 'file:///etc/passwd', 'tel:123', 'javascript&#58;alert(1)'])('never copies unsafe %s links', async (href) => {
     document.body.innerHTML = `<p>Read <a href="${href}">the report</a> now.</p>`;

@@ -1,4 +1,4 @@
-Status: ready_for_agent
+Status: completed
 # 03: Emoji images appear in translations as the same images
 
 **What to build:** An inline image in a paragraph's own text whose `alt` is an emoji (as X draws emoji) appears in the translation as a copy of that image, at the place the reply puts its marker. Other images (icons, avatars, descriptive `alt`) are not carried into translations. An emoji inside a link stays inside the translated link. A paragraph whose only own content is an emoji image is still not collected.
@@ -14,12 +14,12 @@ Follow the Spec's Implementation Decisions exactly:
 
 **Blocked by:** 02 (extends the same marker parser and builder; order avoids conflicting edits).
 
-- [ ] `<img alt="😀">` and a bare `<img alt="❤">` become `<eN/>` markers in the sent text; `<img alt="Avatar">` and `<img alt="1">` add nothing.
-- [ ] An emoji inside a link is marked inside the link markers (`<a1>hi <e1/></a1>`).
-- [ ] The translation contains a copy of the emoji image with the same `src` and `alt`, without `id`, at the marker's place; a non-emoji image is not copied.
-- [ ] A repeated or unknown `<eN/>` is dropped with no error and no retry.
-- [ ] An element whose only own content is an emoji image is not collected and sends nothing.
-- [ ] `docs/behavior.md` describes emoji image preservation in Paragraphs, Insertion and restore, and Translation cache.
+- [x] `<img alt="😀">` and a bare `<img alt="❤">` become `<eN/>` markers in the sent text; `<img alt="Avatar">` and `<img alt="1">` add nothing.
+- [x] An emoji inside a link is marked inside the link markers (`<a1>hi <e1/></a1>`).
+- [x] The translation contains a copy of the emoji image with the same `src` and `alt`, without `id`, at the marker's place; a non-emoji image is not copied.
+- [x] A repeated or unknown `<eN/>` is dropped with no error and no retry.
+- [x] An element whose only own content is an emoji image is not collected and sends nothing.
+- [x] `docs/behavior.md` describes emoji image preservation in Paragraphs, Insertion and restore, and Translation cache.
 
 **Validation:**
 - `pnpm compile` — type check passes.
@@ -27,3 +27,12 @@ Follow the Spec's Implementation Decisions exactly:
 - `pnpm test` — the full suite passes.
 - `pnpm check:zip` — the extension zip builds and passes its check.
 - `grep -n -i "emoji" docs/behavior.md` — the emoji rules are present.
+
+## Validation results
+
+- Spec-agreed seams: collector output and page translator requests/DOM. Red observed for emoji source collection and nested emoji insertion before implementation.
+- `pnpm compile`: passed.
+- Collector/page tests: 270 passed.
+- `pnpm test`: 587 passed across 22 files.
+- `pnpm check:zip`: passed; valid Manifest V3 zip.
+- Documentation grep and `git diff --check`: passed. Independent review follows implementation.

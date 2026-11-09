@@ -26,14 +26,33 @@ export function buildInlineTranslation(document: Document, text: string, items: 
     return result;
   }
   const used = new Set<number>();
+  const usedEmoji = new Set<number>();
+
+  function appendText(parent: DocumentFragment | Element, value: string) {
+    let cursor = 0;
+    for (const match of value.matchAll(/<e(\d+)\/>/g)) {
+      parent.append(withoutMarkers(value.slice(cursor, match.index)));
+      const id = Number(match[1]);
+      const item = items.find((item) => item.kind === 'emoji' && item.id === id);
+      if (item && !usedEmoji.has(id)) {
+        usedEmoji.add(id);
+        const image = item.element.cloneNode(false) as HTMLImageElement;
+        image.removeAttribute('id');
+        parent.append(image);
+      }
+      cursor = match.index! + match[0].length;
+    }
+    parent.append(withoutMarkers(value.slice(cursor)));
+  }
+
   let cursor = 0;
   // A nested opening cannot become nested anchors: leave the outer marker as plain text and
   // recover the intact inner pair. Unpaired markers in any text run are stripped below.
   for (const match of text.matchAll(/<a(\d+)>((?:(?!<a\d+>)[\s\S])*?)<\/a\1>/g)) {
-    result.append(withoutMarkers(text.slice(cursor, match.index)));
+    appendText(result, text.slice(cursor, match.index));
     const id = Number(match[1]);
-    const item = items.find((item) => item.id === id);
-    if (item && !used.has(id)) {
+    const item = items.find((item) => item.kind === 'link' && item.id === id);
+    if (item?.kind === 'link' && !used.has(id)) {
       used.add(id);
       if (!isSafeLink(item.element)) {
         result.append(item.verbatim ? item.element.textContent ?? '' : withoutMarkers(match[2]!));
@@ -55,14 +74,14 @@ export function buildInlineTranslation(document: Document, text: string, items: 
           link.append(clone);
         }
       } else {
-        link.append(withoutMarkers(match[2]!));
+        appendText(link, match[2]!);
       }
       result.append(link);
     } else {
-      result.append(withoutMarkers(match[2]!));
+      appendText(result, match[2]!);
     }
     cursor = match.index! + match[0].length;
   }
-  result.append(withoutMarkers(text.slice(cursor)));
+  appendText(result, text.slice(cursor));
   return result;
 }
