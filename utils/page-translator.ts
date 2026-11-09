@@ -250,6 +250,10 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
           continue;
         }
         clearError(element);
+        if (text.replace(/\s+/g, ' ').trim() === texts.get(element)) {
+          clearPending(element);
+          continue;
+        }
         insertTranslation(element, text);
         display.markTranslated(element);
       }

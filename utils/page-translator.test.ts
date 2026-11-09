@@ -1800,6 +1800,218 @@ describe('hover translation', () => {
   });
 });
 
+describe('identical translations', () => {
+  it.each(['uncle Bob Martin', 'Uncle Bob Martin.'])('shows a changed result: %s', async (text) => {
+    document.body.innerHTML = '<p>Uncle Bob Martin</p>';
+    const translate = vi.fn(async (request: TranslateRequest) => ({
+      [request.paragraphs[0]!.id]: text,
+    }));
+    const { translator } = setup({ translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(300);
+
+    expect(translations()).toHaveLength(1);
+    expect(translations()[0]!.textContent).toBe(text);
+    expect(document.querySelector('p')).toHaveAttribute('data-bilingual-web-translated');
+    expect(errors()).toHaveLength(0);
+    await translator.toggle();
+  });
+
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('does not resend an unchanged paragraph on viewport or hover until restore', async () => {
+    document.body.innerHTML = '<p>Uncle Bob Martin</p>';
+    const paragraph = document.querySelector('p')!;
+    const translate = vi.fn(async (request: TranslateRequest) =>
+      Object.fromEntries(request.paragraphs.map(({ id, text }) => [id, text])),
+    );
+    const { translator } = setup({ translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(translate).toHaveBeenCalledTimes(1);
+    expect(translations()).toHaveLength(0);
+
+    currentObserver()!.report([paragraph], false);
+    currentObserver()!.report([paragraph]);
+    movePointer(paragraph, 'shift');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(translate).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('[data-bilingual-web-pending]')).toBeNull();
+
+    await translator.toggle();
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(translate).toHaveBeenCalledTimes(2);
+    expect(translations()).toHaveLength(0);
+    await translator.toggle();
+  });
+
+  it('removes a visible spinner when a slow result is unchanged', async () => {
+    document.body.innerHTML = '<p>Uncle <em>Bob</em> Martin</p>';
+    const original = document.body.innerHTML;
+    const translate = vi.fn((request: TranslateRequest) =>
+      new Promise<TranslateResponse>((resolve) => {
+        setTimeout(() => resolve({ [request.paragraphs[0]!.id]: 'Uncle Bob Martin' }), 1000);
+      }),
+    );
+    const { translator } = setup({
+      translate,
+      settings: { ...withKey, displayMode: 'translationOnly' },
+    });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(document.querySelector('[data-bilingual-web-pending]')).not.toBeNull();
+
+    await vi.advanceTimersByTimeAsync(800);
+    expect(document.querySelector('[data-bilingual-web-pending]')).toBeNull();
+    expect(translations()).toHaveLength(0);
+    expect(errors()).toHaveLength(0);
+    expect(document.querySelector('p')).not.toHaveAttribute('data-bilingual-web-translated');
+    expect(document.querySelector('em')).toBeVisible();
+    expect(document.body.innerHTML).toBe(original);
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+
+  it.each([0, 400])('clears a Retry error or spinner on an unchanged result after %i ms', async (delay) => {
+    document.body.innerHTML = '<p>Uncle Bob Martin</p>';
+    const original = document.body.innerHTML;
+    const translate = vi.fn<(request: TranslateRequest) => Promise<TranslateResponse>>()
+      .mockRejectedValueOnce(new TranslationFailure({ type: 'network' }))
+      .mockImplementation((request) => new Promise((resolve) => {
+        setTimeout(() => resolve({ [request.paragraphs[0]!.id]: 'Uncle Bob Martin' }), delay);
+      }));
+    const { translator } = setup({
+      translate,
+      settings: { ...withKey, displayMode: 'translationOnly' },
+    });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(errors()).toHaveLength(1);
+    errors()[0]!.querySelector('button')!.click();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(document.querySelector('[data-bilingual-web-pending]') !== null).toBe(delay === 400);
+    await vi.advanceTimersByTimeAsync(300);
+
+    expect(errors()).toHaveLength(0);
+    expect(translations()).toHaveLength(0);
+    expect(document.querySelector('[data-bilingual-web-pending]')).toBeNull();
+    expect(document.querySelector('p')).not.toHaveAttribute('data-bilingual-web-translated');
+    expect(document.body.innerHTML).toBe(original);
+    movePointer(document.querySelector('p')!, 'shift');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(translate).toHaveBeenCalledTimes(2);
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+
+  it.each([
+    ['example.com', 'hover'],
+    ['x.com', 'hover'],
+    ['example.com', 'always'],
+    ['x.com', 'always'],
+    ['example.com', 'dynamic'],
+    ['x.com', 'dynamic'],
+  ] as const)('handles unchanged results on %s via %s', async (hostname, path) => {
+    const markup = '<div data-testid="tweetText">Uncle <em>Bob</em> Martin</div>';
+    document.body.innerHTML = path === 'dynamic' ? '' : markup;
+    const translate = vi.fn(async (request: TranslateRequest) =>
+      Object.fromEntries(request.paragraphs.map(({ id, text }) => [id, text])),
+    );
+    const { translator } = setup({
+      translate,
+      hostname,
+      settings: {
+        ...withKey,
+        displayMode: 'translationOnly',
+        siteRules: path === 'always' ? { [hostname]: 'always' } : {},
+      },
+    });
+    await translator.ready;
+    if (path === 'hover') {
+      movePointer(document.querySelector('em')!, 'shift');
+    } else {
+      if (path === 'dynamic') {
+        await translator.toggle();
+        document.body.innerHTML = markup;
+        await Promise.resolve();
+      }
+      scrollAllIntoView();
+    }
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(translate).toHaveBeenCalledTimes(1);
+    expect(document.body.innerHTML).toBe(markup);
+    expect(translations()).toHaveLength(0);
+    expect(errors()).toHaveLength(0);
+    expect(document.querySelector('[data-bilingual-web-pending]')).toBeNull();
+    if (path === 'hover') {
+      expect(translator.getState()).toBe('original');
+      await translator.toggle();
+      scrollAllIntoView();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(translate).toHaveBeenCalledTimes(1);
+    }
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(markup);
+  });
+
+  it('treats surrounding and repeated whitespace as unchanged', async () => {
+    document.body.innerHTML = '<p>  Uncle\n <em>Bob</em>   Martin  </p>';
+    const original = document.body.innerHTML;
+    const translate = vi.fn(async (request: TranslateRequest) => ({
+      [request.paragraphs[0]!.id]: '\t Uncle\u00a0\u00a0Bob\n Martin  \r\n',
+    }));
+    const { translator } = setup({ translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(300);
+
+    expect(translate.mock.calls[0]![0].paragraphs[0]!.text).toBe('Uncle Bob Martin');
+    expect(translations()).toHaveLength(0);
+    expect(errors()).toHaveLength(0);
+    expect(document.querySelector('[data-bilingual-web-pending]')).toBeNull();
+    expect(document.body.innerHTML).toBe(original);
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+
+  it('leaves an unchanged paragraph visible without a translation, error, or later spinner', async () => {
+    document.body.innerHTML = '<p>Uncle <em>Bob</em> Martin</p>';
+    const original = document.body.innerHTML;
+    const translate = vi.fn(async (request: TranslateRequest) =>
+      Object.fromEntries(request.paragraphs.map(({ id, text }) => [id, text])),
+    );
+    const { translator } = setup({
+      translate,
+      settings: { ...withKey, displayMode: 'translationOnly' },
+    });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(100);
+
+    expect(translate).toHaveBeenCalledTimes(1);
+    expect(translations()).toHaveLength(0);
+    expect(errors()).toHaveLength(0);
+    const paragraph = document.querySelector('p')!;
+    expect(paragraph).not.toHaveAttribute('data-bilingual-web-translated');
+    expect(paragraph.querySelector('[data-bilingual-web-original]')).toBeNull();
+    expect(paragraph.querySelector('em')).toBeVisible();
+    expect(document.body.innerHTML).toBe(original);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(document.querySelector('[data-bilingual-web-pending]')).toBeNull();
+
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+});
+
 describe('pending spinner', () => {
   const pending = () => [...document.querySelectorAll('[data-bilingual-web-pending]')];
 
