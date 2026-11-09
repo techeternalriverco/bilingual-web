@@ -7,6 +7,12 @@
       "skillPath": "skills/productivity/backlog/SKILL.md",
       "computedHash": "5b0500a374370cddf353a87aff3d70677d52ff4f3ef136c29e5184410b7d0a89"
     },
+    "bump-version": {
+      "source": "techeternalriverco/skills",
+      "sourceType": "github",
+      "skillPath": "skills/engineering/bump-version/SKILL.md",
+      "computedHash": "eb370464c0c3360d5d667f784e5b36f7d37333e64f4fadf108766a5a438b14be"
+    },
     "code-review": {
       "source": "techeternalriverco/skills",
       "sourceType": "github",
@@ -23,7 +29,7 @@
       "source": "techeternalriverco/skills",
       "sourceType": "github",
       "skillPath": "skills/orchestration/ship-brief/SKILL.md",
-      "computedHash": "59f178478df508cf9bc3b4a139ae513327b91d38b4df4a8e5f6d21d1b36eb1cd"
+      "computedHash": "90cc5270926fd51af4a8491454b071f609f85aac9ec4ddc67ea1745c592d2eca"
     },
     "ship-queued-briefs": {
       "source": "techeternalriverco/skills",

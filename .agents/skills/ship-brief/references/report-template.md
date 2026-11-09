@@ -4,7 +4,7 @@ Brief: `<brief path>`
 Base: `<sha the work started from>`
 Head: `<ship branch sha after the last merge, before this report>`
 Outcome: done | partial
-Version: <X.Y.Z, or "none" with the reason>
+Version: <component X.Y.Z for each released component, or "none" with the reason>
 
 ## Specs
 

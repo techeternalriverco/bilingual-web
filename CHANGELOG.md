@@ -1,7 +1,6 @@
 # Changelog
 
-All notable changes to this project are recorded here, one release per delivered Brief.
-The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
+All notable changes to this component, newest first. One release per delivered change; versions are MAJOR.MINOR.PATCH, and each entry says what users can see.
 
 ## [0.2.0] - 2026-11-09
 
