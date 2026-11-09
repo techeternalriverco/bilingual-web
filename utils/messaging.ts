@@ -83,6 +83,8 @@ function isPageSettings(value: unknown): value is PageSettings {
     && TRANSLATION_STYLES.some((style) => style === settings.translationStyle)
     && typeof settings.hoverEnabled === 'boolean'
     && typeof settings.floatingButtonEnabled === 'boolean'
+    && typeof settings.floatingButtonTop === 'number' && Number.isFinite(settings.floatingButtonTop)
+    && settings.floatingButtonTop >= 0 && settings.floatingButtonTop <= 1
     && HOVER_MODIFIERS.some((modifier) => modifier === settings.hoverModifier)
     && !!settings.translateRegions && typeof settings.translateRegions === 'object'
     && !Array.isArray(settings.translateRegions)

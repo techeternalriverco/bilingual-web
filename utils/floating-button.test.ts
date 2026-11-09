@@ -54,6 +54,44 @@ afterEach(() => {
 });
 
 describe('floating button', () => {
+  it.each([[0, '0px'], [1, '728px']] as const)('clamps the position fraction %s inside the viewport', async (floatingButtonTop, top) => {
+    const { wrapper, translator } = setup({ floatingButtonTop });
+    await translator.ready;
+    expect(wrapper.style.top).toBe(top);
+  });
+  it('keeps the fraction and clamp across resize, and removes the resize listener on abort', async () => {
+    const { wrapper, translator, controller } = setup({ floatingButtonTop: 0.2 });
+    await translator.ready;
+    vi.stubGlobal('innerHeight', 1000);
+    window.dispatchEvent(new Event('resize'));
+    expect(wrapper.style.top).toBe('180px');
+    vi.stubGlobal('innerHeight', 30);
+    window.dispatchEvent(new Event('resize'));
+    expect(wrapper.style.top).toBe('0px');
+    controller.abort();
+    vi.stubGlobal('innerHeight', 1000);
+    window.dispatchEvent(new Event('resize'));
+    expect(wrapper.style.top).toBe('0px');
+  });
+  it('detects proximity around the applied position, not the viewport centre', async () => {
+    const { button, translator } = setup({ floatingButtonTop: 0.2 });
+    await translator.ready;
+    document.dispatchEvent(new PointerEvent('pointermove', { clientX: 1020, clientY: 200 }));
+    expect(button).toHaveClass('near');
+    document.dispatchEvent(new PointerEvent('pointermove', { clientX: 1020, clientY: 384 }));
+    expect(button).not.toHaveClass('near');
+  });
+  it('positions fresh buttons and settings pushes at the global centre fraction', async () => {
+    const first = setup({ floatingButtonTop: 0.2 });
+    await first.translator.ready;
+    expect(first.wrapper.style.top).toBe('133.6px');
+    first.changeSettings({ floatingButtonTop: 0.75 });
+    expect(first.wrapper.style.top).toBe('556px');
+    first.controller.abort();
+    const second = setup({ floatingButtonTop: 0.75 });
+    await second.translator.ready;
+    expect(second.wrapper.style.top).toBe('556px');
+  });
   it('falls back to the root viewport if a quirks-mode body is temporarily absent', async () => {
     vi.spyOn(document, 'compatMode', 'get').mockReturnValue('BackCompat');
     const { button, translator } = setup();
@@ -70,6 +108,7 @@ describe('floating button', () => {
     }
   });
   it('uses the body viewport for proximity on a long quirks-mode page', async () => {
+    vi.stubGlobal('innerHeight', 600);
     vi.spyOn(document, 'compatMode', 'get').mockReturnValue('BackCompat');
     vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1200);
     vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(5000);
@@ -110,6 +149,7 @@ describe('floating button', () => {
     expect(button).toHaveClass('near');
   });
   it('measures the 48px proximity boundary from the viewport inside classic scrollbars', async () => {
+    vi.stubGlobal('innerHeight', 600);
     vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1009);
     vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(600);
     const { button, translator } = setup();
@@ -140,10 +180,18 @@ describe('floating button', () => {
     expect(css).toContain('transition: none');
     expect(css).toContain('pointer-events: none !important');
     const pageClick = vi.fn();
-    const paragraph = document.querySelector('p')!;
-    paragraph.addEventListener('click', pageClick);
-    await userEvent.click(paragraph);
-    expect(pageClick).toHaveBeenCalledTimes(1);
+    expect(css).toContain('height: 0 !important');
+    expect(css).toContain('[data-position]');
+    const above = document.createElement('p');
+    const below = document.createElement('p');
+    above.textContent = 'Above the button';
+    below.textContent = 'Below the button';
+    document.body.append(above, below);
+    for (const paragraph of [above, below]) {
+      paragraph.addEventListener('click', pageClick);
+      await userEvent.click(paragraph);
+    }
+    expect(pageClick).toHaveBeenCalledTimes(2);
   });
   it('slides in only near the visible area and detaches proximity tracking on abort', async () => {
     const { button, translator, controller } = setup();

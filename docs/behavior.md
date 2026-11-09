@@ -19,6 +19,7 @@ Settings types, defaults, and pure helpers live in `utils/settings-values.ts`. T
 | `translationStyle` | `none` \| `grey` \| `dashedUnderline` | `none` | How translations look. See Translation styles. |
 | `hoverEnabled` | boolean | `true` | Whether holding the hover modifier over a paragraph translates it. See Hover translation. |
 | `floatingButtonEnabled` | boolean | `true` | Show the floating translate button on pages. Changed from the options page or popup. |
+| `floatingButtonTop` | number in `[0, 1]` | `0.5` | Button centre as a fraction of viewport height, shared by all sites. Not shown in the options page or popup. |
 | `hoverModifier` | `shift` \| `alt` \| `ctrl` | `shift` | The key that triggers hover translation. See Hover translation. |
 | `translateRegions` | object with boolean `header`, `footer`, `navigation`, `sidebar` | all `false` | Page-level regions to include in page translation; changes apply at the next page run. See Page regions. |
 | `siteRules` | map of hostname to `always` \| `never` | `{}` (empty) | Per-site rules. A hostname with no entry follows the default. See Site rules. |
@@ -85,7 +86,8 @@ The options page offers a fixed list, each shown as its name followed by its cod
 
 ### Floating button
 
-- With `floatingButtonEnabled` on (the default), every HTTP/HTTPS page shows one 40 px round translate button at the right edge, vertically centred, in the top frame only (never inside iframes). It uses the Lucide languages SVG icon under the ISC license and follows the preferred light/dark colour scheme.
+- With `floatingButtonEnabled` on (the default), every HTTP/HTTPS page shows one 40 px round translate button at the right edge, at the global `floatingButtonTop` centre fraction (default `0.5`), in the top frame only (never inside iframes). It uses the Lucide languages SVG icon under the ISC license and follows the preferred light/dark colour scheme.
+- The vertical offset is applied to a positioned wrapper inside the shadow root: `floatingButtonTop × innerHeight − 20`, clamped to keep the whole 40 px button inside the window (top `0` if the window is shorter than 40 px). Settings pushes and window resizes recompute it, preserving the relative height across sites and reloads.
 - Idle, half of the button sits off the right edge (`translateX(50%)`). It slides fully into view when the pointer comes within 48 px of the visible half, on hover, or on keyboard focus, and slides back afterwards. Proximity uses the layout viewport excluding scrollbars and clears when the pointer leaves the document or the window loses focus. The transition is 150 ms, disabled under `prefers-reduced-motion: reduce`. Only the button itself receives pointer events; there is no overlay blocking nearby page content.
 - The options page has a "Floating button" card after Hover translation. It and the popup (while a key is set, between Translation style and This site) offer "Show floating translate button" with help and the usual "Saved." feedback. The switch applies immediately to every open tab without reloading.
 - The button is hidden when the site rule in effect is `never` or the document is in fullscreen, and returns when fullscreen ends. It is not shown before settings are read, or when the read fails.

@@ -1,4 +1,4 @@
-Status: planned
+Status: implementing
 # Drag the floating button
 
 Brief: `briefs/2026-11-09/10-floating-translate-button.md`

@@ -4,6 +4,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { getSettings, hasApiKey, saveSettings, saveSiteRule, saveTranslateRegion, watchSettings } from './settings';
 
 describe('settings', () => {
+  it('defaults a missing global button position to the centre, including page settings', async () => {
+    await browser.storage.local.set({ settings: { floatingButtonEnabled: false } });
+    expect(await getSettings()).toHaveProperty('floatingButtonTop', 0.5);
+    expect(toPageSettings(await getSettings())).toHaveProperty('floatingButtonTop', 0.5);
+  });
   it('enables the floating button when never saved', async () => {
     expect(await getSettings()).toHaveProperty('floatingButtonEnabled', true);
   });
@@ -11,7 +16,7 @@ describe('settings', () => {
     expect(await getSettings()).toEqual({
       translateRegions: { header: false, footer: false, navigation: false, sidebar: false },
       apiKey: '',
-      floatingButtonEnabled: true,
+      floatingButtonEnabled: true, floatingButtonTop: 0.5,
       model: 'openai/gpt-6-luna',
       targetLanguage: 'zh-TW',
       displayMode: 'bilingual',
@@ -44,7 +49,7 @@ describe('settings', () => {
     expect(await getSettings()).toEqual({
       translateRegions: { header: false, footer: false, navigation: false, sidebar: false },
       apiKey: 'sk-or-123',
-      floatingButtonEnabled: true,
+      floatingButtonEnabled: true, floatingButtonTop: 0.5,
       model: 'openai/gpt-6-luna',
       targetLanguage: 'zh-TW',
       displayMode: 'bilingual',
@@ -128,7 +133,7 @@ describe('settings', () => {
     await vi.waitFor(() =>
       expect(listener).toHaveBeenCalledWith({
         apiKey: '',
-        floatingButtonEnabled: true,
+        floatingButtonEnabled: true, floatingButtonTop: 0.5,
         model: 'openai/gpt-6-luna',
         targetLanguage: 'ja',
         displayMode: 'bilingual',

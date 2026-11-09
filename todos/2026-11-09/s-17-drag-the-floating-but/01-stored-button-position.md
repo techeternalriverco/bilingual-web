@@ -1,4 +1,4 @@
-Status: ready_for_agent
+Status: completed
 # 01: The floating button sits at the stored vertical position
 
 **What to build:** The floating button's height on the right edge comes from a new global setting, `floatingButtonTop`, instead of the fixed centre. With the default the button sits where it does today (vertically centred). A settings push with a new value moves the button in every open tab, a freshly created button starts at the stored value, and resizing the window keeps the same relative height while keeping the whole button inside the window. Nothing on the options page or popup shows this setting.
@@ -15,17 +15,25 @@ Follow the Spec's Implementation Decisions exactly:
 
 **Blocked by:** None (can start immediately).
 
-- [ ] `getSettings()` with nothing stored returns `floatingButtonTop: 0.5`; `PageSettings` carries it.
-- [ ] `isPageSettings` rejects a missing, non-finite, below-0, or above-1 `floatingButtonTop`.
-- [ ] A settings push with `floatingButtonTop: 0.2` places the wrapper's top at `0.2 × innerHeight − 20`; a fresh `createFloatingButton` with that setting starts there.
-- [ ] Values near 0 or 1 clamp the wrapper top to `[0, innerHeight − 40]`; `innerHeight < 40` gives top `0`.
-- [ ] Changing `innerHeight` and dispatching `resize` keeps the fraction and the clamp; after abort, `resize` no longer moves it.
-- [ ] Near-detection follows the applied position (a pointer within 48 px of a button placed at 0.2 sets `near`; one at the viewport centre far from it does not).
-- [ ] A click on page content directly above or below the button reaches the page.
-- [ ] `docs/behavior.md` has the `floatingButtonTop` row and the updated position text.
+- [x] `getSettings()` with nothing stored returns `floatingButtonTop: 0.5`; `PageSettings` carries it.
+- [x] `isPageSettings` rejects a missing, non-finite, below-0, or above-1 `floatingButtonTop`.
+- [x] A settings push with `floatingButtonTop: 0.2` places the wrapper's top at `0.2 × innerHeight − 20`; a fresh `createFloatingButton` with that setting starts there.
+- [x] Values near 0 or 1 clamp the wrapper top to `[0, innerHeight − 40]`; `innerHeight < 40` gives top `0`.
+- [x] Changing `innerHeight` and dispatching `resize` keeps the fraction and the clamp; after abort, `resize` no longer moves it.
+- [x] Near-detection follows the applied position (a pointer within 48 px of a button placed at 0.2 sets `near`; one at the viewport centre far from it does not).
+- [x] A click on page content directly above or below the button reaches the page.
+- [x] `docs/behavior.md` has the `floatingButtonTop` row and the updated position text.
 
 **Validation:**
 - `pnpm compile` — type check passes with the new field.
 - `pnpm test utils/settings.test.ts utils/settings-values.test.ts utils/messaging.test.ts utils/floating-button.test.ts` — default, validation, position, clamp, resize, proximity, and click-through tests pass.
 - `pnpm test` — the full suite passes (including `utils/content-imports.test.ts`).
 - `pnpm check:zip` — the bundle builds and packages.
+
+**Validation results:**
+- TDD seams: `getSettings`/`toPageSettings`, page-settings messaging, and `createFloatingButton`, as agreed in the Spec. Observed failing default, invalid-message, and position tests before implementation; all pass now.
+- `pnpm compile`: passed.
+- Targeted four test files: 96 tests passed.
+- `pnpm test`: 465 tests passed across 22 files, including the content import boundary.
+- `pnpm check:zip`: passed; valid Manifest V3 package.
+- jsdom verifies CSS pointer-event isolation and page click delivery, but does not perform layout hit testing; real Chrome hit testing remains part of the post-merge manual check.
