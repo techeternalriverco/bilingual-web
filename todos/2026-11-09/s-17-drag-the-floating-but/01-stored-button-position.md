@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 01: The floating button sits at the stored vertical position
 
 **What to build:** The floating button's height on the right edge comes from a new global setting, `floatingButtonTop`, instead of the fixed centre. With the default the button sits where it does today (vertically centred). A settings push with a new value moves the button in every open tab, a freshly created button starts at the stored value, and resizing the window keeps the same relative height while keeping the whole button inside the window. Nothing on the options page or popup shows this setting.

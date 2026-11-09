@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 02: Pages save the button position through the background
 
 **What to build:** A content script can ask the background to store a new floating button position, and every open tab then receives it through the existing settings push. The background accepts only this one field from pages, validates and clamps it, and never changes any other setting.

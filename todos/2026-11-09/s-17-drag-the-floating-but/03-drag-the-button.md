@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 03: The reader drags the floating button along the right edge
 
 **What to build:** The reader presses the floating button and drags it up or down; it follows the pointer vertically along the right edge, stays fully in view and fully inside the window, and on release its new height is saved for every site. Dragging never toggles the page. A press that barely moves is still a click and toggles exactly as before. Enter and Space still toggle; there is no keyboard repositioning.
