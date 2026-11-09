@@ -1,4 +1,4 @@
-Status: ready_for_agent
+Status: completed
 # 03: A floating button on the page toggles translation and shows a badge
 
 **What to build:** On every `http`/`https` page, in the top frame only, the content script mounts a round 40 px button at the right edge of the viewport, vertically centred. Clicking it runs the page toggle exactly like `Alt+A`; clicking again restores. While the page is translated a green check badge shows and `aria-pressed` is `"true"`. The button follows toggles from any other caller. It is isolated from the page: it never changes `body.innerHTML` or root attributes, page CSS cannot change or hide it, page listeners never see its clicks, and hover translation ignores it. Only one button exists even when a newer content script instance replaces an older one. In this Ticket the button always shows (with a key); the setting, `never`, fullscreen, no-key behaviour, and the idle half-hidden slide come in later Tickets.
@@ -19,17 +19,19 @@ Follow the Spec's Implementation Decisions for these parts exactly:
 
 **Blocked by:** 02: The page translator announces page state changes.
 
-- [ ] A click on the button translates the page (badge shown, `aria-pressed="true"`, `title` "Show original"); a second click restores it (no badge, `aria-pressed="false"`, `title` "Translate page").
-- [ ] Toggling through the translator directly (as `Alt+A` and the popup do) and an `always` start update the badge; a hover translation does not.
-- [ ] With the button mounted, translate then restore in both display modes leaves `body.innerHTML` and the root element's attributes equal to the pre-translate snapshot.
-- [ ] `isTopFrame` returns false for a fake window whose `top` differs from `self`, and true otherwise; the content script in the top frame creates the button.
-- [ ] Starting a second content script context leaves exactly one host; aborting the signal removes the host.
-- [ ] With a page `<style>` of `* { all: unset } button { display: none }`, the host's computed `position` is `fixed` and the inner button's `display` is not `none`.
-- [ ] The control is a native `<button type="button">`, not disabled, with no negative `tabIndex`, and has the `aria-label` "Translate page".
-- [ ] A `click` listener on `document` does not see the button's click.
-- [ ] Holding the hover modifier over the host sends no translation request.
-- [ ] `pnpm check:zip` fails if the built content script lacks the Lucide ISC license notice, and passes with it.
-- [ ] `docs/behavior.md` has the "Floating button" section and the four ripple lines listed above.
+- [x] A click on the button translates the page (badge shown, `aria-pressed="true"`, `title` "Show original"); a second click restores it (no badge, `aria-pressed="false"`, `title` "Translate page").
+- [x] Toggling through the translator directly (as `Alt+A` and the popup do) and an `always` start update the badge; a hover translation does not.
+- [x] With the button mounted, translate then restore in both display modes leaves `body.innerHTML` and the root element's attributes equal to the pre-translate snapshot.
+- [x] `isTopFrame` returns false for a fake window whose `top` differs from `self`, and true otherwise; the content script in the top frame creates the button.
+- [x] Starting a second content script context leaves exactly one host; aborting the signal removes the host.
+- [x] With a page `<style>` of `* { all: unset } button { display: none }`, the host's computed `position` is `fixed` and the inner button's `display` is not `none`.
+- [x] The control is a native `<button type="button">`, not disabled, with no negative `tabIndex`, and has the `aria-label` "Translate page".
+- [x] A `click` listener on `document` does not see the button's click.
+- [x] Holding the hover modifier over the host sends no translation request.
+- [x] `pnpm check:zip` fails if the built content script lacks the Lucide ISC license notice, and passes with it.
+- [x] `docs/behavior.md` has the "Floating button" section and the four ripple lines listed above.
+
+**Validation results:** `pnpm compile` passed; targeted suite passed (210 tests); `pnpm test` passed (435 tests); `pnpm check:zip` passed with the full Lucide ISC notice preserved. A temporary ZIP with the license marker removed was rejected by `check-zip.mjs` (exit 1). Documentation grep passed. TDD seams: the specified floating-button handle with the real translator, content entrypoint, and paragraph collector; initial toggle/mount/exclusion checks were red before implementation. Keyboard Tab/Enter/Space and real-page Chrome appearance are intentionally deferred until after merge and recorded in the backlog before handoff.
 
 **Validation:**
 - `pnpm compile` — type check passes.

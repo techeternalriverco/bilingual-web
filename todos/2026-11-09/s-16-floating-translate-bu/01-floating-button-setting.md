@@ -15,12 +15,12 @@ Follow the Spec's Implementation Decisions exactly:
 
 **Blocked by:** None (can start immediately).
 
-- [ ] A never-saved `floatingButtonEnabled` reads as `true`.
-- [ ] `isPageSettings` rejects page settings with a missing or non-boolean `floatingButtonEnabled`, and the `pageSettingsChanged` push carries it.
-- [ ] The options page shows a "Floating button" card after Hover translation; toggling its switch saves `floatingButtonEnabled`, shows "Saved.", and reflects the saved value on reload.
-- [ ] With a key set, the popup shows the same switch between the translation style and site rule controls; it saves, shows "Saved.", and reflects the saved value. With no key the popup is unchanged.
-- [ ] Every existing test still passes with the new setting in the settings shape.
-- [ ] `docs/behavior.md` lists `floatingButtonEnabled` with default on in the Settings table and among live settings in Settings access.
+- [x] A never-saved `floatingButtonEnabled` reads as `true`.
+- [x] `isPageSettings` rejects page settings with a missing or non-boolean `floatingButtonEnabled`, and the `pageSettingsChanged` push carries it.
+- [x] The options page shows a "Floating button" card after Hover translation; toggling its switch saves `floatingButtonEnabled`, shows "Saved.", and reflects the saved value on reload.
+- [x] With a key set, the popup shows the same switch between the translation style and site rule controls; it saves, shows "Saved.", and reflects the saved value. With no key the popup is unchanged.
+- [x] Every existing test still passes with the new setting in the settings shape.
+- [x] `docs/behavior.md` lists `floatingButtonEnabled` with default on in the Settings table and among live settings in Settings access.
 
 **Validation results:** `pnpm compile` passed; targeted suite passed (96 tests); `pnpm test` passed (422 tests); documentation grep found the table and live-settings entries. TDD seams: settings reads, validated runtime replies, and options/popup controls as specified; each new behavior was observed red before implementation. Full review is delegated to the pipeline Review Agent.
 

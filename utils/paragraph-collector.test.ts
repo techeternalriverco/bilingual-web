@@ -12,6 +12,12 @@ beforeEach(() => {
 });
 
 describe('paragraph collector', () => {
+  it('excludes the floating button and its descendants from collection and hover', () => {
+    document.body.innerHTML = '<div>Page <bilingual-web-floating-button>Translate<p>Button text</p></bilingual-web-floating-button> text</div>';
+    expect(collectedTexts()).toEqual(['Page text']);
+    expect(paragraphAt(document.querySelector('bilingual-web-floating-button')!)).toBeUndefined();
+    expect(paragraphAt(document.querySelector('p')!)).toBeUndefined();
+  });
   it('applies page-only region skips to own text and added roots without changing hover', () => {
     document.body.innerHTML = '<div>Outer <header>Header <em>inline</em></header> tail <span role="navigation">Menu.</span><div role="navigation">Block menu.</div></div>';
     const skip = (element: Element) => isInSkippedPageRegion(element, DEFAULT_SETTINGS.translateRegions);

@@ -9,11 +9,11 @@ Status: completed
 
 **Blocked by:** None (can start immediately).
 
-- [ ] A listener sees `translated` after a toggle translates the page and `original` after the next toggle restores it.
-- [ ] On a site whose rule is `always`, a listener registered before `ready` resolves sees `translated` once the page auto-translates.
-- [ ] A hover translation fires no state change.
-- [ ] A listener is not called when the state does not change, and is not called after it unsubscribes.
-- [ ] Existing `PageTranslator` fakes compile with the new member.
+- [x] A listener sees `translated` after a toggle translates the page and `original` after the next toggle restores it.
+- [x] On a site whose rule is `always`, a listener registered before `ready` resolves sees `translated` once the page auto-translates.
+- [x] A hover translation fires no state change.
+- [x] A listener is not called when the state does not change, and is not called after it unsubscribes.
+- [x] Existing `PageTranslator` fakes compile with the new member.
 
 **Validation results:** `pnpm compile` passed; translator/messaging suite passed (200 tests); `pnpm test` passed (425 tests). TDD seam: the specified `PageTranslator.onStateChange` interface, observed red before adding the implementation; always startup, hover, no-op toggle, abort, and unsubscribe are covered.
 

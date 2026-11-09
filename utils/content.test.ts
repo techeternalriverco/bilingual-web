@@ -46,6 +46,16 @@ afterEach(() => {
 });
 
 describe('content script lifetime', () => {
+  it('mounts one top-frame button and removes it on invalidation', async () => {
+    start();
+    await send('getPageStatus');
+    await vi.waitFor(() => expect(document.querySelectorAll('bilingual-web-floating-button')).toHaveLength(1));
+    const second = start();
+    await send('getPageStatus');
+    expect(document.querySelectorAll('bilingual-web-floating-button')).toHaveLength(1);
+    second.notifyInvalidated();
+    expect(document.querySelector('bilingual-web-floating-button')).toBeNull();
+  });
   it.each(['getPageStatus', 'togglePage'] as const)(
     'settles an accepted %s request on invalidation before settings finish', async (type) => {
       const original = document.body.innerHTML;

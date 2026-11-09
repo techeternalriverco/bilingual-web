@@ -1,0 +1,133 @@
+import { messages } from './messages';
+import type { PageTranslator, PageTranslatorDeps } from './page-translator';
+
+interface FloatingButtonDeps extends Pick<PageTranslatorDeps, 'document' | 'getSettings' | 'watchSettings'> {
+  translator: PageTranslator;
+  openOptions(): Promise<void>;
+  signal: AbortSignal;
+}
+
+export function isTopFrame(win: { top: unknown; self: unknown }): boolean {
+  return win.top === win.self;
+}
+
+const HOST_TAG = 'bilingual-web-floating-button';
+const BUTTON_SIZE = 40;
+
+/*!
+ * @license Lucide languages icon — ISC License
+ * Copyright (c) 2026 Lucide Icons and Contributors
+ * https://github.com/lucide-icons/lucide/blob/main/icons/languages.svg
+ *
+ * Permission to use, copy, modify, and/or distribute this software for any
+ * purpose with or without fee is hereby granted, provided that the above
+ * copyright notice and this permission notice appear in all copies.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+ * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ */
+const LANGUAGES_ICON = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg>`;
+
+const STYLES = `
+:host {
+  all: initial !important;
+  position: fixed !important;
+  display: block !important;
+  z-index: 2147483647 !important;
+  top: calc(50% - ${BUTTON_SIZE / 2}px) !important;
+  right: 0 !important;
+  bottom: auto !important;
+  left: auto !important;
+  width: ${BUTTON_SIZE}px !important;
+  height: ${BUTTON_SIZE}px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  pointer-events: none !important;
+  direction: ltr !important;
+}
+button {
+  all: initial;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  width: ${BUTTON_SIZE}px;
+  height: ${BUTTON_SIZE}px;
+  border-radius: 50%;
+  border: 1px solid #d1d5db;
+  background: #fff;
+  color: #1f2937;
+  box-shadow: 0 2px 8px #0003;
+  cursor: pointer;
+  pointer-events: auto;
+}
+button:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+[data-badge] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #16a34a;
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+@media (prefers-color-scheme: dark) {
+  button { background: #1f2937; color: #f9fafb; border-color: #4b5563; }
+}
+`;
+
+/** Owns one isolated control outside body; the handle exposes the native button for tests. */
+export function createFloatingButton(deps: FloatingButtonDeps): { button: HTMLButtonElement } {
+  const { document, translator, signal } = deps;
+  const host = document.createElement(HOST_TAG);
+  const shadow = host.attachShadow({ mode: 'closed' });
+  const style = document.createElement('style');
+  style.textContent = STYLES;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.setAttribute('aria-label', messages.translatePage);
+  button.innerHTML = LANGUAGES_ICON;
+  shadow.append(style, button);
+  const badge = document.createElement('span');
+  badge.setAttribute('data-badge', '');
+  badge.setAttribute('aria-hidden', 'true');
+  badge.innerHTML = '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m2 5 2 2 4-4"/></svg>';
+
+  function renderState() {
+    const translated = translator.getState() === 'translated';
+    button.setAttribute('aria-pressed', String(translated));
+    button.title = translated ? messages.showOriginal : messages.translatePage;
+    if (translated) button.append(badge);
+    else badge.remove();
+  }
+  renderState();
+  if (signal.aborted) return { button };
+  const unlisten = translator.onStateChange(renderState);
+  let pending = false;
+  button.addEventListener('pointerdown', event => event.stopPropagation(), { signal });
+  button.addEventListener('click', (event) => {
+    event.stopPropagation();
+    if (pending) return;
+    pending = true;
+    void translator.toggle().catch(() => {}).finally(() => { pending = false; });
+  }, { signal });
+  document.querySelectorAll(HOST_TAG).forEach(element => element.remove());
+  document.documentElement.append(host);
+  signal.addEventListener('abort', () => {
+    host.remove();
+    unlisten();
+  }, { once: true });
+  return { button };
+}
