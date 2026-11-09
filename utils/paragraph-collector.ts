@@ -17,10 +17,48 @@ const BLOCK_TAGS = [
   'div',
 ];
 
+export interface LinkItem {
+  kind: 'link';
+  id: number;
+  element: HTMLAnchorElement;
+  verbatim: boolean;
+}
+
+export interface EmojiItem {
+  kind: 'emoji';
+  id: number;
+  element: HTMLImageElement;
+}
+
+export type InlineItem = LinkItem | EmojiItem;
+
+const EMOJI = /^(?:\p{RGI_Emoji}|\p{Extended_Pictographic})+$/v;
+
+function unmarkedText(text: string, items: InlineItem[]): string {
+  return text.replace(/<\/?a\d+>/g, '').replace(/<e(\d+)\/>/g, (_marker, id: string) => {
+    const item = items.find((item) => item.kind === 'emoji' && item.id === Number(id));
+    return item?.element.getAttribute('alt')?.trim() ?? '';
+  });
+}
+
 export interface Paragraph {
   element: Element;
-  /** The element's own text, whitespace collapsed within lines, displayed line breaks kept as `\n`. */
+  /** Own text with numbered inline markers and displayed line breaks kept as `\n`. */
   text: string;
+  /** Unmarked own text, used for language detection only. */
+  plainText: string;
+  items: InlineItem[];
+}
+
+function normalize(text: string): string {
+  return text.split('\n').map((line) => line.replace(/[^\S\n]+/g, ' ').trim()).join('\n').trim();
+}
+
+function isVerbatim(element: HTMLAnchorElement, text: string): boolean {
+  const value = text.trim();
+  return /^[@#＃$][\p{L}\p{N}_]+$/u.test(value) ||
+    (!/\s/.test(value) && /^(?:https?:\/\/|www\.|[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.[\p{L}]{2,}(?:[/:?#…]|$))/iu.test(value)) ||
+    value === element.getAttribute('href') || value === element.href;
 }
 
 export const BLOCK_SELECTOR = BLOCK_TAGS.join(',');
@@ -53,7 +91,7 @@ export const EXCLUDED_SELECTOR = [
 ].join(',');
 
 /** Text of `element`'s text nodes and inline descendants, skipping nested block-tag children. */
-function ownText(element: Element, skip?: (element: Element) => boolean): string {
+function ownText(element: Element, items: InlineItem[], skip?: (element: Element) => boolean): string {
   let text = '';
   for (const child of element.childNodes) {
     if (child.nodeType === Node.TEXT_NODE) {
@@ -64,8 +102,30 @@ function ownText(element: Element, skip?: (element: Element) => boolean): string
     } else if (child instanceof Element) {
       // A nested block is its own paragraph and excluded text is never sent;
       // a space keeps the text on either side apart.
-      text += child.matches(BLOCK_SELECTOR) || child.matches(EXCLUDED_SELECTOR) || skip?.(child)
-        ? ' ' : child.tagName === 'BR' ? '\n' : ownText(child, skip);
+      if (child.matches(BLOCK_SELECTOR) || child.matches(EXCLUDED_SELECTOR) || skip?.(child)) {
+        text += ' ';
+      } else if (child.tagName === 'BR') {
+        text += '\n';
+      } else if (child instanceof HTMLImageElement && EMOJI.test(child.alt.trim())) {
+        const id = items.filter((item) => item.kind === 'emoji').length + 1;
+        items.push({ kind: 'emoji', id, element: child });
+        text += `<e${id}/>`;
+      } else if (child instanceof HTMLAnchorElement && child.hasAttribute('href')) {
+        const id = items.filter((item) => item.kind === 'link').length + 1;
+        const item: LinkItem = { kind: 'link', id, element: child, verbatim: false };
+        items.push(item);
+        const content = ownText(child, items, skip);
+        const plain = normalize(unmarkedText(content, items));
+        if (plain) {
+          item.verbatim = isVerbatim(child, plain);
+          text += `<a${id}>${content}</a${id}>`;
+        } else {
+          items.splice(items.indexOf(item), 1);
+          text += content;
+        }
+      } else {
+        text += ownText(child, items, skip);
+      }
     }
   }
   return text;
@@ -100,8 +160,10 @@ export function paragraphAt(target: Element, skip?: (element: Element) => boolea
 function toParagraphs(candidates: Element[], skip?: (element: Element) => boolean): Paragraph[] {
   return candidates.flatMap((element) => {
     if (element.closest(EXCLUDED_SELECTOR) || skip?.(element)) return [];
-    const text = ownText(element, skip).split('\n')
-      .map((line) => line.replace(/[^\S\n]+/g, ' ').trim()).join('\n').trim();
-    return text ? [{ element, text }] : [];
+    const items: InlineItem[] = [];
+    const text = normalize(ownText(element, items, skip));
+    const plainText = normalize(unmarkedText(text, items));
+    const hasOwnText = normalize(text.replace(/<\/?a\d+>|<e\d+\/>/g, '')).length > 0;
+    return hasOwnText ? [{ element, text, plainText, items }] : [];
   });
 }

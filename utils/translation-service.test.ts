@@ -96,6 +96,18 @@ describe('translation service', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('asks to preserve every link and emoji marker and verbatim link text', async () => {
+    const fetchMock = stubFetch('["譯文。", "譯文。"]');
+    await service().translate(request);
+    const system = sentBody(fetchMock).messages.find((message) => message.role === 'system')!.content;
+    expect(system).toContain('<aN>…</aN>');
+    expect(system).toContain('<eN/>');
+    expect(system).toContain('every marker exactly once');
+    expect(system).toContain('around the translated words');
+    expect(system).toContain('matching place');
+    expect(system).toContain('@mention, #hashtag, $cashtag, or URL');
+  });
+
   it('names other target languages without the Taiwan instruction', async () => {
     const fetchMock = stubFetch('["Hallo Welt.", "Ausleihregeln."]');
 
