@@ -87,6 +87,16 @@ interface PageRun {
   stop(): void;
 }
 
+/** Keep source metadata aligned with text across viewport waits, replies, and Retry. */
+function snapshotParagraph(paragraph: Paragraph): Paragraph {
+  return {
+    ...paragraph,
+    items: paragraph.items.map((item) => item.kind === 'link'
+      ? { ...item, element: item.element.cloneNode(true) as HTMLAnchorElement }
+      : { ...item, element: item.element.cloneNode(false) as HTMLImageElement }),
+  };
+}
+
 export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
   const { document } = deps;
   const contentRules = siteContentRules(deps.hostname);
@@ -292,7 +302,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     async function request(paragraph: Paragraph, targetLanguage: string) {
       const { element, plainText } = paragraph;
       if (paragraphs.has(element)) return;
-      paragraphs.set(element, paragraph);
+      paragraphs.set(element, snapshotParagraph(paragraph));
       targetLanguages.set(element, targetLanguage);
       const generation = (generations.get(element) ?? 0) + 1;
       generations.set(element, generation);
@@ -374,7 +384,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     function register(paragraphs: Paragraph[]) {
       for (const paragraph of paragraphs) {
         if (paragraphsByElement.has(paragraph.element)) continue;
-        paragraphsByElement.set(paragraph.element, paragraph);
+        paragraphsByElement.set(paragraph.element, snapshotParagraph(paragraph));
         observer.observe(paragraph.element);
       }
     }

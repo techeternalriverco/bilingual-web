@@ -113,6 +113,124 @@ beforeEach(() => {
   installFakeIntersectionObserver();
 });
 
+describe('inline items across translation paths', () => {
+  it.each(['toggle', 'always', 'added content', 'hover', 'Retry', 'X expansion'] as const)('preserves links and emoji via %s', async (path) => {
+    const html = '<div data-testid="tweetText">Visit <a href="/report">report</a> <img src="/smile.png" alt="😀">.</div>';
+    document.body.innerHTML = path === 'added content' ? '' : html;
+    const translate = vi.fn(async (request: TranslateRequest) => Object.fromEntries(request.paragraphs.map(({ id }) => [id, '查看<a1>報告</a1><e1/>。'])));
+    if (path === 'Retry') translate.mockRejectedValueOnce(new TranslationFailure({ type: 'network' }));
+    const { translator } = setup({
+      translate,
+      hostname: path === 'X expansion' ? 'x.com' : 'example.com',
+      settings: path === 'always' ? { ...withKey, siteRules: { 'example.com': 'always' } } : withKey,
+    });
+    await translator.ready;
+    if (path === 'hover') {
+      document.querySelector('div')!.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, shiftKey: true }));
+    } else {
+      if (path !== 'always') await translator.toggle();
+      if (path === 'added content') {
+        document.body.innerHTML = html;
+        await vi.waitFor(() => expect(currentObserver()!.observed.size).toBe(1));
+      }
+      scrollAllIntoView();
+    }
+    if (path === 'Retry') {
+      await vi.waitFor(() => expect(errors()).toHaveLength(1));
+      (errors()[0]!.querySelector('button') as HTMLButtonElement).click();
+    }
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    let href = '/report';
+    let src = '/smile.png';
+    if (path === 'X expansion') {
+      document.querySelector('div')!.innerHTML = 'Visit expanded <a href="/expanded">report</a> <img src="/heart.png" alt="❤">.';
+      href = '/expanded';
+      src = '/heart.png';
+      await vi.waitFor(() => expect(translate).toHaveBeenCalledTimes(2));
+      await vi.waitFor(() => expect(translations()).toHaveLength(1));
+      expect(translate.mock.calls[1]![0].paragraphs[0]!.text).toBe('Visit expanded <a1>report</a1> <e1/>.');
+    }
+    const inserted = translations()[0]!;
+    expect(inserted.querySelector('a')?.getAttribute('href')).toBe(href);
+    expect(inserted.querySelector('a')?.textContent).toBe('報告');
+    expect(inserted.querySelector('img')?.getAttribute('src')).toBe(src);
+    expect(inserted.querySelector('img')?.getAttribute('alt')).toBe(path === 'X expansion' ? '❤' : '😀');
+    expect(errors()).toHaveLength(0);
+    expect(translate).toHaveBeenCalledTimes(path === 'Retry' || path === 'X expansion' ? 2 : 1);
+  });
+
+  it.each(['bilingual', 'translationOnly'] as const)('restores copied items byte-for-byte in %s mode; translated links stay ordinarily clickable', async (displayMode) => {
+    document.body.innerHTML = '<p id="original">Visit <a class="blue" href="#profile">@One</a> <img id="emoji" src="/smile.png" alt="😀">.</p>';
+    const original = document.body.innerHTML;
+    const originalLink = document.querySelector('a')!;
+    const hostClick = vi.fn((event: Event) => event.preventDefault());
+    originalLink.addEventListener('click', hostClick);
+    const translate = vi.fn(async (request: TranslateRequest) => ({ [request.paragraphs[0]!.id]: '查看<a1>改寫</a1><e1/>。' }));
+    const { translator } = setup({ translate, settings: { ...withKey, displayMode } });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    const inserted = translations()[0]!;
+    expect(getComputedStyle(originalLink).display === 'none').toBe(displayMode === 'translationOnly');
+    expect(getComputedStyle(inserted).display).not.toBe('none');
+    expect(getComputedStyle(inserted.querySelector('a')!).display).not.toBe('none');
+    expect(getComputedStyle(inserted.querySelector('img')!).display).not.toBe('none');
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    inserted.querySelector('a')!.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(false);
+    expect(hostClick).not.toHaveBeenCalled();
+    scrollAllIntoView();
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+    expect(translations()).toHaveLength(0);
+    expect(translate).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps registered inline items aligned with marked text while waiting for the viewport', async () => {
+    document.body.innerHTML = '<p>Hello <a href="/one">@One</a><img src="/one.png" alt="😀">.</p>';
+    const { translator, translate } = setup();
+    await translator.toggle();
+    document.querySelector('a')!.href = '/two';
+    document.querySelector('a')!.textContent = '@Two';
+    document.querySelector('img')!.src = '/two.png';
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    expect(translate.mock.calls[0]![0].paragraphs[0]!.text).toBe('Hello <a1>@One</a1><e1/>.');
+    expect(translations()[0]!.querySelector('a')?.getAttribute('href')).toBe('/one');
+    expect(translations()[0]!.querySelector('a')?.textContent).toBe('@One');
+    expect(translations()[0]!.querySelector('img')?.getAttribute('src')).toBe('/one.png');
+  });
+
+  it.each(['pending result', 'Retry'] as const)('uses the sent inline items despite host mutations during %s', async (path) => {
+    document.body.innerHTML = '<p>Hello <a href="/one">@One</a> <img src="/one.png" alt="😀">.</p>';
+    let resolve!: (reply: TranslateResponse) => void;
+    const translate = vi.fn((_request: TranslateRequest) => new Promise<TranslateResponse>((done) => { resolve = done; }));
+    if (path === 'Retry') translate.mockRejectedValueOnce(new TranslationFailure({ type: 'network' }));
+    const { translator } = setup({ translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translate).toHaveBeenCalledTimes(1));
+    const sourceLink = document.querySelector('a')!;
+    sourceLink.href = '/two';
+    sourceLink.textContent = '@Two';
+    document.querySelector('img')!.src = '/two.png';
+    document.querySelector('img')!.alt = '❤';
+    if (path === 'Retry') {
+      await vi.waitFor(() => expect(errors()).toHaveLength(1));
+      (errors()[0]!.querySelector('button') as HTMLButtonElement).click();
+      await vi.waitFor(() => expect(translate).toHaveBeenCalledTimes(2));
+      expect(translate.mock.calls[1]![0].paragraphs[0]!.text).toBe('Hello <a1>@One</a1> <e1/>.');
+    }
+    const id = translate.mock.calls.at(-1)![0].paragraphs[0]!.id;
+    resolve({ [id]: '你好<a1>改寫</a1><e1/>。' });
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    expect(translations()[0]!.querySelector('a')?.getAttribute('href')).toBe('/one');
+    expect(translations()[0]!.querySelector('a')?.textContent).toBe('@One');
+    expect(translations()[0]!.querySelector('img')?.getAttribute('src')).toBe('/one.png');
+    expect(translations()[0]!.querySelector('img')?.getAttribute('alt')).toBe('😀');
+  });
+});
+
 describe('inline emoji images', () => {
   it('drops repeated, unknown, missing and malformed emoji markers but preserves intact emoji', async () => {
     document.body.innerHTML = '<p>Hello <img src="/smile.png" alt="😀"><img src="/heart.png" alt="❤"><img src="/wave.png" alt="👋">.</p>';
