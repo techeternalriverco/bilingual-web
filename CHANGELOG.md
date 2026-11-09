@@ -2,6 +2,20 @@
 
 All notable changes to this component, newest first. One release per delivered change; versions are MAJOR.MINOR.PATCH, and each entry says what users can see.
 
+## [0.4.0] - 2026-11-09
+
+### Changed
+
+- Translations keep the line breaks and blank lines of the original text, such as the paragraphs of a multi-paragraph post on X.
+- In bilingual mode, a blank line separates a body paragraph from its translation; list items, table cells, and headings keep their tight spacing.
+- On X, the "Show more" link is no longer translated.
+
+### Fixed
+
+- On X, expanding a long post with "Show more" replaces the old translation with a translation of the whole post.
+
+Brief: `briefs/2026-11-09/11-keep-translation-layout-and-expanded-posts.md`
+
 ## [0.3.0] - 2026-11-09
 
 ### Added
