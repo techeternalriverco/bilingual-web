@@ -17,10 +17,33 @@ const BLOCK_TAGS = [
   'div',
 ];
 
+export interface LinkItem {
+  kind: 'link';
+  id: number;
+  element: HTMLAnchorElement;
+  verbatim: boolean;
+}
+
+export type InlineItem = LinkItem;
+
 export interface Paragraph {
   element: Element;
-  /** The element's own text, whitespace collapsed within lines, displayed line breaks kept as `\n`. */
+  /** Own text with numbered inline markers and displayed line breaks kept as `\n`. */
   text: string;
+  /** Unmarked own text, used for language detection only. */
+  plainText: string;
+  items: InlineItem[];
+}
+
+function normalize(text: string): string {
+  return text.split('\n').map((line) => line.replace(/[^\S\n]+/g, ' ').trim()).join('\n').trim();
+}
+
+function isVerbatim(element: HTMLAnchorElement, text: string): boolean {
+  const value = text.trim();
+  return /^[@#＃$][\p{L}\p{N}_]+$/u.test(value) ||
+    (!/\s/.test(value) && /^(?:https?:\/\/|www\.|[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.[\p{L}]{2,}(?:[/:?#]|$))/iu.test(value)) ||
+    value === element.getAttribute('href') || value === element.href;
 }
 
 export const BLOCK_SELECTOR = BLOCK_TAGS.join(',');
@@ -53,7 +76,7 @@ export const EXCLUDED_SELECTOR = [
 ].join(',');
 
 /** Text of `element`'s text nodes and inline descendants, skipping nested block-tag children. */
-function ownText(element: Element, skip?: (element: Element) => boolean): string {
+function ownText(element: Element, items: InlineItem[], skip?: (element: Element) => boolean): string {
   let text = '';
   for (const child of element.childNodes) {
     if (child.nodeType === Node.TEXT_NODE) {
@@ -64,8 +87,22 @@ function ownText(element: Element, skip?: (element: Element) => boolean): string
     } else if (child instanceof Element) {
       // A nested block is its own paragraph and excluded text is never sent;
       // a space keeps the text on either side apart.
-      text += child.matches(BLOCK_SELECTOR) || child.matches(EXCLUDED_SELECTOR) || skip?.(child)
-        ? ' ' : child.tagName === 'BR' ? '\n' : ownText(child, skip);
+      if (child.matches(BLOCK_SELECTOR) || child.matches(EXCLUDED_SELECTOR) || skip?.(child)) {
+        text += ' ';
+      } else if (child.tagName === 'BR') {
+        text += '\n';
+      } else if (child instanceof HTMLAnchorElement && child.hasAttribute('href')) {
+        const content = ownText(child, items, skip);
+        if (normalize(content)) {
+          const id = items.length + 1;
+          items.push({ kind: 'link', id, element: child, verbatim: isVerbatim(child, normalize(content)) });
+          text += `<a${id}>${content}</a${id}>`;
+        } else {
+          text += content;
+        }
+      } else {
+        text += ownText(child, items, skip);
+      }
     }
   }
   return text;
@@ -100,8 +137,9 @@ export function paragraphAt(target: Element, skip?: (element: Element) => boolea
 function toParagraphs(candidates: Element[], skip?: (element: Element) => boolean): Paragraph[] {
   return candidates.flatMap((element) => {
     if (element.closest(EXCLUDED_SELECTOR) || skip?.(element)) return [];
-    const text = ownText(element, skip).split('\n')
-      .map((line) => line.replace(/[^\S\n]+/g, ' ').trim()).join('\n').trim();
-    return text ? [{ element, text }] : [];
+    const items: InlineItem[] = [];
+    const text = normalize(ownText(element, items, skip));
+    const plainText = normalize(text.replace(/<\/?a\d+>/g, ''));
+    return plainText ? [{ element, text, plainText, items }] : [];
   });
 }

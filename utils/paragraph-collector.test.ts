@@ -12,6 +12,20 @@ beforeEach(() => {
 });
 
 describe('paragraph collector', () => {
+  it('marks links in own-text order while omitting excluded and skipped links', () => {
+    document.body.innerHTML = '<p>Read <a href="/report">the report</a> by <a href="https://x.com/AnushElangovan">@AnushElangovan</a><code><a href="/code">ignored</a></code><span class="skip"><a href="/skip">ignored</a></span>.</p><p>Plain text.</p>';
+    const paragraphs = collectParagraphs(document.body, (element) => !!element.closest('.skip'));
+
+    expect(paragraphs.map(({ text, plainText }) => ({ text, plainText }))).toEqual([
+      { text: 'Read <a1>the report</a1> by <a2>@AnushElangovan</a2> .', plainText: 'Read the report by @AnushElangovan .' },
+      { text: 'Plain text.', plainText: 'Plain text.' },
+    ]);
+    expect(paragraphs[0]!.items).toEqual([
+      { kind: 'link', id: 1, element: document.querySelector('a'), verbatim: false },
+      { kind: 'link', id: 2, element: document.querySelectorAll('a')[1], verbatim: true },
+    ]);
+  });
+
   it('keeps br line breaks and blank lines within the paragraph own text', () => {
     document.body.innerHTML = '<p><br>  Title <br><br> A <em>quote</em>.  <br></p>';
 
@@ -101,7 +115,7 @@ describe('paragraph collector', () => {
     const paragraphs = collectParagraphs(document.body);
 
     expect(paragraphs.map((p) => [p.element.tagName, p.text])).toEqual([
-      ['DIV', 'Intro with a link, emphasis and a span. Tail.'],
+      ['DIV', 'Intro with <a1>a link</a1>, emphasis and a span. Tail.'],
       ['P', 'Nested paragraph.'],
     ]);
   });

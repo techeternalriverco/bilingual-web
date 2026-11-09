@@ -113,6 +113,83 @@ beforeEach(() => {
   installFakeIntersectionObserver();
 });
 
+describe('inline links', () => {
+  it('translates ordinary link labels and follows the reply order without mixing destinations', async () => {
+    document.body.innerHTML = '<p>Please <a href="https://example.com/report">read the full report</a> and <a href="https://example.com/appendix">see appendix</a>.</p>';
+    const translate = vi.fn(async (request: TranslateRequest) => ({ [request.paragraphs[0]!.id]: '先<a2>看附錄</a2>，再<a1>閱讀完整報告</a1>。' }));
+    const { translator } = setup({ translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    expect([...translations()[0]!.querySelectorAll('a')].map((link) => [link.getAttribute('href'), link.textContent]))
+      .toEqual([['https://example.com/appendix', '看附錄'], ['https://example.com/report', '閱讀完整報告']]);
+  });
+
+  it.each(['#AI', '＃台灣', '$AMD', 'https://example.com/path', 'www.example.com', 'github.com/foo…', '/profile'])('keeps %s verbatim even if rewritten', async (label) => {
+    document.body.innerHTML = `<p>Read <a href="/profile">${label}</a> today.</p>`;
+    const translate = vi.fn(async (request: TranslateRequest) => ({ [request.paragraphs[0]!.id]: '今天讀<a1>改寫</a1>。' }));
+    const { translator } = setup({ translate, detector: { detect: async () => ({ language: 'en', reliable: true }) } });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    expect(translations()[0]!.querySelector('a')?.textContent).toBe(label);
+  });
+
+  it('clones hidden URL children without any ids and leaves the source untouched', async () => {
+    document.body.innerHTML = '<p>See <a href="https://github.com/foo"><span id="scheme" style="display:none">https://</span><span id="label"><b id="nested">github.com/foo…</b></span></a> today.</p>';
+    const original = document.body.innerHTML;
+    const translate = vi.fn(async (request: TranslateRequest) => ({ [request.paragraphs[0]!.id]: '查看<a1>改寫</a1>。' }));
+    const { translator } = setup({ translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    const link = translations()[0]!.querySelector('a')!;
+    expect(link.textContent).toBe('https://github.com/foo…');
+    expect(link.querySelector('[id]')).toBeNull();
+    expect(getComputedStyle(link.querySelector('span')!).display).toBe('none');
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+
+  it('does not parse marker-like reply text for paragraphs sent without items', async () => {
+    document.body.innerHTML = '<p>Plain paragraph.</p>';
+    const translate = vi.fn(async (request: TranslateRequest) => ({ [request.paragraphs[0]!.id]: '<a1>x</a1>' }));
+    const { translator } = setup({ translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    expect(translations()[0]!.textContent).toBe('<a1>x</a1>');
+    expect(translations()[0]!.querySelector('a')).toBeNull();
+  });
+
+  it.each(['Hello <a1>world</a1>.', '  Hello   world.  '])('inserts nothing when the reply is unchanged ignoring markers: %s', async (reply) => {
+    document.body.innerHTML = '<p>Hello <a href="/world">world</a>.</p>';
+    const translate = vi.fn(async (request: TranslateRequest) => ({ [request.paragraphs[0]!.id]: reply }));
+    const { translator } = setup({ translate, settings: { ...withKey, displayMode: 'translationOnly' } });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translate).toHaveBeenCalledTimes(1));
+    expect(translations()).toHaveLength(0);
+    expect(document.querySelector('[data-bilingual-web-translated]')).toBeNull();
+  });
+
+  it('keeps a mention exact and copies only its navigation and appearance attributes', async () => {
+    document.body.innerHTML = '<p>The AMD 495 that <a id="person" href="https://x.com/AnushElangovan" target="_blank" rel="noopener" class="blue" title="omit" onclick="throw 1">@AnushElangovan</a> gave me.</p>';
+    const translate = vi.fn(async (request: TranslateRequest) => ({ [request.paragraphs[0]!.id]: '這台由 <a1>AMD</a1> 給我。' }));
+    const { translator } = setup({ translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+
+    expect(translate.mock.calls[0]![0].paragraphs[0]!.text).toBe('The AMD 495 that <a1>@AnushElangovan</a1> gave me.');
+    const link = translations()[0]!.querySelector('a')!;
+    expect(link?.textContent).toBe('@AnushElangovan');
+    expect([...link.attributes].map(({ name, value }) => [name, value])).toEqual([
+      ['href', 'https://x.com/AnushElangovan'], ['target', '_blank'], ['rel', 'noopener'], ['class', 'blue'],
+    ]);
+  });
+});
+
 describe('state changes', () => {
   it('announces always startup before ready and stops after unsubscribe', async () => {
     const { translator, controller } = setup({ settings: { ...withKey, siteRules: { 'example.com': 'always' } } });
@@ -287,12 +364,12 @@ describe('site content', () => {
     await translator.toggle();
     scrollAllIntoView();
     await vi.waitFor(() => expect(sentTexts(translate)).toEqual([
-      'Display Name', 'Main post link #topic',
+      'Display Name', 'Main post <a1>link</a1> #topic',
     ]));
     expect(translations()[0]).toBe(hovered);
     await settle();
     scrollAllIntoView();
-    expect(sentTexts(translate)).toEqual(['Display Name', 'Main post link #topic']);
+    expect(sentTexts(translate)).toEqual(['Display Name', 'Main post <a1>link</a1> #topic']);
 
     await translator.toggle();
     expect(document.body.innerHTML).toBe(original);
@@ -312,7 +389,7 @@ describe('site content', () => {
     ]);
     scrollAllIntoView();
     await vi.waitFor(() => expect(sentTexts(translate)).toEqual([
-      'Main post link #topic', 'Quoted post link #topic', 'Reply post link #topic',
+      'Main post <a1>link</a1> #topic', 'Quoted post <a1>link</a1> #topic', 'Reply post <a1>link</a1> #topic',
     ]));
   });
 
@@ -321,7 +398,7 @@ describe('site content', () => {
     const { translator, translate } = setup({ hostname: 'x.com' });
     await translator.toggle();
     scrollAllIntoView();
-    await vi.waitFor(() => expect(sentTexts(translate)).toEqual(['Main post link #topic']));
+    await vi.waitFor(() => expect(sentTexts(translate)).toEqual(['Main post <a1>link</a1> #topic']));
 
     document.body.insertAdjacentHTML('beforeend', xPost('Later reply'));
     await settle();
@@ -330,7 +407,7 @@ describe('site content', () => {
     ]);
     scrollAllIntoView();
     await vi.waitFor(() => expect(sentTexts(translate)).toEqual([
-      'Main post link #topic', 'Later reply post link #topic',
+      'Main post <a1>link</a1> #topic', 'Later reply post <a1>link</a1> #topic',
     ]));
   });
 
@@ -345,7 +422,7 @@ describe('site content', () => {
       ]);
       scrollAllIntoView();
       await vi.waitFor(() => expect(sentTexts(translate)).toEqual([
-        'Main post link #topic', 'Quoted post link #topic', 'Reply post link #topic',
+        'Main post <a1>link</a1> #topic', 'Quoted post <a1>link</a1> #topic', 'Reply post <a1>link</a1> #topic',
       ]));
       expect(translations()).toHaveLength(3);
     },
@@ -379,7 +456,7 @@ describe('site content', () => {
     await translator.toggle();
     scrollAllIntoView();
     await vi.waitFor(() => expect(sentTexts(translate)).toEqual([
-      'Outer inline Inline landmark text.', 'Nested post.',
+      'Outer inline Inline landmark text.', 'Nested <a1>post</a1>.',
     ]));
   });
 
@@ -391,13 +468,13 @@ describe('site content', () => {
       await translator.toggle();
       scrollAllIntoView();
       await vi.waitFor(() => expect(sentTexts(translate)).toEqual([
-        'Display Name', '@reader', 'November 6, 2026', 'Main post link #topic',
+        'Display Name', '@reader', '<a1>November 6, 2026</a1>', 'Main post <a1>link</a1> #topic',
         '6.2K views', 'Reply', '255', 'Repost', '782', 'Like', '2K',
         'Show quoted post', 'Post your reply',
-        'Display Name', '@reader', 'November 6, 2026', 'Quoted post link #topic',
+        'Display Name', '@reader', '<a1>November 6, 2026</a1>', 'Quoted post <a1>link</a1> #topic',
         '6.2K views', 'Reply', '255', 'Repost', '782', 'Like', '2K',
         'Show quoted post', 'Post your reply',
-        'Display Name', '@reader', 'November 6, 2026', 'Reply post link #topic',
+        'Display Name', '@reader', '<a1>November 6, 2026</a1>', 'Reply post <a1>link</a1> #topic',
         '6.2K views', 'Reply', '255', 'Repost', '782', 'Like', '2K',
         'Show quoted post', 'Post your reply',
       ]));
@@ -1144,7 +1221,7 @@ describe('page translator', () => {
     expect(sent).toEqual([
       'Heading',
       'Lead text bold.',
-      'Nested link.',
+      'Nested <a1>link</a1>.',
       'Item one',
       'Item two',
       'Sub item',

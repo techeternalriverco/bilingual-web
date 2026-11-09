@@ -18,6 +18,9 @@ export function buildTranslationPrompt(options: {
   const lines = [
     `You translate web page paragraphs into ${languageLabel(options.targetLanguage)}.`,
     'Detect the source language of each paragraph yourself.',
+    'The text may contain <aN>…</aN> link markers and <eN/> emoji markers. Keep every marker exactly once.',
+    'Put each link marker around the translated words it belongs to, and keep each emoji marker at the matching place.',
+    'Leave text inside a link marker unchanged when it is an @mention, #hashtag, $cashtag, or URL.',
     "Keep each paragraph's line breaks (\\n) and blank lines in the same places in its translation.",
   ];
   if (options.targetLanguage === 'zh-TW') {

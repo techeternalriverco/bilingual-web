@@ -1,4 +1,5 @@
 import { createDebouncedBatcher } from './batcher';
+import { buildInlineTranslation, comparableText } from './inline-translation';
 import { isInTargetLanguage, type LanguageDetector } from './language-check';
 import {
   collectParagraphs,
@@ -140,7 +141,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     const inserted = new Set<Element>();
     // Ids live only in this Map, never in the DOM, so restore leaves the markup unchanged.
     const elements = new Map<string, Element>();
-    const texts = new Map<Element, string>();
+    const paragraphs = new Map<Element, Paragraph>();
     const targetLanguages = new Map<Element, string>();
     const generations = new Map<Element, number>();
     const shownTranslations = new Map<Element, Element>();
@@ -156,7 +157,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       const element = document.createElement('span');
       element.setAttribute(TRANSLATION_ATTRIBUTE, '');
       element.style.display = 'block';
-      element.textContent = text;
+      element.append(buildInlineTranslation(document, text, paragraphs.get(paragraph)!.items));
       paragraph.append(element);
       inserted.add(element);
       shownTranslations.set(paragraph, element);
@@ -230,7 +231,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       const id = String(nextId++);
       elements.set(id, element);
       startPending(element);
-      batcher.add({ id, text: texts.get(element) ?? '' });
+      batcher.add({ id, text: paragraphs.get(element)!.text });
     }
 
     /**
@@ -269,7 +270,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
           continue;
         }
         clearError(element);
-        if (text.replace(/\s+/g, ' ').trim() === texts.get(element)?.replace(/\s+/g, ' ').trim()) {
+        if (comparableText(text) === comparableText(paragraphs.get(element)!.text)) {
           clearPending(element);
           continue;
         }
@@ -288,13 +289,14 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       display.start(options);
     }
 
-    async function request({ element, text }: Paragraph, targetLanguage: string) {
-      if (texts.has(element)) return;
-      texts.set(element, text);
+    async function request(paragraph: Paragraph, targetLanguage: string) {
+      const { element, plainText } = paragraph;
+      if (paragraphs.has(element)) return;
+      paragraphs.set(element, paragraph);
       targetLanguages.set(element, targetLanguage);
       const generation = (generations.get(element) ?? 0) + 1;
       generations.set(element, generation);
-      if (await isInTargetLanguage(deps.detector, text, targetLanguage)) return;
+      if (await isInTargetLanguage(deps.detector, plainText, targetLanguage)) return;
       if (ended || generations.get(element) !== generation) return;
       // A hover translation follows the mode and style current when it is first sent.
       if (settings) startDisplay(displayOptions(settings));
@@ -304,11 +306,11 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     // Session-scoped so hover-only translations follow expanded X posts too.
     const changes = contentRules?.retranslateChangedText ? new MutationObserver((records) => {
       if (ended) return;
-      for (const [element, previous] of texts) {
+      for (const [element, previous] of paragraphs) {
         if (!element.closest(contentRules.selector) ||
           !records.some((record) => element.contains(record.target))) continue;
-        const text = paragraphAt(element, isSiteExcluded)?.text ?? '';
-        if (text === previous) continue;
+        const paragraph = paragraphAt(element, isSiteExcluded);
+        if ((paragraph?.text ?? '') === previous.text) continue;
         clearPending(element);
         clearError(element);
         const translation = shownTranslations.get(element);
@@ -321,8 +323,8 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
         for (const [id, requested] of elements) {
           if (requested === element) elements.delete(id);
         }
-        texts.delete(element);
-        void request({ element, text }, targetLanguages.get(element)!);
+        paragraphs.delete(element);
+        if (paragraph) void request(paragraph, targetLanguages.get(element)!);
       }
     }) : undefined;
     changes?.observe(document.body, { childList: true, characterData: true, subtree: true });
@@ -350,7 +352,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
   /** Starts watching the page: paragraphs are requested only once they enter the viewport. */
   function startPageRun(current: Session, targetLanguage: string, regions: PageSettings['translateRegions']): PageRun {
     let stopped = false;
-    const texts = new Map<Element, string>();
+    const paragraphsByElement = new Map<Element, Paragraph>();
     const contentSelector = contentRules?.selector;
     const skip = contentSelector
       ? (element: Element) => !element.closest(contentSelector) || isSiteExcluded(element)
@@ -362,7 +364,8 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
           if (!entry.isIntersecting || stopped) continue;
           const element = entry.target;
           observer.unobserve(element);
-          current.request({ element, text: texts.get(element) ?? '' }, targetLanguage);
+          const paragraph = paragraphsByElement.get(element);
+          if (paragraph) current.request(paragraph, targetLanguage);
         }
       },
       { rootMargin: VIEWPORT_ROOT_MARGIN },
@@ -370,8 +373,8 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
 
     function register(paragraphs: Paragraph[]) {
       for (const paragraph of paragraphs) {
-        if (texts.has(paragraph.element)) continue;
-        texts.set(paragraph.element, paragraph.text);
+        if (paragraphsByElement.has(paragraph.element)) continue;
+        paragraphsByElement.set(paragraph.element, paragraph);
         observer.observe(paragraph.element);
       }
     }

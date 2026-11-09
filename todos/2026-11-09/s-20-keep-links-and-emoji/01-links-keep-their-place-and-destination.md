@@ -1,4 +1,4 @@
-Status: ready_for_agent
+Status: completed
 # 01: Translations keep the original's links, with verbatim mention, hashtag, cashtag, and URL text
 
 **What to build:** When a page is translated with the toggle, every `a[href]` in a paragraph's own text shows up in the translation as a link at the place the model's reply puts it, copying the original's `href`, `target`, `rel`, and `class`. Link text that is an @mention, #hashtag, $cashtag, or URL reads exactly as the original (even if the model rewrote it); other link text, such as "read the full report", is the model's translation. A paragraph without links sends exactly today's text and inserts its reply as plain text, as today. This Ticket covers well-formed replies on the toggle path; imperfect replies and link safety are Ticket 02, emoji Ticket 03, the other paths Ticket 04.
@@ -20,16 +20,16 @@ Follow the Spec's Implementation Decisions exactly:
 
 **Blocked by:** None (can start immediately).
 
-- [ ] Links become `<aN>…</aN>` markers in document order in the text sent to `translate`; a link inside excluded content is not marked; `plainText` has no markers; a paragraph without links has unchanged text.
-- [ ] An `@AnushElangovan` link round-trips with the same `href`, `target`, `rel`, `class` and text exactly `@AnushElangovan`, even when the reply rewrites the text inside the marker.
-- [ ] A #hashtag, $cashtag, and URL link keep their original text verbatim, with their link; a verbatim URL link whose children include a visually hidden span keeps those children, cloned without `id`s.
-- [ ] An ordinary link (`<a href="/report">read the full report</a>`) keeps its `href` with the reply's translated text.
-- [ ] Several links follow the reply's order, each with its own `href`.
-- [ ] A paragraph without items whose reply contains `<a1>x</a1>` shows that text literally.
-- [ ] A reply equal to the source apart from markers and whitespace inserts nothing.
-- [ ] The system prompt includes the marker instructions.
-- [ ] Updated existing collector and page-translator assertions use the marked form.
-- [ ] `docs/behavior.md` describes the link rules in Paragraphs, Prompt, Insertion and restore, Batches and concurrency, and Translation cache.
+- [x] Links become `<aN>…</aN>` markers in document order in the text sent to `translate`; a link inside excluded content is not marked; `plainText` has no markers; a paragraph without links has unchanged text.
+- [x] An `@AnushElangovan` link round-trips with the same `href`, `target`, `rel`, `class` and text exactly `@AnushElangovan`, even when the reply rewrites the text inside the marker.
+- [x] A #hashtag, $cashtag, and URL link keep their original text verbatim, with their link; a verbatim URL link whose children include a visually hidden span keeps those children, cloned without `id`s.
+- [x] An ordinary link (`<a href="/report">read the full report</a>`) keeps its `href` with the reply's translated text.
+- [x] Several links follow the reply's order, each with its own `href`.
+- [x] A paragraph without items whose reply contains `<a1>x</a1>` shows that text literally.
+- [x] A reply equal to the source apart from markers and whitespace inserts nothing.
+- [x] The system prompt includes the marker instructions.
+- [x] Updated existing collector and page-translator assertions use the marked form.
+- [x] `docs/behavior.md` describes the link rules in Paragraphs, Prompt, Insertion and restore, Batches and concurrency, and Translation cache.
 
 **Validation:**
 - `pnpm compile` — type check passes.
@@ -37,3 +37,13 @@ Follow the Spec's Implementation Decisions exactly:
 - `pnpm test` — the full suite passes.
 - `pnpm check:zip` — the extension zip builds and passes its check.
 - `grep -n "<a1>\|aN\|verbatim" docs/behavior.md` — the link rules are present.
+
+## Validation results
+
+- TDD seams: collector output, the page translator request/inserted DOM, and the Translation service prompt, as agreed in the Spec. Red observed for collection, mention insertion, and prompt instructions before implementation.
+- `pnpm compile`: passed.
+- Targeted collector/page/service tests: 286 passed.
+- `pnpm test`: 570 passed across 22 files.
+- `pnpm check:zip`: passed; valid Manifest V3 zip.
+- Documentation grep and `git diff --check`: passed.
+- Independent review is the next pipeline stage; no manual X verification in this Ticket.
