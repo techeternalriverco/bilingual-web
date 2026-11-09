@@ -113,6 +113,42 @@ beforeEach(() => {
   installFakeIntersectionObserver();
 });
 
+describe('imperfect inline replies', () => {
+  it.each(['javascript:alert(1)', 'data:text/html,hello', 'file:///etc/passwd', 'tel:123', 'javascript&#58;alert(1)'])('never copies unsafe %s links', async (href) => {
+    document.body.innerHTML = `<p>Read <a href="${href}">the report</a> now.</p>`;
+    const translate = vi.fn(async (request: TranslateRequest) => ({ [request.paragraphs[0]!.id]: '閱讀<a1>報告</a1>，<b>x</b>。' }));
+    const { translator } = setup({ translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    expect(translations()[0]!.textContent).toBe('閱讀報告，<b>x</b>。');
+    expect(translations()[0]!.querySelector('a, b')).toBeNull();
+  });
+
+  it.each([
+    ['dropped', '譯文 <a2>完整</a2>', '譯文 完整', ['/two']],
+    ['repeated', '<a1>首次</a1> <a1>重複</a1> <a2>完整</a2>', '首次 重複 完整', ['/one', '/two']],
+    ['unknown', '<a99>未知</a99> <e99/> <a2>完整</a2>', '未知  完整', ['/two']],
+    ['unpaired opening', '<a1>未閉合 <a2>完整</a2> 尾端', '未閉合 完整 尾端', ['/two']],
+    ['unpaired closing', '文字</a1> <a2>完整</a2>', '文字 完整', ['/two']],
+    ['spaced and case-mangled', '< A1>破損< / a1 > <e 1 / > <a2>完整</a2>', '破損  完整', ['/two']],
+    ['nested', '<a1>外層 <a2>完整</a2> 尾端</a1>', '外層 完整 尾端', ['/two']],
+    ['malformed', '<a 1>破損</a 1> <a2>完整</a2> <aX>文字</aX> <a3', '破損 完整 文字 ', ['/two']],
+  ])('shows %s markers as plain text while restoring intact ones, without retry or error', async (_name, reply, visible, hrefs) => {
+    document.body.innerHTML = '<p>Read <a href="/one">first</a> then <a href="/two">second</a>.</p>';
+    const translate = vi.fn(async (request: TranslateRequest) => ({ [request.paragraphs[0]!.id]: reply }));
+    const { translator } = setup({ translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    expect(translations()[0]!.textContent).toBe(visible);
+    expect([...translations()[0]!.querySelectorAll('a')].map((link) => link.getAttribute('href'))).toEqual(hrefs);
+    expect(errors()).toHaveLength(0);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(translate).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('inline links', () => {
   it('translates ordinary link labels and follows the reply order without mixing destinations', async () => {
     document.body.innerHTML = '<p>Please <a href="https://example.com/report">read the full report</a> and <a href="https://example.com/appendix">see appendix</a>.</p>';

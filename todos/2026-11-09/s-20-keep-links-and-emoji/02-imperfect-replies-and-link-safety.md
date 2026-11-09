@@ -1,4 +1,4 @@
-Status: ready_for_agent
+Status: completed
 # 02: Imperfect replies still show a translation, and script links are never copied
 
 **What to build:** When the model's reply loses, repeats, reorders, or garbles link markers, the translation is still inserted with no error and no retry: every intact marker becomes its link, broken markers leave their inner text as plain text, and no marker syntax shows on the page. A link whose `href` resolves to a protocol other than `http:`, `https:`, or `mailto:` (such as `javascript:`) is never copied as a live link; its content is inserted as plain text. Reply text that looks like HTML is always inserted as text.
@@ -13,11 +13,11 @@ Follow the Spec's Implementation Decisions exactly:
 
 **Blocked by:** 01 (builds on its marker parser and translation builder).
 
-- [ ] Dropped, repeated, unknown-id, unpaired opening, unpaired closing, and malformed link markers each insert a translation with no error, no second `translate` request, and no literal marker text; intact markers in the same reply still become links.
-- [ ] An opening marker with no closing one wraps the text up to the end of the reply.
-- [ ] A `javascript:` link is inserted as plain text, not as an `a`.
-- [ ] Reply text containing HTML such as `<b>x</b>` is inserted as text, not markup.
-- [ ] `docs/behavior.md` Insertion and restore describes the imperfect-reply rule and link safety.
+- [x] Dropped, repeated, unknown-id, unpaired opening, unpaired closing, and malformed link markers each insert a translation with no error, no second `translate` request, and no literal marker text; intact markers in the same reply still become links.
+- [x] An opening marker with no closing one wraps the text up to the end of the reply.
+- [x] A `javascript:` link is inserted as plain text, not as an `a`.
+- [x] Reply text containing HTML such as `<b>x</b>` is inserted as text, not markup.
+- [x] `docs/behavior.md` Insertion and restore describes the imperfect-reply rule and link safety.
 
 **Validation:**
 - `pnpm compile` — type check passes.
@@ -25,3 +25,12 @@ Follow the Spec's Implementation Decisions exactly:
 - `pnpm test` — the full suite passes.
 - `pnpm check:zip` — the extension zip builds and passes its check.
 - `grep -n -i "javascript:\|imperfect\|malformed" docs/behavior.md` — the rules are present.
+
+## Validation results
+
+- Spec-agreed seam: page translator inserted DOM and translate boundary. Red observed for unknown/unpaired/malformed markers and unsafe links before implementation.
+- `pnpm compile`: passed.
+- `pnpm test utils/page-translator.test.ts`: 221 passed.
+- `pnpm test`: 583 passed across 22 files.
+- `pnpm check:zip`: passed; valid Manifest V3 zip.
+- Documentation grep and `git diff --check`: passed. Independent review follows implementation.
