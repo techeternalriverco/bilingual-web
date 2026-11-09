@@ -1,6 +1,6 @@
 ---
 name: ship-brief
-description: "Deliver one confirmed Brief end to end as the repo's Firstmate: cut it into Specs, ship each with ship-spec-auto, verify the Brief's Acceptance list, push the ship branch, and report. Invoked by ship-queued-briefs with a Brief path."
+description: "Deliver one confirmed Brief end to end as the repo's Firstmate: cut it into Specs, ship each with ship-spec-auto, verify the Brief's Acceptance list, bump the version and CHANGELOG, push the ship branch, and report. Invoked by ship-queued-briefs with a Brief path."
 disable-model-invocation: false
 ---
 
@@ -41,8 +41,15 @@ To escalate: record `blocked` with a one-line reason, log it under Escalations, 
    - Any `fail` or Out of scope finding: start a gap round. Write Specs that close exactly those gaps, then repeat steps 3 to 6 for them, marked `gap round N`. At most two gap rounds.
    - Done when no criterion is `fail`, or after the second gap round.
 
-7. **Report.** Copy the progress file to `<brief path without .md>.report.md` beside the Brief, fill in Outcome (`done` when no criterion is `fail`, otherwise `partial`), and commit it as `docs: add <title> brief report`.
+7. **Release.** Every delivered Brief, `done` or `partial`, is one release.
+   - Read `version_file=` from `.agents/ship-spec.conf`: the one file that holds the project's version. If it is absent, skip this step and log "No version bump: `version_file` is not set" under Decisions.
+   - Pick the bump and log it with its reason: **minor** when the Brief adds or changes behaviour the user can see, **patch** when it only fixes behaviour, **major** only when the Brief says so.
+   - Write the new version: the `version` field when the file is a `package.json`, otherwise the file's whole content, one `X.Y.Z` line.
+   - Add the release at the top of `CHANGELOG.md` at the repo root, in [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) form: `## [X.Y.Z] - YYYY-MM-DD`, then `Added`, `Changed`, `Fixed`, or `Removed` groups as needed. Write one plain line per change the user can see, in English, only for what this Brief actually delivered; leave out anything a `fail` criterion shows missing. End the release with `` Brief: `<brief path>` ``. Create the file with a `# Changelog` heading if it does not exist.
+   - Commit both files as `chore(release): X.Y.Z`, and record `Version: X.Y.Z` in the progress file.
 
-8. **Push.** `git push origin <ship branch>`. Push only this branch, never with force. A rejected push is a stuck run: escalate.
+8. **Report.** Copy the progress file to `<brief path without .md>.report.md` beside the Brief, fill in Outcome (`done` when no criterion is `fail`, otherwise `partial`), and commit it as `docs: add <title> brief report`.
 
-9. **Close.** Record the outcome with `record.sh <brief> <done|partial> <pushed-sha> "<passed>/<total> acceptance passed; <manual count> manual; report <report path>"`. Return to `ship-queued-briefs`.
+9. **Push.** `git push origin <ship branch>`. Push only this branch, never with force. A rejected push is a stuck run: escalate.
+
+10. **Close.** Record the outcome with `record.sh <brief> <done|partial> <pushed-sha> "<passed>/<total> acceptance passed; <manual count> manual; version <X.Y.Z or none>; report <report path>"`. Return to `ship-queued-briefs`.
