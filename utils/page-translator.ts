@@ -319,7 +319,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       for (const [element, previous] of paragraphsByElement) {
         if (!element.closest(contentRules.selector) ||
           !records.some((record) => element.contains(record.target))) continue;
-        const paragraph = paragraphAt(element, isSiteExcluded);
+        const paragraph = paragraphAt(element, isSiteExcluded, contentRules?.unitSelector);
         if ((paragraph?.text ?? '') === previous.text) continue;
         clearPending(element);
         clearError(element);
@@ -389,14 +389,15 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       }
     }
 
-    register(collectParagraphs(document.body, skip));
+    register(collectParagraphs(document.body, skip, contentRules?.unitSelector));
 
     // Content added later (infinite scroll, SPA navigation) is collected by the same rules.
     const mutations = new MutationObserver((records) => {
       if (stopped) return;
       for (const record of records) {
         for (const node of record.addedNodes) {
-          if (node instanceof Element) register(collectParagraphsIncludingRoot(node, skip));
+          const root = node instanceof Element ? node : contentRules?.unitSelector ? node.parentElement : null;
+          if (root) register(collectParagraphsIncludingRoot(root, skip, contentRules?.unitSelector));
         }
       }
     });
@@ -446,7 +447,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     if (siteRule === undefined || siteRule === 'never') return;
     if (!settings?.hoverEnabled || !settings.hasApiKey) return;
     if (!(target instanceof Element)) return;
-    const paragraph = paragraphAt(target, isSiteExcluded);
+    const paragraph = paragraphAt(target, isSiteExcluded, contentRules?.unitSelector);
     if (!paragraph) return;
     session ??= createSession();
     session.request(paragraph, settings.targetLanguage);

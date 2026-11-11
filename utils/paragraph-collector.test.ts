@@ -12,6 +12,15 @@ beforeEach(() => {
 });
 
 describe('paragraph collector', () => {
+  it('keeps nested divs as separate paragraphs without a site unit', () => {
+    const outer = document.createElement('p');
+    outer.append('Outer ');
+    const inner = document.createElement('div');
+    inner.textContent = 'Inner';
+    outer.append(inner, ' tail');
+    document.body.append(outer);
+    expect(collectedTexts()).toEqual(['Outer tail', 'Inner']);
+  });
   it('marks emoji images separately from links, including a bare heart and nested emoji', () => {
     document.body.innerHTML = '<p>Hello <img src="/smile.png" alt="😀"> <a href="/hi">hi <img src="/heart.png" alt="❤"></a> <img alt="Avatar"><img alt="1"><img alt="#"><img alt="hello 😀"> end.</p><p><img alt="😀"></p><p><a href="/emoji"><img alt="😀"></a></p>';
     const paragraphs = collectParagraphs(document.body);

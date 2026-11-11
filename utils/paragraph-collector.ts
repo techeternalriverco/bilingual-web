@@ -91,7 +91,7 @@ export const EXCLUDED_SELECTOR = [
 ].join(',');
 
 /** Text of `element`'s text nodes and inline descendants, skipping nested block-tag children. */
-function ownText(element: Element, items: InlineItem[], skip?: (element: Element) => boolean): string {
+function ownText(element: Element, items: InlineItem[], skip?: (element: Element) => boolean, inlineBlocks = false): string {
   let text = '';
   for (const child of element.childNodes) {
     if (child.nodeType === Node.TEXT_NODE) {
@@ -100,9 +100,9 @@ function ownText(element: Element, items: InlineItem[], skip?: (element: Element
         ['pre', 'pre-wrap', 'pre-line', 'break-spaces'].includes(getComputedStyle(element).whiteSpace);
       text += preservesNewlines ? value : value.replace(/\s+/g, ' ');
     } else if (child instanceof Element) {
-      // A nested block is its own paragraph and excluded text is never sent;
-      // a space keeps the text on either side apart.
-      if (child.matches(BLOCK_SELECTOR) || child.matches(EXCLUDED_SELECTOR) || skip?.(child)) {
+      // Unit descendants are inline; elsewhere nested blocks are separate paragraphs.
+      // A space keeps text on either side of skipped content apart.
+      if ((!inlineBlocks && child.matches(BLOCK_SELECTOR)) || child.matches(EXCLUDED_SELECTOR) || skip?.(child)) {
         text += ' ';
       } else if (child.tagName === 'BR') {
         text += '\n';
@@ -114,7 +114,7 @@ function ownText(element: Element, items: InlineItem[], skip?: (element: Element
         const id = items.filter((item) => item.kind === 'link').length + 1;
         const item: LinkItem = { kind: 'link', id, element: child, verbatim: false };
         items.push(item);
-        const content = ownText(child, items, skip);
+        const content = ownText(child, items, skip, inlineBlocks);
         const plain = normalize(unmarkedText(content, items));
         if (plain) {
           item.verbatim = isVerbatim(child, plain);
@@ -124,7 +124,7 @@ function ownText(element: Element, items: InlineItem[], skip?: (element: Element
           text += content;
         }
       } else {
-        text += ownText(child, items, skip);
+        text += ownText(child, items, skip, inlineBlocks);
       }
     }
   }
@@ -132,18 +132,21 @@ function ownText(element: Element, items: InlineItem[], skip?: (element: Element
 }
 
 /** Returns the translatable paragraphs under `root`, in document order. */
-export function collectParagraphs(root: Element, skip?: (element: Element) => boolean): Paragraph[] {
-  return toParagraphs([...root.querySelectorAll(BLOCK_SELECTOR)], skip);
+export function collectParagraphs(root: Element, skip?: (element: Element) => boolean, unitSelector?: string): Paragraph[] {
+  const candidates = [...root.querySelectorAll(unitSelector ?? BLOCK_SELECTOR)];
+  if (unitSelector && root.matches(unitSelector)) candidates.unshift(root);
+  return toParagraphs(candidates, skip, unitSelector);
 }
 
 /**
  * Returns the translatable paragraphs in a subtree added to the page: `root` itself when it is a
  * paragraph, then those under it, by the same rules as `collectParagraphs`.
  */
-export function collectParagraphsIncludingRoot(root: Element, skip?: (element: Element) => boolean): Paragraph[] {
-  const candidates = [...root.querySelectorAll(BLOCK_SELECTOR)];
-  if (root.matches(BLOCK_SELECTOR)) candidates.unshift(root);
-  return toParagraphs(candidates, skip);
+export function collectParagraphsIncludingRoot(root: Element, skip?: (element: Element) => boolean, unitSelector?: string): Paragraph[] {
+  const candidates = [...root.querySelectorAll(unitSelector ?? BLOCK_SELECTOR)];
+  const enclosing = unitSelector ? root.closest(unitSelector) : root.matches(BLOCK_SELECTOR) ? root : null;
+  if (enclosing) candidates.unshift(enclosing);
+  return toParagraphs(candidates, skip, unitSelector);
 }
 
 /**
@@ -151,17 +154,17 @@ export function collectParagraphsIncludingRoot(root: Element, skip?: (element: E
  * by the same rules as `collectParagraphs`, or undefined when `target` is in excluded content or
  * that block has no own text.
  */
-export function paragraphAt(target: Element, skip?: (element: Element) => boolean): Paragraph | undefined {
+export function paragraphAt(target: Element, skip?: (element: Element) => boolean, unitSelector?: string): Paragraph | undefined {
   if (target.closest(EXCLUDED_SELECTOR) || skip?.(target)) return undefined;
-  const block = target.closest(BLOCK_SELECTOR);
-  return block ? toParagraphs([block], skip)[0] : undefined;
+  const block = (unitSelector && target.closest(unitSelector)) || target.closest(BLOCK_SELECTOR);
+  return block ? toParagraphs([block], skip, unitSelector)[0] : undefined;
 }
 
-function toParagraphs(candidates: Element[], skip?: (element: Element) => boolean): Paragraph[] {
+function toParagraphs(candidates: Element[], skip?: (element: Element) => boolean, unitSelector?: string): Paragraph[] {
   return candidates.flatMap((element) => {
     if (element.closest(EXCLUDED_SELECTOR) || skip?.(element)) return [];
     const items: InlineItem[] = [];
-    const text = normalize(ownText(element, items, skip));
+    const text = normalize(ownText(element, items, skip, !!unitSelector && element.matches(unitSelector)));
     const plainText = normalize(unmarkedText(text, items));
     const hasOwnText = normalize(text.replace(/<\/?a\d+>|<e\d+\/>/g, '')).length > 0;
     return hasOwnText ? [{ element, text, plainText, items }] : [];
