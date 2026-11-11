@@ -2,6 +2,14 @@
 
 All notable changes to this component, newest first. One release per delivered change; versions are MAJOR.MINOR.PATCH, and each entry says what users can see.
 
+## [0.7.0] - 2026-11-11
+
+### Added
+
+- X Articles are now translated: the title and each paragraph, heading, list item, and quote get their own translation under them, on both the post page and the article page, while images and videos stay as they are.
+
+Brief: `briefs/2026-11-11/15-translate-x-articles.md`
+
 ## [0.6.1] - 2026-11-11
 
 ### Fixed
