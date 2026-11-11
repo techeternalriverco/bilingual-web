@@ -2,6 +2,19 @@
 
 All notable changes to this component, newest first. One release per delivered change; versions are MAJOR.MINOR.PATCH, and each entry says what users can see.
 
+## [0.6.0] - 2026-11-11
+
+### Changed
+
+- When the translation drops an @mention, #hashtag, $cashtag, or web address, it still shows up as a link: on its matching text if the translation kept it, otherwise at the end of the translation.
+
+### Fixed
+
+- On X, @mentions now appear as links in their place in the translated post instead of being cut out of it.
+- On X, a post is translated as one piece, so no separate translation appears under a mention.
+
+Brief: `briefs/2026-11-11/13-keep-mentions-and-urls-in-x-translations.md`
+
 ## [0.5.0] - 2026-11-09
 
 ### Changed
