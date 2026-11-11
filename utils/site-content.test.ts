@@ -7,6 +7,7 @@ describe('site content', () => {
     (hostname) => {
       expect(siteContentRules(hostname)).toMatchObject({
         selector: '[data-testid="tweetText"]',
+        unitSelector: '[data-testid="tweetText"]',
         excludedSelector: '[data-testid="tweet-text-show-more-link"]',
         retranslateChangedText: true,
       });

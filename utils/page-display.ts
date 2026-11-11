@@ -16,6 +16,9 @@ export const STYLE_ATTRIBUTE = 'data-bilingual-web-translation-style';
 /** On a paragraph whose translation is shown. */
 export const TRANSLATED_ATTRIBUTE = 'data-bilingual-web-translated';
 
+/** On a translated site unit whose nested block wrappers are original inline content. */
+export const UNIT_ATTRIBUTE = 'data-bilingual-web-unit';
+
 /** On the inline span that wraps a translated paragraph's bare text in translation-only mode. */
 export const ORIGINAL_TEXT_ATTRIBUTE = 'data-bilingual-web-original';
 
@@ -24,17 +27,20 @@ export const STYLESHEET_ATTRIBUTE = 'data-bilingual-web-stylesheet';
 
 /**
  * In translation-only mode, a translated paragraph hides its original child nodes: wrapped bare
- * text and inline elements. Its translation stays visible, and so do nested blocks (their own
- * paragraphs) and excluded content such as code, which no translation replaces.
+ * text and inline elements, including nested blocks inside site units. Its translation stays
+ * visible, as do separate nested paragraphs and excluded content such as code.
  */
-const STYLESHEET = `
+const stylesheetText = (excludedSelector: string) => `
 [${TRANSLATION_ATTRIBUTE}] {
   white-space: pre-line !important;
 }
 html[${MODE_ATTRIBUTE}="bilingual"] :is(p, div, blockquote, figcaption) > [${TRANSLATION_ATTRIBUTE}] {
   margin-top: 1lh !important;
 }
-html[${MODE_ATTRIBUTE}="translationOnly"] [${TRANSLATED_ATTRIBUTE}] > :not([${TRANSLATION_ATTRIBUTE}], [${ERROR_ATTRIBUTE}], ${BLOCK_SELECTOR}, ${EXCLUDED_SELECTOR}) {
+html[${MODE_ATTRIBUTE}="translationOnly"] [${TRANSLATED_ATTRIBUTE}] > :not([${TRANSLATION_ATTRIBUTE}], [${ERROR_ATTRIBUTE}], ${BLOCK_SELECTOR}, ${excludedSelector}) {
+  display: none !important;
+}
+html[${MODE_ATTRIBUTE}="translationOnly"] [${TRANSLATED_ATTRIBUTE}][${UNIT_ATTRIBUTE}] > :not([${TRANSLATION_ATTRIBUTE}], [${ERROR_ATTRIBUTE}], ${excludedSelector}) {
   display: none !important;
 }
 html[${STYLE_ATTRIBUTE}="grey"] [${TRANSLATION_ATTRIBUTE}] {
@@ -86,7 +92,7 @@ export interface DisplayOptions {
  * Applies the display mode and translation style to the page through extension-owned attributes, wrappers, and one
  * scoped stylesheet. `clear` removes all of them, leaving the original markup unchanged.
  */
-export function createPageDisplay(document: Document) {
+export function createPageDisplay(document: Document, rules?: { unitSelector?: string; excludedSelector?: string }) {
   let mode: DisplayMode = 'bilingual';
   let stylesheet: HTMLStyleElement | undefined;
   const translated = new Set<Element>();
@@ -115,7 +121,7 @@ export function createPageDisplay(document: Document) {
       mode = options.mode;
       stylesheet = document.createElement('style');
       stylesheet.setAttribute(STYLESHEET_ATTRIBUTE, '');
-      stylesheet.textContent = STYLESHEET;
+      stylesheet.textContent = stylesheetText([EXCLUDED_SELECTOR, rules?.excludedSelector].filter(Boolean).join(','));
       (document.head ?? document.documentElement).append(stylesheet);
       document.documentElement.setAttribute(MODE_ATTRIBUTE, mode);
       document.documentElement.setAttribute(STYLE_ATTRIBUTE, options.style);
@@ -125,6 +131,7 @@ export function createPageDisplay(document: Document) {
     markTranslated(paragraph: Element) {
       translated.add(paragraph);
       paragraph.setAttribute(TRANSLATED_ATTRIBUTE, '');
+      if (rules?.unitSelector && paragraph.matches(rules.unitSelector)) paragraph.setAttribute(UNIT_ATTRIBUTE, '');
       if (mode === 'translationOnly') wrapText(paragraph);
     },
 
@@ -132,6 +139,7 @@ export function createPageDisplay(document: Document) {
     unmarkTranslated(paragraph: Element) {
       translated.delete(paragraph);
       paragraph.removeAttribute(TRANSLATED_ATTRIBUTE);
+      paragraph.removeAttribute(UNIT_ATTRIBUTE);
       for (const [wrapper, owner] of wrappers) {
         if (owner !== paragraph) continue;
         wrapper.replaceWith(...wrapper.childNodes);
@@ -152,7 +160,10 @@ export function createPageDisplay(document: Document) {
 
     clear() {
       unwrapAll();
-      for (const paragraph of translated) paragraph.removeAttribute(TRANSLATED_ATTRIBUTE);
+      for (const paragraph of translated) {
+        paragraph.removeAttribute(TRANSLATED_ATTRIBUTE);
+        paragraph.removeAttribute(UNIT_ATTRIBUTE);
+      }
       translated.clear();
       stylesheet?.remove();
       stylesheet = undefined;

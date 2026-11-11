@@ -12,6 +12,23 @@ beforeEach(() => {
 });
 
 describe('paragraph collector', () => {
+  it('stores normalised unmarked link text including hidden URL spans and emoji', () => {
+    document.body.innerHTML = '<p>See <a href="/url"><span aria-hidden="true">https://</span>example.com</a> or <a href="/report"> the   report <img alt="😀" src="/smile.png"> </a>.</p>';
+    const [paragraph] = collectParagraphs(document.body);
+    expect(paragraph!.items.filter((item) => item.kind === 'link').map(({ text, verbatim }) => ({ text, verbatim }))).toEqual([
+      { text: 'https://example.com', verbatim: true },
+      { text: 'the report 😀', verbatim: false },
+    ]);
+  });
+  it('keeps nested divs as separate paragraphs without a site unit', () => {
+    const outer = document.createElement('p');
+    outer.append('Outer ');
+    const inner = document.createElement('div');
+    inner.textContent = 'Inner';
+    outer.append(inner, ' tail');
+    document.body.append(outer);
+    expect(collectedTexts()).toEqual(['Outer tail', 'Inner']);
+  });
   it('marks emoji images separately from links, including a bare heart and nested emoji', () => {
     document.body.innerHTML = '<p>Hello <img src="/smile.png" alt="😀"> <a href="/hi">hi <img src="/heart.png" alt="❤"></a> <img alt="Avatar"><img alt="1"><img alt="#"><img alt="hello 😀"> end.</p><p><img alt="😀"></p><p><a href="/emoji"><img alt="😀"></a></p>';
     const paragraphs = collectParagraphs(document.body);
@@ -30,8 +47,8 @@ describe('paragraph collector', () => {
       { text: 'Plain text.', plainText: 'Plain text.' },
     ]);
     expect(paragraphs[0]!.items).toEqual([
-      { kind: 'link', id: 1, element: document.querySelector('a'), verbatim: false },
-      { kind: 'link', id: 2, element: document.querySelectorAll('a')[1], verbatim: true },
+      { kind: 'link', id: 1, element: document.querySelector('a'), text: 'the report', verbatim: false },
+      { kind: 'link', id: 2, element: document.querySelectorAll('a')[1], text: '@AnushElangovan', verbatim: true },
     ]);
   });
 

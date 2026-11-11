@@ -17,6 +17,8 @@ import {
   intersect,
 } from './testing/fake-intersection-observer';
 
+import { anushPost, asusPost } from './testing/x-posts';
+
 const DEFAULT_SETTINGS = toPageSettings(STORED_DEFAULTS);
 const withKey: PageSettings = { ...DEFAULT_SETTINGS, hasApiKey: true };
 
@@ -111,6 +113,111 @@ beforeEach(() => {
   document.head.innerHTML = '<title>Page title</title>';
   document.body.innerHTML = '';
   installFakeIntersectionObserver();
+});
+
+describe('live X post units', () => {
+  it('hides a whole translated X unit including the mention wrapper and restores it exactly', async () => {
+    document.body.innerHTML = `<article>${asusPost}</article>`;
+    const original = document.body.innerHTML;
+    const { translator, changeSettings } = setup({ hostname: 'x.com', settings: { ...withKey, displayMode: 'translationOnly' } });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    const unit = document.querySelector('[data-testid="tweetText"]')!;
+    const mention = unit.querySelector('div')!;
+    expect(getComputedStyle(mention).display).toBe('none');
+    expect(unit.hasAttribute('data-bilingual-web-unit')).toBe(true);
+    expect(getComputedStyle(translations()[0]!).display).not.toBe('none');
+    for (const link of translations()[0]!.querySelectorAll('a')) expect(getComputedStyle(link).display).not.toBe('none');
+    changeSettings({ displayMode: 'bilingual' });
+    expect(getComputedStyle(mention).display).not.toBe('none');
+    changeSettings({ displayMode: 'translationOnly' });
+    expect(getComputedStyle(mention).display).toBe('none');
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+    expect(unit.hasAttribute('data-bilingual-web-unit')).toBe(false);
+  });
+  it.each(['element', 'text'] as const)('registers a late-filled empty post once when adding %s nodes', async (kind) => {
+    document.body.innerHTML = '<div data-testid="tweetText"></div>';
+    const { translator, translate } = setup({ hostname: 'x.com' });
+    await translator.toggle();
+    expect(currentObserver()!.observed.size).toBe(0);
+    const post = document.querySelector('div')!;
+    if (kind === 'element') post.innerHTML = '<span>Late post </span><div><a href="/One">@One</a></div>';
+    else post.append('Late post', ' text');
+    await vi.waitFor(() => expect(currentObserver()!.observed.size).toBe(1));
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    expect(sentTexts(translate)).toEqual([kind === 'element' ? 'Late post <a1>@One</a1>' : 'Late post text']);
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(kind === 'element'
+      ? '<div data-testid="tweetText"><span>Late post </span><div><a href="/One">@One</a></div></div>'
+      : '<div data-testid="tweetText">Late post text</div>');
+  });
+  it.each(['toggle', 'hover', 'expanded', 'unchanged'] as const)('keeps live mentions and URL links through %s', async (path) => {
+    document.body.innerHTML = `<article>${path === 'expanded' ? anushPost : asusPost}</article>`;
+    let original = document.body.innerHTML;
+    let originalLinks = [...document.querySelectorAll('a')];
+    const translate = path === 'unchanged'
+      ? vi.fn(async (request: TranslateRequest) => Object.fromEntries(request.paragraphs.map(({ id, text }) => [id, text])))
+      : echoService();
+    const { translator, controller } = setup({ hostname: 'x.com', translate });
+    await translator.ready;
+    if (path === 'hover') {
+      const mention = document.querySelector('a')!;
+      mention.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', bubbles: true }));
+      mention.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, shiftKey: true }));
+    } else {
+      await translator.toggle();
+      scrollAllIntoView();
+    }
+    await vi.waitFor(() => expect(translate).toHaveBeenCalledTimes(1));
+    if (path === 'expanded') {
+      await vi.waitFor(() => expect(translations()).toHaveLength(1));
+      const template = document.createElement('template');
+      template.innerHTML = asusPost.replace('Please help!', 'Please help! <div><a href="/Extra">@Extra</a></div>');
+      document.querySelector('[data-testid="tweetText"]')!.innerHTML = template.content.firstElementChild!.innerHTML;
+      original = `<article>${template.innerHTML}</article>`;
+      originalLinks = [...document.querySelectorAll('a')];
+      await vi.waitFor(() => expect(translate).toHaveBeenCalledTimes(2));
+      await vi.waitFor(() => expect(translations()).toHaveLength(1));
+      expect(sentTexts(translate)[1]).toContain('<a1>@ASUS</a1>');
+      expect(sentTexts(translate)[1]).toContain('<a2>@Extra</a2>');
+      expect(sentTexts(translate)[1]).toContain('<a3>https://arewearmyet.com</a3>');
+      expect([...translations()[0]!.querySelectorAll('a')].map((link) => link.textContent)).toEqual(['@ASUS', '@Extra', 'https://arewearmyet.com']);
+      controller.abort();
+      expect(document.body.innerHTML).toBe(original);
+    } else {
+      expect(sentTexts(translate)).toEqual([expect.stringContaining('have a <a1>@ASUS</a1> Zenbook')]);
+      expect(sentTexts(translate)[0]).toContain('<a2>https://arewearmyet.com</a2>');
+      await vi.waitFor(() => expect(translations()).toHaveLength(path === 'unchanged' ? 0 : 1));
+      if (path !== 'unchanged') {
+        const links = [...translations()[0]!.querySelectorAll('a')];
+        expect(links).toHaveLength(2);
+        links.forEach((link, index) => {
+          for (const attribute of ['href', 'target', 'rel', 'class']) expect(link.getAttribute(attribute)).toBe(originalLinks[index]!.getAttribute(attribute));
+          expect(link.innerHTML).toBe(originalLinks[index]!.innerHTML);
+        });
+      }
+      controller.abort();
+      expect(document.body.innerHTML).toBe(original);
+    }
+  });
+
+  it('sends the mention in the whole post and restores its link in place', async () => {
+    document.body.innerHTML = `<article>${anushPost}</article>`;
+    const original = document.body.innerHTML;
+    const { translator, translate } = setup({ hostname: 'x.com' });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    expect(sentTexts(translate)).toEqual([expect.stringContaining('AMD 495 that <a1>@AnushElangovan</a1> gave me')]);
+    expect(translations()[0]!.querySelector('a')?.getAttribute('href')).toBe('/AnushElangovan');
+    expect(translations()[0]!.querySelector('a')?.textContent).toBe('@AnushElangovan');
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
 });
 
 describe('inline items across translation paths', () => {
@@ -270,6 +377,240 @@ describe('inline emoji images', () => {
       .toEqual([['/heart.png', '❤'], ['/smile.png', '😀']]);
     expect(inserted.querySelector('[id]')).toBeNull();
     expect(inserted.lastElementChild?.className).toBe('emoji');
+  });
+});
+
+describe('lost verbatim links', () => {
+  it.each([
+    '<a1>@One</a1> <a1 >報告</a2>',
+    '< a1 >報告</a2> <a1>@One</a1>',
+  ])('preserves ordinary text behind a mismatched garbled pair: %s', async (reply) => {
+    document.body.innerHTML = '<p>By <a href="/One">@One</a>: <a href="/report">the report</a>.</p>';
+    const original = document.body.innerHTML;
+    const translate = vi.fn(async (request: TranslateRequest) => ({ [request.paragraphs[0]!.id]: reply }));
+    const { translator } = setup({ translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    expect(translations()[0]!.textContent).toBe(reply.startsWith('<a1>') ? '@One 報告' : '報告 @One');
+    expect(translations()[0]!.querySelectorAll('a')).toHaveLength(1);
+    expect(translations()[0]!.querySelector('a')?.getAttribute('href')).toBe('/One');
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+  it.each([
+    ['這是 <a1>@AnushElangovan</a1> 和 <a1>@AnushElangovan 給我', '這是 @AnushElangovan 和  給我'],
+    ['這是 < A1>@AnushElangovan 給我 <a1>@AnushElangovan</a1>', '這是  給我 @AnushElangovan'],
+  ])('removes only the exact duplicate label from an unclosed verbatim repeat: %s', async (reply, visible) => {
+    document.body.innerHTML = `<article>${anushPost}</article>`;
+    const original = document.body.innerHTML;
+    const translate = vi.fn(async (request: TranslateRequest) => ({ [request.paragraphs[0]!.id]: reply }));
+    const { translator } = setup({ hostname: 'x.com', translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    expect(translations()[0]!.textContent).toBe(visible);
+    expect(translations()[0]!.querySelectorAll('a')).toHaveLength(1);
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+  it.each(['viewport', 'pending', 'Retry'] as const)('uses the original link text and attributes despite mutation during %s', async (path) => {
+    document.body.innerHTML = '<p>Read <a href="/Old">@Old</a>.</p>';
+    let resolve!: (response: TranslateResponse) => void;
+    const translate = vi.fn(async (request: TranslateRequest) => ({ [request.paragraphs[0]!.id]: '譯文 @Old' }));
+    if (path === 'pending') translate.mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
+    if (path === 'Retry') translate.mockRejectedValueOnce(new TranslationFailure({ type: 'network' }));
+    const { translator } = setup({ translate });
+    await translator.toggle();
+    if (path !== 'viewport') {
+      scrollAllIntoView();
+      await vi.waitFor(() => expect(translate).toHaveBeenCalledTimes(1));
+      if (path === 'Retry') await vi.waitFor(() => expect(errors()).toHaveLength(1));
+    }
+    const originalLink = document.querySelector('a')!;
+    originalLink.textContent = '@New';
+    originalLink.setAttribute('href', '/New');
+    if (path === 'viewport') scrollAllIntoView();
+    if (path === 'pending') resolve({ [translate.mock.calls[0]![0].paragraphs[0]!.id]: '譯文 @Old' });
+    if (path === 'Retry') errors()[0]!.querySelector('button')!.click();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    expect(translations()[0]!.innerHTML).toBe('譯文 <a href="/Old">@Old</a>');
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe('<p>Read <a href="/New">@New</a>.</p>');
+  });
+
+  it.each(['toggle', 'always', 'added content', 'hover', 'Retry', 'X expansion'] as const)('recovers live mentions and URLs via %s', async (path) => {
+    document.body.innerHTML = path === 'added content' ? '' : `<article>${asusPost}</article>`;
+    let original = document.body.innerHTML;
+    const translate = vi.fn(async (request: TranslateRequest) => Object.fromEntries(request.paragraphs.map(({ id }) => [id, '譯文 @ASUS'])));
+    if (path === 'Retry') translate.mockRejectedValueOnce(new TranslationFailure({ type: 'network' }));
+    const { translator, controller } = setup({ hostname: 'x.com', translate,
+      settings: path === 'always' ? { ...withKey, siteRules: { 'x.com': 'always' } } : withKey });
+    await translator.ready;
+    if (path === 'hover') document.querySelector('a')!.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, shiftKey: true }));
+    else {
+      if (path !== 'always') await translator.toggle();
+      if (path === 'added content') {
+        document.body.innerHTML = `<article>${asusPost}</article>`;
+        original = document.body.innerHTML;
+        await vi.waitFor(() => expect(currentObserver()!.observed.size).toBe(1));
+      }
+      scrollAllIntoView();
+    }
+    if (path === 'Retry') {
+      await vi.waitFor(() => expect(errors()).toHaveLength(1));
+      errors()[0]!.querySelector('button')!.click();
+    }
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    let labels = ['@ASUS', 'https://arewearmyet.com'];
+    if (path === 'X expansion') {
+      const template = document.createElement('template');
+      template.innerHTML = asusPost.replace('Please help!', 'Please help! <div><a href="/Extra">@Extra</a></div>');
+      document.querySelector('[data-testid="tweetText"]')!.innerHTML = template.content.firstElementChild!.innerHTML;
+      original = `<article>${template.innerHTML}</article>`;
+      await vi.waitFor(() => expect(translate).toHaveBeenCalledTimes(2));
+      await vi.waitFor(() => expect(translations()).toHaveLength(1));
+      labels = ['@ASUS', '@Extra', 'https://arewearmyet.com'];
+    }
+    const inserted = translations()[0]!;
+    expect([...inserted.querySelectorAll('a')].map((link) => link.textContent)).toEqual(labels);
+    expect(inserted.textContent).toBe(`譯文 ${labels.join(' ')}`);
+    expect(inserted.querySelector('a[href="https://t.co/YQV5XbUj1f"]')?.getAttribute('target')).toBe('_blank');
+    expect(translate).toHaveBeenCalledTimes(path === 'Retry' || path === 'X expansion' ? 2 : 1);
+    controller.abort();
+    expect(document.body.innerHTML).toBe(original);
+  });
+
+  it.each(['#AI', '＃台灣', '$AMD', 'https://example.com/path', 'www.example.com', 'github.com/foo…', 'example.com…', '/profile'])('recovers dropped %s links on non-X pages', async (label) => {
+    document.body.innerHTML = `<p>Read <a href="/profile" target="_blank" rel="noopener" class="blue"><span id="label">${label}</span></a> today.</p>`;
+    const original = document.body.innerHTML;
+    const translate = vi.fn(async (request: TranslateRequest) => ({ [request.paragraphs[0]!.id]: '譯文' }));
+    const { translator } = setup({ translate, detector: { detect: async () => ({ language: 'en', reliable: true }) } });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    const inserted = translations()[0]!;
+    expect(inserted.textContent).toBe(`譯文 ${label}`);
+    expect(inserted.querySelector('a')?.outerHTML).toBe(`<a href="/profile" target="_blank" rel="noopener" class="blue"><span>${label}</span></a>`);
+    expect(inserted.querySelector('[id]')).toBeNull();
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+
+  it.each(['javascript:alert(1)', 'data:text/plain,hello', 'file:///tmp/test'])('never recovers a dropped unsafe verbatim link: %s', async (href) => {
+    document.body.innerHTML = `<p>Read <a href="${href}">@One</a>.</p>`;
+    const original = document.body.innerHTML;
+    const translate = vi.fn(async (request: TranslateRequest) => ({ [request.paragraphs[0]!.id]: '譯文' }));
+    const { translator } = setup({ translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    expect(translations()[0]!.innerHTML).toBe('譯文');
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+
+  it.each(['閱讀完整報告', '閱讀。', '< A1>完整報告< / a1 >'])('does not append a missing ordinary link or emoji: %s', async (reply) => {
+    document.body.innerHTML = '<p>Read <a href="/report">the full report</a> <img alt="😀" src="/smile.png">.</p>';
+    const original = document.body.innerHTML;
+    const translate = vi.fn(async (request: TranslateRequest) => ({ [request.paragraphs[0]!.id]: reply }));
+    const { translator } = setup({ translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    expect(translations()[0]!.querySelector('a, img')).toBeNull();
+    expect(translations()[0]!.textContent).toBe(reply === '< A1>完整報告< / a1 >' ? '完整報告' : reply);
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+
+  it('never recovers a mention inside another restored link', async () => {
+    document.body.innerHTML = '<p>Read <a href="/report">report</a> by <a href="/One">@One</a>.</p>';
+    const translate = vi.fn(async (request: TranslateRequest) => ({ [request.paragraphs[0]!.id]: '<a1>報告 @One</a1>。' }));
+    const { translator } = setup({ translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    expect(translations()[0]!.innerHTML).toBe('<a href="/report">報告 @One</a>。 <a href="/One">@One</a>');
+  });
+
+  it('lets earlier items claim earlier exact text and leaves later plain occurrences alone', async () => {
+    document.body.innerHTML = '<p>By <a href="/first">@One</a> and <a href="/second">@One</a>.</p>';
+    const translate = vi.fn(async (request: TranslateRequest) => ({ [request.paragraphs[0]!.id]: '譯文 @One @One @One' }));
+    const { translator } = setup({ translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    expect(translations()[0]!.innerHTML).toBe('譯文 <a href="/first">@One</a> <a href="/second">@One</a> @One');
+  });
+
+  it.each([
+    '< A1>@AnushElangovan< / a1 ><a1>@AnushElangovan</a1>',
+    '<a1>@AnushElangovan</a1><a 1>@AnushElangovan</a 1>',
+    '<a1>@AnushElangovan</a2><a1>@AnushElangovan</a1>',
+    '<a1>@AnushElangovan</a1><A1>@AnushElangovan</A1>',
+  ])('drops garbled duplicate content next to an intact marker: %s', async (markers) => {
+    document.body.innerHTML = `<article>${anushPost}</article>`;
+    const original = document.body.innerHTML;
+    const translate = vi.fn(async (request: TranslateRequest) => ({ [request.paragraphs[0]!.id]: `這是 ${markers} 給我的。` }));
+    const { translator } = setup({ hostname: 'x.com', translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    expect(translations()[0]!.textContent).toBe('這是 @AnushElangovan 給我的。');
+    expect(translations()[0]!.querySelectorAll('a')).toHaveLength(1);
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+  it.each([
+    ['garbled', '這是 < A1>@AnushElangovan< / a1 > 給我的。'],
+    ['repeated', '這是 <a1>@AnushElangovan</a1><a1>@AnushElangovan</a1> 給我的。'],
+  ])('shows the mention exactly once as a link for a %s marker', async (_kind, reply) => {
+    document.body.innerHTML = `<article>${anushPost}</article>`;
+    const original = document.body.innerHTML;
+    const translate = vi.fn(async (request: TranslateRequest) => ({ [request.paragraphs[0]!.id]: reply }));
+    const { translator } = setup({ hostname: 'x.com', translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    expect(translations()[0]!.textContent).toBe('這是 @AnushElangovan 給我的。');
+    expect(translations()[0]!.querySelectorAll('a')).toHaveLength(1);
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+  it.each(['一起幫忙。', '一起幫忙 arewearmyet.com'])('appends a missing URL after a space using its exact original children: %s', async (reply) => {
+    document.body.innerHTML = `<article>${asusPost}</article>`;
+    const original = document.body.innerHTML;
+    const originalUrl = document.querySelector('a[href^="https:"]')!;
+    const translate = vi.fn(async (request: TranslateRequest) => ({ [request.paragraphs[0]!.id]: `<a1>@ASUS</a1> ${reply}` }));
+    const { translator } = setup({ hostname: 'x.com', translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    const inserted = translations()[0]!;
+    const links = inserted.querySelectorAll('a');
+    expect(links).toHaveLength(2);
+    expect(inserted.textContent).toBe(`@ASUS ${reply} https://arewearmyet.com`);
+    expect(inserted.lastChild).toBe(links[1]);
+    expect(links[1]!.innerHTML).toBe(originalUrl.innerHTML);
+    for (const attribute of ['href', 'target', 'rel', 'class']) expect(links[1]!.getAttribute(attribute)).toBe(originalUrl.getAttribute(attribute));
+    expect(links[1]!.querySelector('span')?.getAttribute('aria-hidden')).toBe('true');
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+  it('recovers the first exact mention text in place when its marker is dropped', async () => {
+    document.body.innerHTML = `<article>${anushPost}</article>`;
+    const original = document.body.innerHTML;
+    const translate = vi.fn(async (request: TranslateRequest) => ({ [request.paragraphs[0]!.id]: '這台由 @AnushElangovan 給我。' }));
+    const { translator } = setup({ hostname: 'x.com', translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    const inserted = translations()[0]!;
+    expect(inserted.innerHTML).toBe('這台由 <a href="/AnushElangovan">@AnushElangovan</a> 給我。');
+    expect(inserted.querySelectorAll('a')).toHaveLength(1);
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
   });
 });
 
@@ -687,7 +1028,7 @@ describe('site content', () => {
     await vi.waitFor(() => expect(sentTexts(translate)).toEqual(['Sidebar post.']));
   });
 
-  it('collects nested post paragraphs with unchanged own-text and exclusion rules', async () => {
+  it('collects nested post wrappers as inline content with unchanged exclusions', async () => {
     document.body.innerHTML = `<div data-testid="tweetText">
       Outer <span>inline</span> <code>secret code</code>
       <p>Nested <a href="/link">post</a>.</p>
@@ -699,7 +1040,7 @@ describe('site content', () => {
     await translator.toggle();
     scrollAllIntoView();
     await vi.waitFor(() => expect(sentTexts(translate)).toEqual([
-      'Outer inline Inline landmark text.', 'Nested <a1>post</a1>.',
+      'Outer inline Nested <a1>post</a1>. Inline landmark text.',
     ]));
   });
 
@@ -815,6 +1156,8 @@ describe('changed X post text', () => {
     const other = document.body.lastElementChild!;
     const nested = document.querySelector('p')!;
     const originalText = post.querySelector('[data-bilingual-web-original]')!.firstChild;
+    expect(getComputedStyle(nested).display).toBe('none');
+    expect(post.hasAttribute('data-bilingual-web-unit')).toBe(true);
     post.append(' expanded');
     await Promise.resolve();
     expect(post.hasAttribute('data-bilingual-web-translated')).toBe(false);
@@ -822,11 +1165,15 @@ describe('changed X post text', () => {
     expect(post.firstChild).toBe(originalText);
     expect(getComputedStyle(post.querySelector('em')!).display).not.toBe('none');
     expect(other.hasAttribute('data-bilingual-web-translated')).toBe(true);
-    expect(nested.hasAttribute('data-bilingual-web-translated')).toBe(true);
+    expect(nested.hasAttribute('data-bilingual-web-translated')).toBe(false);
+    expect(getComputedStyle(nested).display).not.toBe('none');
+    expect(post.hasAttribute('data-bilingual-web-unit')).toBe(false);
     await vi.advanceTimersByTimeAsync(100);
     expect(post.hasAttribute('data-bilingual-web-translated')).toBe(true);
     expect(getComputedStyle(post.querySelector('em')!).display).toBe('none');
-    expect(sentTexts(translate)).toEqual(['Short post', 'Nested paragraph', 'Other post', 'Short post expanded']);
+    expect(getComputedStyle(nested).display).toBe('none');
+    expect(post.hasAttribute('data-bilingual-web-unit')).toBe(true);
+    expect(sentTexts(translate)).toEqual(['Short postNested paragraph', 'Other post', 'Short postNested paragraph expanded']);
   });
 
   it('updates a hover-only X translation and ignores Show more control changes', async () => {

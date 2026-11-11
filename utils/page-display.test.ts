@@ -8,6 +8,27 @@ afterEach(() => {
   document.documentElement.removeAttribute('data-bilingual-web-translation-style');
 });
 
+describe('site unit display', () => {
+  it('keeps excluded content, translations, errors, and spinners visible and removes unit marks on unmark and clear', () => {
+    document.body.innerHTML = '<div data-testid="tweetText">Original<div>Mention</div><code>code</code><span class="notranslate">excluded</span><span data-testid="tweet-text-show-more-link">Show more</span><span data-bilingual-web-translation><a href="/One">@One</a></span><span data-bilingual-web-error>Error</span><span data-bilingual-web-pending></span></div>';
+    const original = document.body.innerHTML;
+    const unit = document.body.firstElementChild!;
+    const display = createPageDisplay(document, { unitSelector: '[data-testid="tweetText"]', excludedSelector: '[data-testid="tweet-text-show-more-link"]' });
+    display.start({ mode: 'translationOnly', style: 'none' });
+    display.markTranslated(unit);
+    expect(getComputedStyle(unit.querySelector('div')!).display).toBe('none');
+    for (const selector of ['code', '.notranslate', '[data-testid="tweet-text-show-more-link"]', '[data-bilingual-web-translation]', 'a', '[data-bilingual-web-error]', '[data-bilingual-web-pending]']) {
+      expect(getComputedStyle(unit.querySelector(selector)!).display).not.toBe('none');
+    }
+    expect(unit.hasAttribute('data-bilingual-web-unit')).toBe(true);
+    display.unmarkTranslated(unit);
+    expect(document.body.innerHTML).toBe(original);
+    display.markTranslated(unit);
+    display.clear();
+    expect(document.body.innerHTML).toBe(original);
+  });
+});
+
 describe('bilingual paragraph spacing', () => {
   it.each(['li', 'td', 'th', 'dt', 'dd', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'])(
     'keeps tight spacing under %s in either mode',
