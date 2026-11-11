@@ -116,6 +116,27 @@ beforeEach(() => {
 });
 
 describe('live X post units', () => {
+  it('hides a whole translated X unit including the mention wrapper and restores it exactly', async () => {
+    document.body.innerHTML = `<article>${asusPost}</article>`;
+    const original = document.body.innerHTML;
+    const { translator, changeSettings } = setup({ hostname: 'x.com', settings: { ...withKey, displayMode: 'translationOnly' } });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    const unit = document.querySelector('[data-testid="tweetText"]')!;
+    const mention = unit.querySelector('div')!;
+    expect(getComputedStyle(mention).display).toBe('none');
+    expect(unit.hasAttribute('data-bilingual-web-unit')).toBe(true);
+    expect(getComputedStyle(translations()[0]!).display).not.toBe('none');
+    for (const link of translations()[0]!.querySelectorAll('a')) expect(getComputedStyle(link).display).not.toBe('none');
+    changeSettings({ displayMode: 'bilingual' });
+    expect(getComputedStyle(mention).display).not.toBe('none');
+    changeSettings({ displayMode: 'translationOnly' });
+    expect(getComputedStyle(mention).display).toBe('none');
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+    expect(unit.hasAttribute('data-bilingual-web-unit')).toBe(false);
+  });
   it.each(['element', 'text'] as const)('registers a late-filled empty post once when adding %s nodes', async (kind) => {
     document.body.innerHTML = '<div data-testid="tweetText"></div>';
     const { translator, translate } = setup({ hostname: 'x.com' });
@@ -901,6 +922,8 @@ describe('changed X post text', () => {
     const other = document.body.lastElementChild!;
     const nested = document.querySelector('p')!;
     const originalText = post.querySelector('[data-bilingual-web-original]')!.firstChild;
+    expect(getComputedStyle(nested).display).toBe('none');
+    expect(post.hasAttribute('data-bilingual-web-unit')).toBe(true);
     post.append(' expanded');
     await Promise.resolve();
     expect(post.hasAttribute('data-bilingual-web-translated')).toBe(false);
@@ -909,9 +932,13 @@ describe('changed X post text', () => {
     expect(getComputedStyle(post.querySelector('em')!).display).not.toBe('none');
     expect(other.hasAttribute('data-bilingual-web-translated')).toBe(true);
     expect(nested.hasAttribute('data-bilingual-web-translated')).toBe(false);
+    expect(getComputedStyle(nested).display).not.toBe('none');
+    expect(post.hasAttribute('data-bilingual-web-unit')).toBe(false);
     await vi.advanceTimersByTimeAsync(100);
     expect(post.hasAttribute('data-bilingual-web-translated')).toBe(true);
     expect(getComputedStyle(post.querySelector('em')!).display).toBe('none');
+    expect(getComputedStyle(nested).display).toBe('none');
+    expect(post.hasAttribute('data-bilingual-web-unit')).toBe(true);
     expect(sentTexts(translate)).toEqual(['Short postNested paragraph', 'Other post', 'Short postNested paragraph expanded']);
   });
 

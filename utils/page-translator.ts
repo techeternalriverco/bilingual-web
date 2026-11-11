@@ -113,7 +113,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
   let settings: PageSettings | undefined;
   let session: Session | undefined;
   let pageRun: PageRun | undefined;
-  const display = createPageDisplay(document);
+  const display = createPageDisplay(document, contentRules);
 
   const displayOptions = (current: PageSettings): DisplayOptions => ({
     mode: current.displayMode,

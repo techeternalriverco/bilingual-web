@@ -1,4 +1,4 @@
-Status: ready_for_agent
+Status: completed
 # 02: Translation-only mode hides the whole original X post, mentions included
 
 **What to build:** In translation-only mode on X, a translated post hides its whole original text, including the nested mention `div`s that Ticket 01 made inline content of the post, while its translation (with its links) stays visible. Bilingual mode is unchanged. Other sites are unchanged.
@@ -13,12 +13,21 @@ Follow the Spec's Implementation Decisions exactly:
 
 **Blocked by:** 01 (X post text is one paragraph).
 
-- [ ] In translation-only mode, the mention `div` of a translated X post (live fixture) is hidden; the translation and its links stay visible.
-- [ ] Excluded content (the Show more link), error, and spinner inside a translated unit stay visible as today.
-- [ ] `data-bilingual-web-unit` is present only while the post is translated and is removed on restore; restore leaves `body.innerHTML` byte-for-byte.
-- [ ] Bilingual mode display of X posts is unchanged.
-- [ ] `utils/page-translator.test.ts` "reveals only the changed original in translation-only mode…" is rewritten: the nested paragraph is no longer sent separately and is hidden with its post.
-- [ ] `docs/behavior.md` Display modes describes the X unit exception.
+- [x] In translation-only mode, the mention `div` of a translated X post (live fixture) is hidden; the translation and its links stay visible.
+- [x] Excluded content (the Show more link), error, and spinner inside a translated unit stay visible as today.
+- [x] `data-bilingual-web-unit` is present only while the post is translated and is removed on restore; restore leaves `body.innerHTML` byte-for-byte.
+- [x] Bilingual mode display of X posts is unchanged.
+- [x] `utils/page-translator.test.ts` "reveals only the changed original in translation-only mode…" is rewritten: the nested paragraph is no longer sent separately and is hidden with its post.
+- [x] `docs/behavior.md` Display modes describes the X unit exception.
+
+**Validation results:**
+- TDD: the live X mention wrapper was visible (`display: block`) before the display fix; the regression test then passed with it hidden and restore byte-for-byte.
+- `pnpm compile`: passed.
+- Targeted tests: 268 passed across 2 files.
+- Full suite: 615 passed across 22 files.
+- `pnpm check:zip`: passed; valid Manifest V3 zip (100.17 kB).
+- Attribute and documentation grep checks passed.
+- Read-only validator ran all required checks; live-browser QA remains a post-merge Firstmate check.
 
 **Validation:**
 - `pnpm compile` — type check passes.
