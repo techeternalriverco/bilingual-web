@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 01: X post text is one paragraph, with mentions and URLs as link markers in place
 
 **What to build:** On x.com and twitter.com, a post's text (`[data-testid="tweetText"]`) is translated as one paragraph on every path: page toggle, hover, X change detection ("Show more" re-translation), and posts X fills in later. Every element X places inside the post text, including the inline `div` around each @mention, is inline content of that paragraph and never a paragraph of its own, so the mention reaches the model as a link marker in its place in the sentence and comes back as a link when the reply keeps the marker. Other sites keep today's paragraph collection exactly. Translation-only display is Ticket 02; lost-marker recovery is Ticket 03.

@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 02: Translation-only mode hides the whole original X post, mentions included
 
 **What to build:** In translation-only mode on X, a translated post hides its whole original text, including the nested mention `div`s that Ticket 01 made inline content of the post, while its translation (with its links) stays visible. Bilingual mode is unchanged. Other sites are unchanged.

@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 03: Lost verbatim links come back, exactly once
 
 **What to build:** On every site and every translation path, when the model's reply loses or garbles the marker of a verbatim link (an @mention, #hashtag, $cashtag, or URL, as Brief 12 defines it), the translation still shows it as a link: on the first occurrence of its exact text outside any restored link, or, if that text is gone too, appended at the end after a space. A verbatim link never appears twice in one translation. Ordinary translated-text links and emoji keep Brief 12's behaviour.
