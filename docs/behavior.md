@@ -249,8 +249,8 @@ The options page offers a fixed list, each shown as its name followed by its cod
 
 - The popup offers a translation style control (None / Grey text / Dashed underline) while a key is set. The choice is saved as `translationStyle` and is the default for the next page.
 - **None:** translations look like normal page text; no visual change beyond their own line and the bilingual blank line for body paragraphs (see Display modes).
-- **Grey text:** translations use a mid-grey colour (`#808080`).
-- **Dashed underline:** translations get a dashed underline (`text-decoration: underline dashed`) without changing colour.
+- **Grey text:** non-link translation text uses a mid-grey colour (`#808080`); translated links keep the original link's captured computed color, not grey.
+- **Dashed underline:** translations get a dashed underline (`text-decoration: underline dashed`), links included, without changing colour; translated links keep the original link's captured computed color. Neither style changes spinners or errors.
 - Rendering: while the page is translated, or holds hover translations, the document root carries `data-bilingual-web-translation-style` with the current style, and the injected stylesheet styles `[data-bilingual-web-translation]` by it. Styles apply in both display modes.
 - A style change applies to the translated page, and to hover translations, at once, with no new request; while the page shows the original with no hover translations it is only saved. Restore removes the attribute and stylesheet with everything else.
 

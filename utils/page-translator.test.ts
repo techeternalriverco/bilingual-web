@@ -2576,6 +2576,45 @@ describe('translation style', () => {
 
   const GREY = 'rgb(128, 128, 128)';
 
+  it.each(['bilingual', 'translationOnly'] as const)('keeps link colors while only non-link text turns grey in %s mode', async (displayMode) => {
+    document.body.innerHTML = `<article>${asusPost}</article>`;
+    const original = document.body.innerHTML;
+    const colors = [...document.querySelectorAll('a')].map((link) => getComputedStyle(link).color);
+    const { translator } = setup({ hostname: 'x.com', settings: { ...withKey, displayMode, translationStyle: 'grey' } });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    const translation = translations()[0]!;
+    expect(getComputedStyle(translation).color).toBe(GREY);
+    expect([...translation.querySelectorAll('a')].map((link) => getComputedStyle(link).color)).toEqual(colors);
+    for (const link of translation.querySelectorAll('a')) expect(getComputedStyle(link).color).not.toBe(GREY);
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+
+  it.each(['bilingual', 'translationOnly'] as const)('keeps original link colors with dashed underline in %s mode', async (displayMode) => {
+    document.head.insertAdjacentHTML('beforeend', '<style>p > a { color: rgb(60, 100, 140); }</style>');
+    document.body.innerHTML = '<p>Read <a href="/report">the report</a> at <a href="https://example.com">https://example.com</a>.</p>';
+    const original = document.body.innerHTML;
+    const colors = [...document.querySelectorAll('a')].map((link) => getComputedStyle(link).color);
+    const { translator, changeSettings } = setup({ settings: { ...withKey, displayMode, translationStyle: 'dashedUnderline' } });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    const translation = translations()[0]!;
+    expect(getComputedStyle(translation).textDecorationLine).toBe('underline');
+    expect(getComputedStyle(translation).textDecorationStyle).toBe('dashed');
+    expect([...translation.querySelectorAll('a')].map((link) => getComputedStyle(link).color)).toEqual(colors);
+    changeSettings({ translationStyle: 'grey' });
+    expect(getComputedStyle(translation).color).toBe(GREY);
+    expect([...translation.querySelectorAll('a')].map((link) => getComputedStyle(link).color)).toEqual(colors);
+    changeSettings({ translationStyle: 'dashedUnderline' });
+    expect(getComputedStyle(translation).textDecorationStyle).toBe('dashed');
+    expect([...translation.querySelectorAll('a')].map((link) => getComputedStyle(link).color)).toEqual(colors);
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+
   it.each([
     ['none', { grey: false, dashed: false }],
     ['grey', { grey: true, dashed: false }],
