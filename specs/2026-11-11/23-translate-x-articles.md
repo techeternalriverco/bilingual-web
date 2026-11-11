@@ -1,4 +1,4 @@
-Status: ready_for_planning
+Status: completed
 # Translate X articles
 
 Brief: `briefs/2026-11-11/15-translate-x-articles.md`
