@@ -1,4 +1,4 @@
-import type { InlineItem } from './paragraph-collector';
+import type { InlineItem, LinkItem } from './paragraph-collector';
 
 /** Comparison ignores inline markers and whitespace-only differences. */
 export function comparableText(text: string): string {
@@ -34,12 +34,14 @@ function verbatimContent(document: Document, element: HTMLAnchorElement): Docume
   return content;
 }
 
-function copyLink(document: Document, element: HTMLAnchorElement, content: DocumentFragment): HTMLAnchorElement {
+function copyLink(document: Document, item: LinkItem, content: DocumentFragment): HTMLAnchorElement {
+  const { element, color } = item;
   const link = document.createElement('a');
   for (const attribute of ['href', 'target', 'rel', 'class']) {
     const value = element.getAttribute(attribute);
     if (value !== null) link.setAttribute(attribute, value);
   }
+  if (color) link.style.setProperty('color', color, 'important');
   link.append(content);
   return link;
 }
@@ -102,7 +104,7 @@ export function buildInlineTranslation(document: Document, text: string, items: 
         appendText(content, match[2]!);
       }
       if (isSafeLink(item.element)) {
-        result.append(copyLink(document, item.element, content));
+        result.append(copyLink(document, item, content));
       } else {
         result.append(content);
       }
@@ -122,12 +124,12 @@ export function buildInlineTranslation(document: Document, text: string, items: 
       if (offset === -1) continue;
       const after = textNode.splitText(offset);
       after.splitText(item.text.length);
-      after.replaceWith(copyLink(document, item.element, verbatimContent(document, item.element)));
+      after.replaceWith(copyLink(document, item, verbatimContent(document, item.element)));
       used.add(item.id);
       break;
     }
     if (!used.has(item.id)) {
-      result.append(' ', copyLink(document, item.element, verbatimContent(document, item.element)));
+      result.append(' ', copyLink(document, item, verbatimContent(document, item.element)));
       used.add(item.id);
     }
   }

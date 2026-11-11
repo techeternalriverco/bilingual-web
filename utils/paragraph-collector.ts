@@ -24,6 +24,8 @@ export interface LinkItem {
   /** Unmarked, normalised original label, also used to match lost verbatim links. */
   text: string;
   verbatim: boolean;
+  /** Computed color captured from the live original at the first paragraph snapshot. */
+  color?: string;
 }
 
 export interface EmojiItem {
