@@ -21,6 +21,8 @@ export interface LinkItem {
   kind: 'link';
   id: number;
   element: HTMLAnchorElement;
+  /** Unmarked, normalised original label, also used to match lost verbatim links. */
+  text: string;
   verbatim: boolean;
 }
 
@@ -112,11 +114,12 @@ function ownText(element: Element, items: InlineItem[], skip?: (element: Element
         text += `<e${id}/>`;
       } else if (child instanceof HTMLAnchorElement && child.hasAttribute('href')) {
         const id = items.filter((item) => item.kind === 'link').length + 1;
-        const item: LinkItem = { kind: 'link', id, element: child, verbatim: false };
+        const item: LinkItem = { kind: 'link', id, element: child, text: '', verbatim: false };
         items.push(item);
         const content = ownText(child, items, skip, inlineBlocks);
         const plain = normalize(unmarkedText(content, items));
         if (plain) {
+          item.text = plain;
           item.verbatim = isVerbatim(child, plain);
           text += `<a${id}>${content}</a${id}>`;
         } else {

@@ -1,4 +1,4 @@
-Status: ready_for_agent
+Status: completed
 # 03: Lost verbatim links come back, exactly once
 
 **What to build:** On every site and every translation path, when the model's reply loses or garbles the marker of a verbatim link (an @mention, #hashtag, $cashtag, or URL, as Brief 12 defines it), the translation still shows it as a link: on the first occurrence of its exact text outside any restored link, or, if that text is gone too, appended at the end after a space. A verbatim link never appears twice in one translation. Ordinary translated-text links and emoji keep Brief 12's behaviour.
@@ -16,16 +16,27 @@ Follow the Spec's Implementation Decisions exactly:
 
 **Blocked by:** 01 (X post text is one paragraph; the X fixtures depend on mentions being sent as markers).
 
-- [ ] Marker dropped, text kept (X `@AnushElangovan` fixture): `@AnushElangovan` in the reply becomes the link in place, with the original's attributes; exactly one link and no extra plain copy.
-- [ ] Marker and text dropped (X `@ASUS` fixture, URL): the link is appended at the end after a space, with the original's attributes and exact children (including the `aria-hidden` `https://` span).
-- [ ] A reply with only `arewearmyet.com` (no marker) does not match; the URL link is appended at the end.
-- [ ] Garbled marker and repeated marker: the verbatim link appears exactly once, as a link.
-- [ ] Garbled next to intact: a reply with a garbled and an intact marker for the same verbatim link shows its text once, as the link.
-- [ ] Unsafe `href` verbatim links are not recovered.
-- [ ] Ordinary link with a lost marker on a non-X `p` fixture: plain text or nothing, not appended.
-- [ ] Recovery runs on every path that inserts translations (toggle, hover, X re-translation).
-- [ ] Restore after each case leaves `body.innerHTML` byte-for-byte; an unchanged reply inserts nothing.
-- [ ] `docs/behavior.md` Insertion and restore describes lost verbatim link recovery.
+- [x] Marker dropped, text kept (X `@AnushElangovan` fixture): `@AnushElangovan` in the reply becomes the link in place, with the original's attributes; exactly one link and no extra plain copy.
+- [x] Marker and text dropped (X `@ASUS` fixture, URL): the link is appended at the end after a space, with the original's attributes and exact children (including the `aria-hidden` `https://` span).
+- [x] A reply with only `arewearmyet.com` (no marker) does not match; the URL link is appended at the end.
+- [x] Garbled marker and repeated marker: the verbatim link appears exactly once, as a link.
+- [x] Garbled next to intact: a reply with a garbled and an intact marker for the same verbatim link shows its text once, as the link.
+- [x] Unsafe `href` verbatim links are not recovered.
+- [x] Ordinary link with a lost marker on a non-X `p` fixture: plain text or nothing, not appended.
+- [x] Recovery runs on every path that inserts translations (toggle, hover, X re-translation).
+- [x] Restore after each case leaves `body.innerHTML` byte-for-byte; an unchanged reply inserts nothing.
+- [x] `docs/behavior.md` Insertion and restore describes lost verbatim link recovery.
+
+**Validation results:**
+- TDD: exact mention recovery failed before matching was added; missing URL tests failed before append recovery; repeated markers failed before duplicate content was dropped; four garbled-plus-intact cases failed before duplicate suppression. Each slice passed after its implementation.
+- Targeted recovery, snapshot, and collector metadata checks: 36 passed.
+- `pnpm compile`: passed.
+- Required targeted suite: 332 passed across 2 files.
+- Full suite: 650 passed across 22 files.
+- `pnpm check:zip`: passed; valid Manifest V3 zip (100.44 kB).
+- Documentation grep: recovery rule at line 202.
+- Validator made no edits. Its observed backlog diff change was the intentional, separate backlog commit `96a50cc`, not an unexpected writer.
+- Post-merge Chrome verification and missing-URL root-cause tracing are tracked as backlog record `2026-11-11-s-21-keep-mentions-and-url-01`; marker loss is not yet confirmed on live X.
 
 **Validation:**
 - `pnpm compile` — type check passes.
