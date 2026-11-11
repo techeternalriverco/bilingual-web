@@ -27,8 +27,8 @@ export const STYLESHEET_ATTRIBUTE = 'data-bilingual-web-stylesheet';
 
 /**
  * In translation-only mode, a translated paragraph hides its original child nodes: wrapped bare
- * text and inline elements. Its translation stays visible, and so do nested blocks (their own
- * paragraphs) and excluded content such as code, which no translation replaces.
+ * text and inline elements, including nested blocks inside site units. Its translation stays
+ * visible, as do separate nested paragraphs and excluded content such as code.
  */
 const stylesheetText = (excludedSelector: string) => `
 [${TRANSLATION_ATTRIBUTE}] {

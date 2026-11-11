@@ -62,8 +62,14 @@ export function buildInlineTranslation(document: Document, text: string, items: 
   function appendText(parent: DocumentFragment | Element, value: string) {
     // A garbled copy must not leave a second label beside this item's intact marker,
     // even when the garbled copy precedes it in the reply.
-    value = value.replace(/<\s*[aA]\s*(\d+)[^<>]*>((?:(?!<\s*[aA]\s*\d+)[\s\S])*?)<\s*\/\s*[aA]\s*\d+[^<>]*>/g,
-      (marker, id: string) => intactVerbatim.has(Number(id)) ? '' : marker);
+    value = value.replace(/<\s*[aA]\s*(\d+)[^<>]*>((?:(?!<\s*[aA]\s*\d+)[\s\S])*?)(?:<\s*\/\s*[aA]\s*(\d+)[^<>]*>|(?=<\s*[aA]\s*\d+)|$)/g,
+      (marker, id: string, content: string, closingId: string | undefined) => {
+        if (!intactVerbatim.has(Number(id))) return marker;
+        // Mismatched or absent closings do not establish ownership of the whole run.
+        if (closingId !== undefined && Number(closingId) === Number(id)) return '';
+        const item = items.find((item) => item.kind === 'link' && item.id === Number(id));
+        return item?.kind === 'link' ? content.replaceAll(item.text, '') : marker;
+      });
     let cursor = 0;
     for (const match of value.matchAll(/<e(\d+)\/>/g)) {
       parent.append(withoutMarkers(value.slice(cursor, match.index)));

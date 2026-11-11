@@ -38,6 +38,15 @@ Follow the Spec's Implementation Decisions exactly:
 - Validator made no edits. Its observed backlog diff change was the intentional, separate backlog commit `96a50cc`, not an unexpected writer.
 - Post-merge Chrome verification and missing-URL root-cause tracing are tracked as backlog record `2026-11-11-s-21-keep-mentions-and-url-01`; marker loss is not yet confirmed on live X.
 
+**Review round 1 validation:**
+- Added failing tests for unclosed duplicate verbatim markers before and after an intact marker, then preserved surrounding words while removing only the duplicate exact label.
+- Added failing tests for mismatched garbled ids before and after an intact mention, then retained ordinary-link text instead of dropping it.
+- All recovery checks passed (38 cases); `pnpm compile` passed.
+- All affected Ticket tests passed: 362 tests across 4 files; full suite: 654 tests across 22 files.
+- `pnpm check:zip` passed: valid Manifest V3 zip (100.50 kB). All four Ticket grep checks passed.
+- Corrected the Paragraphs and Site content X-unit documentation and the display stylesheet comment.
+- Reviewer baseline follow-ups recorded as backlog records `2026-11-11-s-21-keep-mentions-and-url-02` through `-06`, including the existing item-lookup follow-up reference. No Spec change was needed.
+
 **Validation:**
 - `pnpm compile` — type check passes.
 - `pnpm test utils/paragraph-collector.test.ts utils/page-translator.test.ts` — item `text`, recovery, at-most-once, ordinary-link, and restore tests pass.

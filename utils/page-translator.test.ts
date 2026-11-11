@@ -381,6 +381,39 @@ describe('inline emoji images', () => {
 });
 
 describe('lost verbatim links', () => {
+  it.each([
+    '<a1>@One</a1> <a1 >報告</a2>',
+    '< a1 >報告</a2> <a1>@One</a1>',
+  ])('preserves ordinary text behind a mismatched garbled pair: %s', async (reply) => {
+    document.body.innerHTML = '<p>By <a href="/One">@One</a>: <a href="/report">the report</a>.</p>';
+    const original = document.body.innerHTML;
+    const translate = vi.fn(async (request: TranslateRequest) => ({ [request.paragraphs[0]!.id]: reply }));
+    const { translator } = setup({ translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    expect(translations()[0]!.textContent).toBe(reply.startsWith('<a1>') ? '@One 報告' : '報告 @One');
+    expect(translations()[0]!.querySelectorAll('a')).toHaveLength(1);
+    expect(translations()[0]!.querySelector('a')?.getAttribute('href')).toBe('/One');
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+  it.each([
+    ['這是 <a1>@AnushElangovan</a1> 和 <a1>@AnushElangovan 給我', '這是 @AnushElangovan 和  給我'],
+    ['這是 < A1>@AnushElangovan 給我 <a1>@AnushElangovan</a1>', '這是  給我 @AnushElangovan'],
+  ])('removes only the exact duplicate label from an unclosed verbatim repeat: %s', async (reply, visible) => {
+    document.body.innerHTML = `<article>${anushPost}</article>`;
+    const original = document.body.innerHTML;
+    const translate = vi.fn(async (request: TranslateRequest) => ({ [request.paragraphs[0]!.id]: reply }));
+    const { translator } = setup({ hostname: 'x.com', translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    expect(translations()[0]!.textContent).toBe(visible);
+    expect(translations()[0]!.querySelectorAll('a')).toHaveLength(1);
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
   it.each(['viewport', 'pending', 'Retry'] as const)('uses the original link text and attributes despite mutation during %s', async (path) => {
     document.body.innerHTML = '<p>Read <a href="/Old">@Old</a>.</p>';
     let resolve!: (response: TranslateResponse) => void;
