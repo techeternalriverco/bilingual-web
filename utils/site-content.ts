@@ -2,8 +2,8 @@
 const SITE_CONTENT = [
   {
     hosts: ['x.com', 'twitter.com'],
-    selector: '[data-testid="tweetText"]',
-    unitSelector: '[data-testid="tweetText"]',
+    selector: '[data-testid="tweetText"], [data-testid="twitterArticleReadView"] [data-testid="twitter-article-title"], [data-testid="twitterArticleReadView"] [data-testid="longformRichTextComponent"] [data-block="true"]:not(section)',
+    unitSelector: '[data-testid="tweetText"], [data-testid="twitterArticleReadView"] [data-testid="twitter-article-title"], [data-testid="twitterArticleReadView"] [data-testid="longformRichTextComponent"] [data-block="true"]:not(section)',
     excludedSelector: '[data-testid="tweet-text-show-more-link"]',
     retranslateChangedText: true,
   },

@@ -18,6 +18,7 @@ import {
 } from './testing/fake-intersection-observer';
 
 import { anushPost, asusPost } from './testing/x-posts';
+import { articlePage, articleReadView } from './testing/x-article';
 
 const DEFAULT_SETTINGS = toPageSettings(STORED_DEFAULTS);
 const withKey: PageSettings = { ...DEFAULT_SETTINGS, hasApiKey: true };
@@ -180,6 +181,97 @@ describe('translated link colors', () => {
     const links = [...translations()[0]!.querySelectorAll('a')];
     expect(links.map((link) => link.textContent)).toEqual(['@ASUS', 'https://arewearmyet.com']);
     expect(links.map((link) => getComputedStyle(link).color)).toEqual(colors);
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+});
+
+const articleTexts = [
+  'Why Software Factories Fail',
+  'or: the harness is not enough',
+  'Update - the talk version of this post is live on youtube: <a1>https://www.youtube.com/watch?v=Ib5GBkD555M</a1>',
+  'Part 1 in a series.',
+  'Part 2 is here: <a1>https://x.com/dexhorthy/status/2081058573556306030</a1>',
+  'Part 3 is here: <a1>https://x.com/dexhorthy/status/2081797628552270027</a1>',
+  'i guess we doin loops now',
+  "We're all racing to put AI coding into production. A lot has been said about loop engineering, and the prevailing wisdom is that we should probably write more loops.",
+  '<a1>StrongDM wrote about their lights-off software factory</a1> where no human reads code and no human writes code.',
+  'The narrative goes something like this:',
+  'You are the bottleneck.',
+  'The models are good enough.',
+  'Code is free.',
+  'Just ship more stuff.',
+  'More comments, longer comments, and tons of PRs getting merged with no review at all.',
+  'Incidents are way up.',
+  'Bugs per developer are way up.',
+  'Thanks to <a1>@addyosmani</a1>, <a2>@CyrusNewDay</a2>, <a3>@HamelHusain</a3>, <a4>@zeeg</a4>, <a5>@dillon_mulroy</a5>, <a6>@nayshins</a6>, and <a7>@jeffreyhuber</a7> for feedback on this post.',
+  'A developer vibe-coding a side project a dozen people will ever run, and a team keeping a ten-year-old enterprise system alive for another quarter, share almost no constraints worth naming, and most of the advice in circulation is really one of those two people telling the other how to live.',
+];
+
+describe('live X article units', () => {
+  it.each(['added later', 'always'] as const)('collects the article through the %s path', async (path) => {
+    document.body.innerHTML = path === 'always' ? articlePage('article') : '';
+    const { translator, translate } = setup({
+      hostname: 'x.com',
+      settings: path === 'always' ? { ...withKey, siteRules: { 'x.com': 'always' } } : withKey,
+    });
+    await translator.ready;
+    if (path === 'added later') {
+      await translator.toggle();
+      document.body.insertAdjacentHTML('beforeend', articleReadView);
+    }
+    const original = document.body.innerHTML;
+    await vi.waitFor(() => expect(currentObserver()!.observed.size).toBe(19));
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(19));
+    expect(sentTexts(translate)).toEqual(articleTexts);
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+
+  it('keeps normal posts unchanged beside an article and ignores timeline preview titles', async () => {
+    document.body.innerHTML = `<div data-testid="twitter-article-title">Preview title</div><article>${anushPost}</article>${articlePage('status')}`;
+    const original = document.body.innerHTML;
+    const { translator, translate } = setup({ hostname: 'x.com' });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(20));
+    expect(sentTexts(translate)).toEqual([
+      expect.stringContaining('AMD 495 that <a1>@AnushElangovan</a1> gave me'),
+      ...articleTexts,
+    ]);
+    expect(document.querySelector('[data-testid="tweetText"]')!.querySelectorAll(`[${TRANSLATION_ATTRIBUTE}]`)).toHaveLength(1);
+    expect(document.querySelector('[data-testid="twitter-article-title"]')!.textContent).toBe('Preview title');
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+
+  it('sends only article blocks that reach the viewport', async () => {
+    document.body.innerHTML = articlePage('article');
+    const original = document.body.innerHTML;
+    const { translator, translate } = setup({ hostname: 'x.com' });
+    await translator.toggle();
+    expect(translate).not.toHaveBeenCalled();
+    intersect(document.querySelector('[data-testid="twitter-article-title"]')!);
+    await vi.waitFor(() => expect(sentTexts(translate)).toEqual(['Why Software Factories Fail']));
+    intersect(document.querySelector('h2')!);
+    await vi.waitFor(() => expect(sentTexts(translate)).toEqual(['Why Software Factories Fail', 'i guess we doin loops now']));
+    await vi.waitFor(() => expect(translations()).toHaveLength(2));
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+
+  it.each(['status', 'article'] as const)('translates the title and each text block separately on the %s page, then restores exactly', async (form) => {
+    document.body.innerHTML = articlePage(form);
+    const original = document.body.innerHTML;
+    const { translator, translate } = setup({ hostname: 'x.com' });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(19));
+    expect(sentTexts(translate)).toEqual(articleTexts);
+    const units = [...document.querySelectorAll('[data-testid="twitter-article-title"], [data-block="true"]:not(section)')];
+    expect(translations().map((translation) => translation.parentElement)).toEqual(units);
+    for (const unit of units) expect(unit.lastElementChild!.hasAttribute(TRANSLATION_ATTRIBUTE)).toBe(true);
     await translator.toggle();
     expect(document.body.innerHTML).toBe(original);
   });
