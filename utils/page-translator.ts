@@ -92,7 +92,7 @@ function snapshotParagraph(paragraph: Paragraph): Paragraph {
   return {
     ...paragraph,
     items: paragraph.items.map((item) => item.kind === 'link'
-      ? { ...item, element: item.element.cloneNode(true) as HTMLAnchorElement }
+      ? { ...item, color: item.color ?? getComputedStyle(item.element).color, element: item.element.cloneNode(true) as HTMLAnchorElement }
       : { ...item, element: item.element.cloneNode(false) as HTMLImageElement }),
   };
 }

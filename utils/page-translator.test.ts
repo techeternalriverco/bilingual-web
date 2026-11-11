@@ -115,6 +115,76 @@ beforeEach(() => {
   installFakeIntersectionObserver();
 });
 
+describe('translated link colors', () => {
+  it.each(['bilingual', 'translationOnly'] as const)('matches stylesheet-colored ordinary and URL links in %s mode', async (displayMode) => {
+    document.head.insertAdjacentHTML('beforeend', '<style>p > a { color: rgb(40, 110, 90); } [data-bilingual-web-translation] a { color: rgb(160, 60, 40) !important; }</style>');
+    document.body.innerHTML = '<p>Read <a href="/report">the report</a> at <a href="https://example.com">https://example.com</a>.</p>';
+    const original = document.body.innerHTML;
+    const originals = [...document.querySelectorAll('a')];
+    const colors = originals.map((link) => getComputedStyle(link).color);
+    const translate = vi.fn(async (request: TranslateRequest) => ({ [request.paragraphs[0]!.id]: '閱讀<a1>報告</a1>：<a2>https://example.com</a2>。' }));
+    const { translator } = setup({ translate, settings: { ...withKey, displayMode } });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    const links = [...translations()[0]!.querySelectorAll('a')];
+    expect(links.map((link) => link.textContent)).toEqual(['報告', 'https://example.com']);
+    expect(links.map((link) => getComputedStyle(link).color)).toEqual(colors);
+    if (displayMode === 'translationOnly') {
+      expect(getComputedStyle(originals[0]!).display).toBe('none');
+      expect(getComputedStyle(originals[0]!).color).toBe(colors[0]);
+    }
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+
+  it.each(['viewport', 'pending', 'Retry'] as const)('keeps the first live color snapshot despite mutation during %s', async (path) => {
+    document.body.innerHTML = '<p>Read <a href="/report" style="color: rgb(80, 120, 160); font-weight: 900; text-decoration: overline">the report</a>.</p>';
+    const source = document.querySelector('a')!;
+    const color = getComputedStyle(source).color;
+    let resolve!: (reply: TranslateResponse) => void;
+    const translate = echoService();
+    if (path === 'pending') translate.mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
+    if (path === 'Retry') translate.mockRejectedValueOnce(new TranslationFailure({ type: 'network' }));
+    const { translator } = setup({ translate });
+    await translator.toggle();
+    if (path !== 'viewport') {
+      scrollAllIntoView();
+      await vi.waitFor(() => expect(translate).toHaveBeenCalledTimes(1));
+      if (path === 'Retry') await vi.waitFor(() => expect(errors()).toHaveLength(1));
+    }
+    source.style.color = 'rgb(160, 120, 80)';
+    const original = document.body.cloneNode(true) as HTMLElement;
+    original.querySelectorAll(`[${ERROR_ATTRIBUTE}]`).forEach((error) => error.remove());
+    if (path === 'viewport') scrollAllIntoView();
+    if (path === 'pending') resolve({ [translate.mock.calls[0]![0].paragraphs[0]!.id]: '閱讀<a1>報告</a1>。' });
+    if (path === 'Retry') errors()[0]!.querySelector('button')!.click();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    const link = translations()[0]!.querySelector('a')!;
+    expect(getComputedStyle(link).color).toBe(color);
+    expect(link.style.getPropertyPriority('color')).toBe('important');
+    expect([...link.style]).toEqual(['color']);
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original.innerHTML);
+  });
+
+  it('matches live X inline mention and URL colors through page snapshots and restores exactly', async () => {
+    document.body.innerHTML = `<article>${asusPost}</article>`;
+    const original = document.body.innerHTML;
+    const originals = [...document.querySelectorAll('a')];
+    const colors = originals.map((link) => getComputedStyle(link).color);
+    const { translator } = setup({ hostname: 'x.com' });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    const links = [...translations()[0]!.querySelectorAll('a')];
+    expect(links.map((link) => link.textContent)).toEqual(['@ASUS', 'https://arewearmyet.com']);
+    expect(links.map((link) => getComputedStyle(link).color)).toEqual(colors);
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+});
+
 describe('live X post units', () => {
   it('hides a whole translated X unit including the mention wrapper and restores it exactly', async () => {
     document.body.innerHTML = `<article>${asusPost}</article>`;
@@ -222,11 +292,12 @@ describe('live X post units', () => {
 
 describe('inline items across translation paths', () => {
   it.each(['toggle', 'always', 'added content', 'hover', 'Retry', 'X expansion'] as const)('preserves links and emoji via %s', async (path) => {
+    document.head.insertAdjacentHTML('beforeend', '<style>a { color: rgb(70, 100, 150); } [data-bilingual-web-translation] a { color: rgb(140, 60, 30) !important; }</style>');
     const html = '<div data-testid="tweetText">Visit <a href="/report">report</a> <img src="/smile.png" alt="😀">.</div>';
     document.body.innerHTML = path === 'added content' ? '' : html;
     const translate = vi.fn(async (request: TranslateRequest) => Object.fromEntries(request.paragraphs.map(({ id }) => [id, '查看<a1>報告</a1><e1/>。'])));
     if (path === 'Retry') translate.mockRejectedValueOnce(new TranslationFailure({ type: 'network' }));
-    const { translator } = setup({
+    const { translator, controller } = setup({
       translate,
       hostname: path === 'X expansion' ? 'x.com' : 'example.com',
       settings: path === 'always' ? { ...withKey, siteRules: { 'example.com': 'always' } } : withKey,
@@ -247,10 +318,14 @@ describe('inline items across translation paths', () => {
       (errors()[0]!.querySelector('button') as HTMLButtonElement).click();
     }
     await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    let original = html;
+    let originalLink = document.querySelector('a')!;
     let href = '/report';
     let src = '/smile.png';
     if (path === 'X expansion') {
-      document.querySelector('div')!.innerHTML = 'Visit expanded <a href="/expanded">report</a> <img src="/heart.png" alt="❤">.';
+      document.querySelector('div')!.innerHTML = 'Visit expanded <a href="/expanded" style="color: rgb(100, 70, 150)">report</a> <img src="/heart.png" alt="❤">.';
+      original = `<div data-testid="tweetText">${document.querySelector('div')!.innerHTML}</div>`;
+      originalLink = document.querySelector('a')!;
       href = '/expanded';
       src = '/heart.png';
       await vi.waitFor(() => expect(translate).toHaveBeenCalledTimes(2));
@@ -260,10 +335,14 @@ describe('inline items across translation paths', () => {
     const inserted = translations()[0]!;
     expect(inserted.querySelector('a')?.getAttribute('href')).toBe(href);
     expect(inserted.querySelector('a')?.textContent).toBe('報告');
+    expect(getComputedStyle(inserted.querySelector('a')!).color).toBe(getComputedStyle(originalLink).color);
+    expect(inserted.querySelector('a')!.style.getPropertyPriority('color')).toBe('important');
     expect(inserted.querySelector('img')?.getAttribute('src')).toBe(src);
     expect(inserted.querySelector('img')?.getAttribute('alt')).toBe(path === 'X expansion' ? '❤' : '😀');
     expect(errors()).toHaveLength(0);
     expect(translate).toHaveBeenCalledTimes(path === 'Retry' || path === 'X expansion' ? 2 : 1);
+    controller.abort();
+    expect(document.body.innerHTML).toBe(original);
   });
 
   it.each(['bilingual', 'translationOnly'] as const)('restores copied items byte-for-byte in %s mode; translated links stay ordinarily clickable', async (displayMode) => {
@@ -434,7 +513,7 @@ describe('lost verbatim links', () => {
     if (path === 'pending') resolve({ [translate.mock.calls[0]![0].paragraphs[0]!.id]: '譯文 @Old' });
     if (path === 'Retry') errors()[0]!.querySelector('button')!.click();
     await vi.waitFor(() => expect(translations()).toHaveLength(1));
-    expect(translations()[0]!.innerHTML).toBe('譯文 <a href="/Old">@Old</a>');
+    expect(translations()[0]!.innerHTML).toBe(`譯文 <a href="/Old" style="color: ${getComputedStyle(originalLink).color} !important;">@Old</a>`);
     await translator.toggle();
     expect(document.body.innerHTML).toBe('<p>Read <a href="/New">@New</a>.</p>');
   });
@@ -475,6 +554,8 @@ describe('lost verbatim links', () => {
     const inserted = translations()[0]!;
     expect([...inserted.querySelectorAll('a')].map((link) => link.textContent)).toEqual(labels);
     expect(inserted.textContent).toBe(`譯文 ${labels.join(' ')}`);
+    const originalLinks = [...document.querySelectorAll('[data-testid="tweetText"] a')].filter((link) => !inserted.contains(link));
+    expect([...inserted.querySelectorAll('a')].map((link) => getComputedStyle(link).color)).toEqual(originalLinks.map((link) => getComputedStyle(link).color));
     expect(inserted.querySelector('a[href="https://t.co/YQV5XbUj1f"]')?.getAttribute('target')).toBe('_blank');
     expect(translate).toHaveBeenCalledTimes(path === 'Retry' || path === 'X expansion' ? 2 : 1);
     controller.abort();
@@ -491,7 +572,7 @@ describe('lost verbatim links', () => {
     await vi.waitFor(() => expect(translations()).toHaveLength(1));
     const inserted = translations()[0]!;
     expect(inserted.textContent).toBe(`譯文 ${label}`);
-    expect(inserted.querySelector('a')?.outerHTML).toBe(`<a href="/profile" target="_blank" rel="noopener" class="blue"><span>${label}</span></a>`);
+    expect(inserted.querySelector('a')?.outerHTML).toBe(`<a href="/profile" target="_blank" rel="noopener" class="blue" style="color: ${getComputedStyle(document.querySelector('p > a')!).color} !important;"><span>${label}</span></a>`);
     expect(inserted.querySelector('[id]')).toBeNull();
     await translator.toggle();
     expect(document.body.innerHTML).toBe(original);
@@ -531,7 +612,8 @@ describe('lost verbatim links', () => {
     await translator.toggle();
     scrollAllIntoView();
     await vi.waitFor(() => expect(translations()).toHaveLength(1));
-    expect(translations()[0]!.innerHTML).toBe('<a href="/report">報告 @One</a>。 <a href="/One">@One</a>');
+    const color = getComputedStyle(document.querySelector('p > a')!).color;
+    expect(translations()[0]!.innerHTML).toBe(`<a href="/report" style="color: ${color} !important;">報告 @One</a>。 <a href="/One" style="color: ${color} !important;">@One</a>`);
   });
 
   it('lets earlier items claim earlier exact text and leaves later plain occurrences alone', async () => {
@@ -541,7 +623,8 @@ describe('lost verbatim links', () => {
     await translator.toggle();
     scrollAllIntoView();
     await vi.waitFor(() => expect(translations()).toHaveLength(1));
-    expect(translations()[0]!.innerHTML).toBe('譯文 <a href="/first">@One</a> <a href="/second">@One</a> @One');
+    const color = getComputedStyle(document.querySelector('p > a')!).color;
+    expect(translations()[0]!.innerHTML).toBe(`譯文 <a href="/first" style="color: ${color} !important;">@One</a> <a href="/second" style="color: ${color} !important;">@One</a> @One`);
   });
 
   it.each([
@@ -607,7 +690,7 @@ describe('lost verbatim links', () => {
     scrollAllIntoView();
     await vi.waitFor(() => expect(translations()).toHaveLength(1));
     const inserted = translations()[0]!;
-    expect(inserted.innerHTML).toBe('這台由 <a href="/AnushElangovan">@AnushElangovan</a> 給我。');
+    expect(inserted.innerHTML).toBe(`這台由 <a href="/AnushElangovan" style="color: ${getComputedStyle(document.querySelector('a')!).color} !important;">@AnushElangovan</a> 給我。`);
     expect(inserted.querySelectorAll('a')).toHaveLength(1);
     await translator.toggle();
     expect(document.body.innerHTML).toBe(original);
@@ -770,6 +853,7 @@ describe('inline links', () => {
     expect(link?.textContent).toBe('@AnushElangovan');
     expect([...link.attributes].map(({ name, value }) => [name, value])).toEqual([
       ['href', 'https://x.com/AnushElangovan'], ['target', '_blank'], ['rel', 'noopener'], ['class', 'blue'],
+      ['style', `color: ${getComputedStyle(document.querySelector('#person')!).color} !important;`],
     ]);
   });
 });
