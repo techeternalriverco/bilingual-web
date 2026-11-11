@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 02: Article hover, display modes, and links behave like X posts
 
 **What to build:** On a collected X article, the rest of X post behaviour holds without new rules: holding the hover modifier over any part of a body block (including a link inside it) translates only that block, over the title only the title, and over a media section nothing; translation-only mode hides each translated block's original and keeps its translation while image and video sections and the cover image stay visible; @mentions and URLs in article blocks stay verbatim as working links in the original link color; translation styles, inline errors with Retry, and the cache apply as on posts. Add tests that prove this on the article fixture; change code only if a test exposes a gap, and stay within the Spec.

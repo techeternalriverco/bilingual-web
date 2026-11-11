@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 01: Collect the X article read view
 
 **What to build:** On X hosts, toggling translation (popup, keyboard command, floating button, or an `always` rule) on an X article, opened either at `x.com/<user>/status/<id>` or `x.com/<user>/article/<id>`, translates the article title and every body block (paragraph, heading, ordered and unordered list item, blockquote), each as its own paragraph unit with its translation as the last child of its own block, progressively as blocks reach the viewport. Media sections, the cover image, the action group (counts and button labels), and the author/handle/timestamp outside the read view are never collected. Timeline article preview cards (a title outside any read view) are not collected. Normal X posts on the same page are collected exactly as before. `docs/behavior.md` describes article collection on X.

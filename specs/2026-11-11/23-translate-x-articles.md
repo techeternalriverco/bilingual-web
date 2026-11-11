@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # Translate X articles
 
 Brief: `briefs/2026-11-11/15-translate-x-articles.md`
