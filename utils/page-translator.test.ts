@@ -209,6 +209,167 @@ const articleTexts = [
 ];
 
 describe('live X article units', () => {
+  it.each([
+    ['[data-testid="twitter-article-title"]', 'Why Software Factories Fail'],
+    ['h2', 'i guess we doin loops now'],
+  ])('retranslates changed article unit text for %s without another viewport entry', async (selector, text) => {
+    document.body.innerHTML = articlePage('article');
+    const expected = document.body.cloneNode(true) as HTMLElement;
+    const replacement = 'Updated article text after a live edit';
+    expected.querySelector(selector)!.textContent = replacement;
+    const source = document.querySelector(selector)!;
+    const { translator, translate } = setup({ hostname: 'x.com' });
+    await translator.toggle();
+    intersect(source);
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    source.textContent = replacement;
+    await vi.waitFor(() => expect(sentTexts(translate)).toEqual([text, replacement]));
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    expect(translations()[0]!.parentElement).toBe(source);
+    expect(translations()[0]!.textContent).toBe(`[zh] ${replacement}`);
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(expected.innerHTML);
+  });
+
+  it('retries only a failed article block and retains its mention links', async () => {
+    document.body.innerHTML = articlePage('article');
+    const original = document.body.innerHTML;
+    const source = document.querySelector('a[href="https://x.com/addyosmani"]')!;
+    const block = source.closest('[data-block="true"]')!;
+    const translate = echoService();
+    translate.mockRejectedValueOnce(new TranslationFailure({ type: 'network' }));
+    const { translator } = setup({ hostname: 'x.com', translate, settings: { ...withKey, displayMode: 'translationOnly' } });
+    await translator.toggle();
+    intersect(block);
+    await vi.waitFor(() => expect(errors()).toHaveLength(1));
+    expect(errors()[0]!.parentElement).toBe(block);
+    expect(errors()[0]).toHaveTextContent('Network error.');
+    expect(source).toBeVisible();
+    errors()[0]!.querySelector('button')!.click();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    expect(errors()).toHaveLength(0);
+    expect(sentTexts(translate)).toEqual([articleTexts[17], articleTexts[17]]);
+    const copy = translations()[0]!.querySelector('a')!;
+    expect(copy.getAttribute('href')).toBe('https://x.com/addyosmani');
+    expect(copy.textContent).toBe('@addyosmani');
+    expect(getComputedStyle(copy).color).toBe(getComputedStyle(source).color);
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+
+  it('uses parent-tag spacing and live translation styles without resending article blocks', async () => {
+    document.head.insertAdjacentHTML('beforeend', '<style>body { line-height: 24px; }</style>');
+    document.body.innerHTML = articlePage('article');
+    const original = document.body.innerHTML;
+    const { translator, translate, changeSettings } = setup({ hostname: 'x.com' });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(19));
+    for (const translation of translations()) {
+      expect(getComputedStyle(translation).marginTop).toBe(
+        ['DIV', 'BLOCKQUOTE'].includes(translation.parentElement!.tagName) ? '24px' : '0px',
+      );
+    }
+    const source = document.querySelector('a[href="https://x.com/addyosmani"]')!;
+    const color = getComputedStyle(source).color;
+    const copy = source.closest('[data-block="true"]')!.lastElementChild!.querySelector('a')!;
+    changeSettings({ translationStyle: 'grey' });
+    for (const translation of translations()) expect(getComputedStyle(translation).color).toBe('rgb(128, 128, 128)');
+    expect(getComputedStyle(copy).color).toBe(color);
+    changeSettings({ translationStyle: 'dashedUnderline', displayMode: 'translationOnly' });
+    for (const translation of translations()) {
+      expect(getComputedStyle(translation).textDecoration).toBe('underline dashed');
+      expect(getComputedStyle(translation).marginTop).toBe('0px');
+    }
+    expect(getComputedStyle(copy).color).toBe(color);
+    await settle();
+    expect(sentTexts(translate)).toEqual(articleTexts);
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+
+  it('hides whole article originals in translation-only mode while keeping translations and all media visible', async () => {
+    document.body.innerHTML = articlePage('status');
+    const original = document.body.innerHTML;
+    const { translator, changeSettings } = setup({ hostname: 'x.com', settings: { ...withKey, displayMode: 'translationOnly' } });
+    const units = [...document.querySelectorAll('[data-testid="twitter-article-title"], [data-block="true"]:not(section)')];
+    const originals = units.flatMap((unit) => [...unit.children]);
+    const media = [...document.querySelectorAll('section, img, video')];
+    expect(media).toHaveLength(6);
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(19));
+    for (const unit of units) expect(unit).toHaveAttribute('data-bilingual-web-unit');
+    for (const child of originals) expect(getComputedStyle(child).display).toBe('none');
+    for (const translation of translations()) expect(translation).toBeVisible();
+    for (const item of media) {
+      expect(getComputedStyle(item).display).not.toBe('none');
+      expect(item).toBeVisible();
+    }
+    changeSettings({ displayMode: 'bilingual' });
+    for (const child of originals) expect(getComputedStyle(child).display).not.toBe('none');
+    changeSettings({ displayMode: 'translationOnly' });
+    for (const child of originals) expect(getComputedStyle(child).display).toBe('none');
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+
+  it.each([
+    ['mention', 'a[href="https://x.com/addyosmani"]', articleTexts[17]],
+    ['title', '[data-testid="twitter-article-title"] span', articleTexts[0]],
+    ['image section', 'section img', undefined],
+    ['video section', 'section video', undefined],
+  ] as const)('hovering the %s targets only its article unit, never media', async (_name, selector, text) => {
+    document.body.innerHTML = articlePage('status');
+    const original = document.body.innerHTML;
+    const { translator, translate, controller } = setup({ hostname: 'x.com' });
+    await translator.ready;
+    const target = document.querySelector(selector)!;
+    movePointer(target);
+    pressModifier('shift');
+    movePointer(target, 'shift');
+    if (text) await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    await settle();
+    expect(sentTexts(translate)).toEqual(text ? [text] : []);
+    if (text) expect(translations()[0]!.parentElement).toBe(target.closest('[data-block="true"], [data-testid="twitter-article-title"]'));
+    expect(translator.getState()).toBe('original');
+    controller.abort();
+    expect(document.body.innerHTML).toBe(original);
+  });
+
+  it.each(['bilingual', 'translationOnly'] as const)('keeps article mentions and URLs verbatim, linked, and in their original color in %s mode', async (displayMode) => {
+    document.body.innerHTML = articlePage('article');
+    const original = document.body.innerHTML;
+    const mention = document.querySelector('a[href="https://x.com/addyosmani"]')!;
+    const url = document.querySelector('a[href="https://x.com/dexhorthy/status/2081058573556306030"]')!;
+    const originals = [mention, url];
+    const colors = originals.map((link) => getComputedStyle(link).color);
+    const blocks = originals.map((link) => link.closest('[data-block="true"]')!);
+    const { translator, translate } = setup({ hostname: 'x.com', settings: { ...withKey, displayMode } });
+    await translator.toggle();
+    intersect(...blocks);
+    await vi.waitFor(() => expect(translations()).toHaveLength(2));
+    expect(sentTexts(translate)).toEqual([articleTexts[17], articleTexts[4]]);
+    originals.forEach((source, index) => {
+      const copy = blocks[index]!.lastElementChild!.querySelector(`a[href="${source.getAttribute('href')}"]`)!;
+      expect(copy.textContent).toBe(source.textContent);
+      expect(getComputedStyle(copy).color).toBe(colors[index]);
+      expect(getComputedStyle(copy).display).not.toBe('none');
+      expect(copy.getAttribute('target')).toBe('_blank');
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+      // Cancel at the host boundary to avoid navigating jsdom; extension listeners must not cancel it.
+      const hostClick = vi.fn((event: Event) => {
+        expect(event.defaultPrevented).toBe(false);
+        event.preventDefault();
+      });
+      document.body.addEventListener('click', hostClick, { once: true });
+      copy.dispatchEvent(click);
+      expect(hostClick).toHaveBeenCalledOnce();
+    });
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+
   it.each(['added later', 'always'] as const)('collects the article through the %s path', async (path) => {
     document.body.innerHTML = path === 'always' ? articlePage('article') : '';
     const { translator, translate } = setup({
