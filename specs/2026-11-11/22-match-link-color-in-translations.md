@@ -1,4 +1,4 @@
-Status: implementing
+Status: completed
 # Match link color in translations
 
 Brief: `briefs/2026-11-11/14-match-link-color-in-translations.md`
