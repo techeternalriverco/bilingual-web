@@ -2,6 +2,14 @@
 
 All notable changes to this component, newest first. One release per delivered change; versions are MAJOR.MINOR.PATCH, and each entry says what users can see.
 
+## [0.6.1] - 2026-11-11
+
+### Fixed
+
+- Links in translations now show the same color as the original links, such as X's blue for @mentions and web addresses, including with the Grey text and Dashed underline styles.
+
+Brief: `briefs/2026-11-11/14-match-link-color-in-translations.md`
+
 ## [0.6.0] - 2026-11-11
 
 ### Changed
