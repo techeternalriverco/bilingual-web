@@ -1,4 +1,4 @@
-Status: implementing
+Status: completed
 # Keep mentions and URLs in X translations
 
 Brief: `briefs/2026-11-11/13-keep-mentions-and-urls-in-x-translations.md`
