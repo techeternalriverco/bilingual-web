@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 01: Translated links take the original link's color
 
 **What to build:** On every site, every link the extension inserts into a translation (restored from a marker, recovered in place, or appended at the end) shows the same color as the original link on the page. On X, translated @mentions, #hashtags, $cashtags, and URLs are X's link blue like the original post text; on other sites, ordinary translated links and URL links match their originals' site-defined color. This holds on every translation path (page toggle, `always`, content added later, hover, Retry, X re-translation after expansion) and in both bilingual and translation-only modes. Restore leaves the page exactly as before.

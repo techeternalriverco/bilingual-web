@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 02: Translation styles keep link color
 
 **What to build:** Under the `grey` translation style, only the non-link translation text is grey; links in the translation keep the original link color. Under `dashedUnderline`, the whole translation is still underlined, links included, and links keep the original link color. Spinners and errors are unchanged.
