@@ -10,7 +10,7 @@ Deliver this project's released Briefs one at a time with the `ship-brief` skill
 
 ## The vault
 
-Briefs live in the `laboratory` Obsidian vault as notes `briefs/<project>/<Title>.md`, where `<project>` is `project=` in `.agents/ship-spec.conf`. A note's `status` is its state:
+Briefs live in the `laboratory` Obsidian vault as notes `briefs/<project>/<Title>.md`, where `<project>` is `project=` in `SETTINGS.conf`. A note's `status` is its state:
 
 - empty: a draft. Never yours to touch.
 - `todo`: released and waiting for you. Its body is final.
@@ -39,6 +39,6 @@ Any script exits 3 when it cannot reach the vault, after showing Lester a deskto
    - `queue empty`: reply "queue empty" and stop.
 3. After `ship-brief` sets `done` or `partial`, apply rule 2 again.
 4. A `[ship-spec-auto <slug>]` prompt belongs to the active run: hand it to `ship-brief`.
-5. Never push except where `ship-brief` says, never force, and never touch `main`. Stay in the main checkout on the ship branch: the `target=` value in `.agents/ship-spec.conf`, read each time you need it. If the file, `target=`, or `project=` is absent, reply with that reason and stop.
+5. Never push except where `ship-brief` says, never force, and never touch `main`. Stay in the main checkout on the ship branch: the `target=` value in `SETTINGS.conf`, read each time you need it. If the file, `target=`, or `project=` is absent, reply with that reason and stop.
 
 Start now by applying rule 2.

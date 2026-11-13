@@ -3,7 +3,7 @@
 # Briefs live in the laboratory Obsidian vault, reached only through the
 # obsidian CLI, which talks to the running Obsidian app.
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
-conf="$repo/.agents/ship-spec.conf"
+conf="$repo/SETTINGS.conf"
 
 die() {
   printf '%s: %s\n' "$(basename "$0" .sh)" "$*" >&2
@@ -13,7 +13,7 @@ die() {
 command -v jq >/dev/null || die "jq is required"
 command -v obsidian >/dev/null || die "obsidian CLI is required"
 
-# project= in .agents/ship-spec.conf: the value Brief notes carry in `project`.
+# project= in SETTINGS.conf: the value Brief notes carry in `project`.
 [ -f "$conf" ] || die "no $conf"
 project="$(sed -nE 's/^project=([A-Za-z0-9._-]+)[[:space:]]*$/\1/p' "$conf" | head -n1)"
 [ -n "$project" ] || die "no project= in $conf"

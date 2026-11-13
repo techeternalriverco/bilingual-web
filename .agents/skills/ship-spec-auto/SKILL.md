@@ -24,7 +24,7 @@ Four agents run the pipeline:
 
 - **Firstmate Agent**: the session running `ship-brief` in the main checkout. It launches the pipeline and decides every question the other agents raise.
 - **Planning Agent** (Claude): started by `/ship-spec-auto plan <env-file>`. It writes the Tickets.
-- **Implement Agent**: started by `/ship-spec-auto implement <env-file>` on `implement_agent` from `.agents/ship-spec.conf`: `pi` (default, started as `/skill:ship-spec-auto implement <env-file>` with `--model <implement_model>`, default `openai-codex/gpt-6.1-sol:high`) or `claude`. It writes every line of code in the run.
+- **Implement Agent**: started by `/ship-spec-auto implement <env-file>` on `implement_agent` from `SETTINGS.conf`: `pi` (default, started as `/skill:ship-spec-auto implement <env-file>` with `--model <implement_model>`, default `openai-codex/gpt-6.1-sol:high`) or `claude`. It writes every line of code in the run.
 - **Review Agent** (Claude): started by `/ship-spec-auto review <env-file>`. It reviews, then rebases and merges. It never edits code: every code change, from review findings to a Spec revision, goes back to the Implement Agent.
 
 Every stage reports to the Firstmate through `scripts/report.sh`. `info` appends to the status file; `done`, `ask`, and `fail` also wait until the Firstmate Agent is idle and prompt it. The Implement and Review Agents hand work to each other through `scripts/handoff.sh`, which logs the handoff in the status file, waits until the other agent is idle, and prompts it with `[ship-spec-auto <slug>] <message>`. Both panes stay open until `cleanup.sh` closes the tab.
@@ -42,7 +42,7 @@ Every stage reports to the Firstmate through `scripts/report.sh`. `info` appends
 ## Stage: launch (Firstmate Agent, `/ship-spec-auto <spec-path> <brief-path>`)
 
 1. Run `bash .agents/skills/ship-spec-auto/scripts/launch.sh <spec-path> <brief-path>` from the main checkout.
-   - It first runs `scripts/check.sh`, the one definition of the preconditions: the Spec is under a `specs/` directory, committed and clean on the target branch, with `Status: ready_for_planning`, and the Brief is a `doing` note under the vault's `briefs/<project>/`, given by absolute path, with `project=` from `.agents/ship-spec.conf`. The target branch is `target=` in `.agents/ship-spec.conf`, which must exist; the env file records it as `TARGET`, and the Brief as `BRIEF`.
+   - It first runs `scripts/check.sh`, the one definition of the preconditions: the Spec is under a `specs/` directory, committed and clean on the target branch, with `Status: ready_for_planning`, and the Brief is a `doing` note under the vault's `briefs/<project>/`, given by absolute path, with `project=` from `SETTINGS.conf`. The target branch is `target=` in `SETTINGS.conf`, which must exist; the env file records it as `TARGET`, and the Brief as `BRIEF`.
    - It creates branch `ship/<slug>` and a worktree at `../<repo>-worktrees/<slug>` on the target branch's current commit, writes `.pipeline/<slug>.env`, opens a Herdr tab labeled `<repo>-<slug>` in the caller's workspace, and starts the Planning Agent with `/ship-spec-auto plan <env-file>`.
    - A non-zero exit prints the reason. Fix a cause within your own Specs and launch again; otherwise it is a stuck run under `ship-brief`'s escalation rule.
 2. Record the tab label and status file path (`.pipeline/<slug>.md`) in the Brief's report note, then end your turn. The pipeline prompts you with `[ship-spec-auto <slug>]`:

@@ -6,7 +6,7 @@ disable-model-invocation: false
 
 # Bump Version
 
-One finished change is one release of each component it touched. A **component** is a directory with its own version file, listed in the repo's `.agents/ship-spec.conf`.
+One finished change is one release of each component it touched. A **component** is a directory with its own version file, listed in the repo's `SETTINGS.conf`.
 
 ## When
 
@@ -27,7 +27,7 @@ Read [versioning.md](references/versioning.md) and [changelog.md](references/cha
 
 ## Steps
 
-1. **Components.** Read every `version_file=` line in `.agents/ship-spec.conf`. Each names a version file: a `package.json` (its `version` field) or a plain file holding one `X.Y.Z` line. The component is the file's directory (`.` for the repo root), and its changelog is `CHANGELOG.md` beside the file. With no `version_file=` line, stop and report "No version bump: `version_file` is not set".
+1. **Components.** Read every `version_file=` line in `SETTINGS.conf`. Each names a version file: a `package.json` (its `version` field) or a plain file holding one `X.Y.Z` line. The component is the file's directory (`.` for the repo root), and its changelog is `CHANGELOG.md` beside the file. With no `version_file=` line, stop and report "No version bump: `version_file` is not set".
 2. **Changed.** A component changed when `git diff --name-only <start>..HEAD` lists a file in its directory outside any `briefs/`, `specs/`, `backlog/`, or `docs/` folder. A file inside a nested component's directory counts only for the nested one. With no changed component, stop and report "No version bump: no component changed".
 3. **Bump.** For each changed component, pick major, minor, or patch by [versioning.md](references/versioning.md), and note the reason in one line.
 4. **Write.** Set each new version in its version file, changing nothing else in the file.

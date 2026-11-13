@@ -11,7 +11,7 @@
       "source": "techeternalriverco/skills",
       "sourceType": "github",
       "skillPath": "skills/engineering/bump-version/SKILL.md",
-      "computedHash": "a4d32a82422eda2310a61ae9a840bd9a82d71e14436e67f02c082c9b7e4cf839"
+      "computedHash": "fdadc2f013057f0f66f3fa7434b48f74bf2f263ea4cda9ec31ceb871ed6118fc"
     },
     "code-review": {
       "source": "techeternalriverco/skills",
@@ -29,19 +29,19 @@
       "source": "techeternalriverco/skills",
       "sourceType": "github",
       "skillPath": "skills/orchestration/ship-brief/SKILL.md",
-      "computedHash": "c69a5bd83f5df01058552b56d7e89436aaff0b378e7e609db5777b07495eb371"
+      "computedHash": "34fc13c0a3d02c1dc8df799fbfcc8adc4a8e5c36c1854e7b6317469827c6e7a6"
     },
     "ship-queued-briefs": {
       "source": "techeternalriverco/skills",
       "sourceType": "github",
       "skillPath": "skills/orchestration/ship-queued-briefs/SKILL.md",
-      "computedHash": "440e171532be68d9cc6367d0998a91384e656f004e4d43892612df7f82e652c6"
+      "computedHash": "597c41d1770e6c2e3c7a812f1c86b17d30ed3068f68d2cc1edac1432c849b646"
     },
     "ship-spec-auto": {
       "source": "techeternalriverco/skills",
       "sourceType": "github",
       "skillPath": "skills/orchestration/ship-spec-auto/SKILL.md",
-      "computedHash": "b76f9ebd95a5b3ec3bc70f6fcfd0971fe2b12daa86703a1d2cd6fc9b5d76b019"
+      "computedHash": "db9ed58c096b2ca0cd06327cfc4a01f3ed779f523fc7462898454970a27eebf2"
     },
     "tdd": {
       "source": "techeternalriverco/skills",

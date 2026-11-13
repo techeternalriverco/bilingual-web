@@ -30,9 +30,9 @@ spec="$(rel "$1")"
 brief="$2"
 case "$spec" in specs/*|*/specs/*) ;; *) die "spec must live under a specs/ directory: $spec" ;; esac
 
-# Per-repo settings live in .agents/ship-spec.conf, outside the skill, so every
+# Per-repo settings live in SETTINGS.conf at the repo root, outside the skill, so every
 # repo's copy stays identical. It is read as key=value, never sourced.
-conf="$repo/.agents/ship-spec.conf"
+conf="$repo/SETTINGS.conf"
 [ -f "$conf" ] || die "no $conf; set target= there"
 target="$(sed -nE 's/^target=([A-Za-z0-9._\/-]+)[[:space:]]*$/\1/p' "$conf" | head -n1)"
 [ -n "$target" ] || die "no target= in $conf"

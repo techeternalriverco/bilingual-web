@@ -8,7 +8,7 @@ disable-model-invocation: false
 
 A **Brief** is a requirement Lester confirmed in the hub: Goal, Why, Scope, Out of scope, Acceptance, References. It says what and why, never how. You own the how: the Specs, every decision, the review, and the push. Lester hears from you through the Brief's `status` and its report note, and in this pane only when you are `blocked`.
 
-The Brief is a note in the `laboratory` vault, given to you as an absolute path by `ship-queued-briefs`. Read it as a file; never edit it. Its status and its report note change only through `ship-queued-briefs`' scripts: `set-status.sh` and `report-note.sh`. Run from the repo's main checkout on the ship branch: `target=` in `.agents/ship-spec.conf`.
+The Brief is a note in the `laboratory` vault, given to you as an absolute path by `ship-queued-briefs`. Read it as a file; never edit it. Its status and its report note change only through `ship-queued-briefs`' scripts: `set-status.sh` and `report-note.sh`. Run from the repo's main checkout on the ship branch: `target=` in `SETTINGS.conf`.
 
 ## Report note
 
