@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Check that a Spec can ship, and print
-# "<spec>\t<target>\t<brief>\t<implement-agent>\t<implement-model>": the Spec's
-# path from the repo root, the Brief's absolute path in the laboratory vault,
-# the ship branch, and the agent kind and model that implement the Tickets.
+# "<spec>\t<target>\t<brief>\t<implement-agent>\t<implement-model>\t<project>": the
+# Spec's path from the repo root, the ship branch, the Brief's absolute path in
+# the laboratory vault, the agent kind and model that implement the Tickets, and
+# project= from SETTINGS.conf.
 # Internal to ship-spec-auto: launch.sh runs it before creating anything.
 # Usage: check.sh <spec-path> <brief-path>   (Spec relative to the repo root or
 # absolute; Brief absolute, briefs/<project>/<Title>.md in the vault)
@@ -61,4 +62,4 @@ git -C "$repo" cat-file -e "HEAD:$spec" 2>/dev/null || die "spec is not committe
 status="$(awk 'NR == 1 && $0 == "---" { f = 1; next } f && $0 == "---" { exit } f && /^status:/ { sub(/^status:[[:space:]]*/, ""); print; exit }' "$brief")"
 [ "$status" = doing ] || die "brief status must be doing, not '${status:-empty}': $brief"
 
-printf '%s\t%s\t%s\t%s\t%s\n' "$spec" "$target" "$brief" "$implement_agent" "$implement_model"
+printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$spec" "$target" "$brief" "$implement_agent" "$implement_model" "$project"

@@ -9,7 +9,12 @@ level="${2:-}"
 message="${3:-}"
 case "$level" in info|done|ask|fail) ;; *) die "level must be info, done, ask, or fail" ;; esac
 
-printf -- '- %s [%s] %s\n' "$(date '+%F %T')" "$level" "$message" >>"$STATUS_FILE"
+# An ask or fail line names the asking pane, so a Firstmate that missed the
+# prompt below can still answer it from the status file.
+case "$level" in
+  ask | fail) printf -- '- %s [%s] (pane %s) %s\n' "$(date '+%F %T')" "$level" "${HERDR_PANE_ID:-unknown}" "$message" >>"$STATUS_FILE" ;;
+  *) printf -- '- %s [%s] %s\n' "$(date '+%F %T')" "$level" "$message" >>"$STATUS_FILE" ;;
+esac
 
 herdr notification show "ship-spec-auto $SLUG: $level" --body "$message" --sound none >/dev/null || true
 
@@ -18,6 +23,13 @@ case "$level" in
   done) instruction="Record the result in the Brief's report note and continue ship-brief." ;;
   *) exit 0 ;;
 esac
+# Find the Firstmate by its agent name, fm-<project>, so a Firstmate restarted
+# in another pane still hears the run; fall back to the pane it launched from.
+firstmate="$FIRSTMATE_PANE"
+if [ -n "${FIRSTMATE_AGENT:-}" ] && found="$(herdr agent get "$FIRSTMATE_AGENT" 2>/dev/null)"; then
+  firstmate="$(jq -r '.result.agent.pane_id // empty' <<<"$found")"
+  firstmate="${firstmate:-$FIRSTMATE_PANE}"
+fi
 # Only type into the Firstmate Agent's conversation once it is ready for input.
-herdr agent wait "$FIRSTMATE_PANE" --until idle --until done >/dev/null
-herdr agent prompt "$FIRSTMATE_PANE" "[ship-spec-auto $SLUG] $level: $message (status: $STATUS_FILE, tab: $TAB, pane: ${HERDR_PANE_ID:-unknown}). $instruction" >/dev/null
+herdr agent wait "$firstmate" --until idle --until done >/dev/null
+herdr agent prompt "$firstmate" "[ship-spec-auto $SLUG] $level: $message (status: $STATUS_FILE, tab: $TAB, pane: ${HERDR_PANE_ID:-unknown}). $instruction" >/dev/null

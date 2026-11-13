@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Find this project's next Brief in the laboratory vault and print one line:
-#   active<TAB><doing|blocked><TAB><brief><TAB><report>  a run is already active
+#   running<TAB><brief><TAB><report><TAB><slug>         a doing Brief's pipeline is at work
+#   waiting<TAB><brief><TAB><report><TAB><slug><TAB><status-file>
+#                                                        its pipeline waits on an ask or fail
+#   active<TAB><doing|blocked><TAB><brief><TAB><report>  a run is active, no pipeline in flight
 #   started<TAB><brief><TAB><report>                     a todo Brief was started
 #   queue empty                                          nothing to start
 # <brief> is the note's absolute path, <report> its report note's vault path.
@@ -24,6 +27,27 @@ active="$(jq -r --arg p "$project" '[.[] | select(.project == $p and (.status ==
   | sort_by(.createdAt // "") | .[0] // empty | "\(.status)\t\(.path)"' <<<"$all")"
 if [ -n "$active" ]; then
   IFS=$'\t' read -r state note <<<"$active"
+  # A doing Brief's ship-spec-auto pipeline is in flight while the worktree its
+  # env file names still exists: launch.sh creates it, cleanup.sh removes it.
+  # The run waits on the Firstmate when its status file's last entry is an ask
+  # or a fail; otherwise the pipeline is at work and needs nothing.
+  if [ "$state" = doing ]; then
+    while IFS= read -r env; do
+      [ -n "$env" ] || continue
+      # Env files are written by ship-spec-auto launch.sh; read them in a subshell.
+      # shellcheck disable=SC1090
+      fields="$( (source "$env" && printf '%s\t%s\t%s\t%s' "${BRIEF:-}" "${WORKTREE:-}" "${SLUG:-}" "${STATUS_FILE:-}") 2>/dev/null)" || continue
+      IFS=$'\t' read -r e_brief e_worktree e_slug e_status <<<"$fields"
+      [ "$e_brief" = "$vault/$note" ] && [ -n "$e_worktree" ] && [ -d "$e_worktree" ] || continue
+      last="$(grep -E '^- [0-9]{4}-' "$e_status" 2>/dev/null | tail -n1 || true)"
+      if [[ "$last" =~ ^-\ [0-9-]+\ [0-9:]+\ \[(ask|fail)\] ]]; then
+        printf 'waiting\t%s\t%s\t%s\t%s\n' "$vault/$note" "$(report_path "$note")" "$e_slug" "$e_status"
+      else
+        printf 'running\t%s\t%s\t%s\n' "$vault/$note" "$(report_path "$note")" "$e_slug"
+      fi
+      exit 0
+    done < <(/bin/ls -t "$repo"/.pipeline/*.env 2>/dev/null || true)
+  fi
   printf 'active\t%s\t%s\t%s\n' "$state" "$vault/$note" "$(report_path "$note")"
   exit 0
 fi

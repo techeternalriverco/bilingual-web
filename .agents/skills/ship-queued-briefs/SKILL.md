@@ -19,7 +19,9 @@ Briefs live in the `laboratory` Obsidian vault as notes `briefs/<project>/<Title
 Each Brief you start gets a report note, `reports/<project>/<Title>.md`, which is both your memory of the run and what Lester reads. Reach the vault only through these scripts; they use the `obsidian` CLI, which needs the Obsidian app running:
 
 - `bash .agents/skills/ship-queued-briefs/scripts/next.sh` prints one line:
-  - `active<TAB><doing|blocked><TAB><brief><TAB><report>`: a run is already active.
+  - `running<TAB><brief><TAB><report><TAB><slug>`: the `doing` Brief has a `ship-spec-auto` pipeline at work. It needs nothing from you.
+  - `waiting<TAB><brief><TAB><report><TAB><slug><TAB><status-file>`: that pipeline's last entry is an `ask` or a `fail`; it waits for your decision.
+  - `active<TAB><doing|blocked><TAB><brief><TAB><report>`: a run is active with no pipeline in flight.
   - `started<TAB><brief><TAB><report>`: it took the oldest `todo` Brief whose every `dependency` is `done` or `partial`, set it to `doing`, and created its report note from the vault's `Report templates`.
   - `queue empty`: nothing to start.
 
@@ -33,6 +35,8 @@ Any script exits 3 when it cannot reach the vault, after showing Lester a deskto
 
 1. Deliver at most one Brief at a time. A run is active while one of this project's Briefs is `doing` or `blocked`.
 2. On every invocation, run `next.sh`:
+   - `running`: reply "busy: <title> (<slug> running)" and stop, whatever this conversation remembers. Never invoke `ship-brief` or launch anything on it.
+   - `waiting`: if this conversation already answered that `ask` or `fail`, reply "busy: <title> (<slug> waiting on its agent)" and stop. Otherwise invoke the `ship-brief` skill with the Skill tool on the Brief, and decide the status file's last `ask` or `fail` line as `ship-spec-auto`'s launch stage says, prompting the pane that line names. Never launch the Spec again.
    - `active doing`: if this conversation is in the middle of that run, waiting for a `[ship-spec-auto <slug>]` prompt, reply "busy: <title>" and stop. If it holds no memory of the run (a new session or compacted context), invoke the `ship-brief` skill with the Skill tool on the Brief: it resumes from the report note.
    - `active blocked`: you are paused. Reply "blocked: <title>, waiting for Lester in this pane" and stop. When Lester answers here, continue `ship-brief` where it stopped.
    - `started`: invoke the `ship-brief` skill with the Skill tool on the Brief.
