@@ -10,7 +10,8 @@ spec="${1:-}" brief="${2:-}"
 main="$(git rev-parse --show-toplevel)"
 cd "$main"
 # check.sh is the one definition of the preconditions; it prints the Spec's
-# and Brief's paths from the repo root, the ship branch, and the implement agent.
+# path from the repo root, the Brief's absolute path in the laboratory vault,
+# the ship branch, and the implement agent.
 checked="$("$SCRIPTS_DIR/check.sh" "$spec" "$brief")" || exit 1
 IFS=$'\t' read -r spec target brief implement_agent implement_model <<<"$checked"
 

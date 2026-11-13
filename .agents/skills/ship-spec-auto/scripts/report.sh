@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Record pipeline progress; hand decisions to the Firstmate Agent, which makes
-# them against the Brief. Notifications stay silent: the user hears only about
-# Brief outcomes, from ship-queued-briefs.
+# them against the Brief. Notifications stay silent: the user follows the Brief
+# through its status and report note in the laboratory vault.
 # Usage: report.sh <env-file> <info|done|ask|fail> <message>
 source "$(dirname "$0")/lib.sh"
 load_env "${1:-}"
@@ -15,7 +15,7 @@ herdr notification show "ship-spec-auto $SLUG: $level" --body "$message" --sound
 
 case "$level" in
   ask | fail) instruction="Decide it against the Brief ($BRIEF), as ship-brief says." ;;
-  done) instruction="Record the result in the Brief's progress file and continue ship-brief." ;;
+  done) instruction="Record the result in the Brief's report note and continue ship-brief." ;;
   *) exit 0 ;;
 esac
 # Only type into the Firstmate Agent's conversation once it is ready for input.

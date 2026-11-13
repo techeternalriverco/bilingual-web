@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Check that a Spec can ship, and print
 # "<spec>\t<target>\t<brief>\t<implement-agent>\t<implement-model>": the Spec's
-# and its Brief's paths from the repo root, the ship branch, and the agent kind
-# and model that implement the Tickets. Internal to
-# ship-spec-auto: launch.sh runs it before creating anything.
-# Usage: check.sh <spec-path> <brief-path>   (relative to the repo root, or absolute)
+# path from the repo root, the Brief's absolute path in the laboratory vault,
+# the ship branch, and the agent kind and model that implement the Tickets.
+# Internal to ship-spec-auto: launch.sh runs it before creating anything.
+# Usage: check.sh <spec-path> <brief-path>   (Spec relative to the repo root or
+# absolute; Brief absolute, briefs/<project>/<Title>.md in the vault)
 set -euo pipefail
 
 die() {
@@ -26,9 +27,8 @@ rel() {
 
 [ -n "${1:-}" ] && [ -n "${2:-}" ] || die "usage: check.sh <spec-path> <brief-path>"
 spec="$(rel "$1")"
-brief="$(rel "$2")"
+brief="$2"
 case "$spec" in specs/*|*/specs/*) ;; *) die "spec must live under a specs/ directory: $spec" ;; esac
-case "$brief" in briefs/*) ;; *) die "brief must live under briefs/: $brief" ;; esac
 
 # Per-repo settings live in .agents/ship-spec.conf, outside the skill, so every
 # repo's copy stays identical. It is read as key=value, never sourced.
@@ -36,6 +36,13 @@ conf="$repo/.agents/ship-spec.conf"
 [ -f "$conf" ] || die "no $conf; set target= there"
 target="$(sed -nE 's/^target=([A-Za-z0-9._\/-]+)[[:space:]]*$/\1/p' "$conf" | head -n1)"
 [ -n "$target" ] || die "no target= in $conf"
+# The Brief is a note in the laboratory vault, briefs/<project>/<Title>.md,
+# where <project> is project= here. ship-queued-briefs sets it to doing when it
+# starts the Brief; its body is final from the moment it was released.
+project="$(sed -nE 's/^project=([A-Za-z0-9._-]+)[[:space:]]*$/\1/p' "$conf" | head -n1)"
+[ -n "$project" ] || die "no project= in $conf"
+case "$brief" in /*/briefs/"$project"/*.md) ;; *) die "brief must be an absolute path to briefs/$project/<Title>.md in the laboratory vault: $brief" ;; esac
+[ -f "$brief" ] || die "no such brief: $brief"
 # The implement stage runs on implement_agent (pi or claude, default pi).
 # implement_model is passed to pi as --model; claude ignores it.
 implement_agent="$(sed -nE 's/^implement_agent=([a-z]+)[[:space:]]*$/\1/p' "$conf" | head -n1)"
@@ -49,6 +56,9 @@ git -C "$repo" show-ref --verify --quiet "refs/heads/$target" || die "ship branc
 git -C "$repo" cat-file -e "HEAD:$spec" 2>/dev/null || die "spec is not committed on $target: $spec"
 [ -z "$(git -C "$repo" status --porcelain -- "$spec")" ] || die "spec has uncommitted changes: $spec"
 [ "$(git -C "$repo" show "HEAD:$spec" | head -n1)" = "Status: ready_for_planning" ] || die "spec status must be ready_for_planning"
-git -C "$repo" cat-file -e "HEAD:$brief" 2>/dev/null || die "brief is not committed on $target: $brief"
+# The status line of the Brief's frontmatter, read from the file so the check
+# does not need the Obsidian app.
+status="$(awk 'NR == 1 && $0 == "---" { f = 1; next } f && $0 == "---" { exit } f && /^status:/ { sub(/^status:[[:space:]]*/, ""); print; exit }' "$brief")"
+[ "$status" = doing ] || die "brief status must be doing, not '${status:-empty}': $brief"
 
 printf '%s\t%s\t%s\t%s\t%s\n' "$spec" "$target" "$brief" "$implement_agent" "$implement_model"

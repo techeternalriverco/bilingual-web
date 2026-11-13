@@ -42,12 +42,12 @@ Every stage reports to the Firstmate through `scripts/report.sh`. `info` appends
 ## Stage: launch (Firstmate Agent, `/ship-spec-auto <spec-path> <brief-path>`)
 
 1. Run `bash .agents/skills/ship-spec-auto/scripts/launch.sh <spec-path> <brief-path>` from the main checkout.
-   - It first runs `scripts/check.sh`, the one definition of the preconditions: the Spec is under a `specs/` directory, committed and clean on the target branch, with `Status: ready_for_planning`, and the Brief is committed under `briefs/`. The target branch is `target=` in `.agents/ship-spec.conf`, which must exist; the env file records it as `TARGET`, and the Brief as `BRIEF`.
+   - It first runs `scripts/check.sh`, the one definition of the preconditions: the Spec is under a `specs/` directory, committed and clean on the target branch, with `Status: ready_for_planning`, and the Brief is a `doing` note under the vault's `briefs/<project>/`, given by absolute path, with `project=` from `.agents/ship-spec.conf`. The target branch is `target=` in `.agents/ship-spec.conf`, which must exist; the env file records it as `TARGET`, and the Brief as `BRIEF`.
    - It creates branch `ship/<slug>` and a worktree at `../<repo>-worktrees/<slug>` on the target branch's current commit, writes `.pipeline/<slug>.env`, opens a Herdr tab labeled `<repo>-<slug>` in the caller's workspace, and starts the Planning Agent with `/ship-spec-auto plan <env-file>`.
    - A non-zero exit prints the reason. Fix a cause within your own Specs and launch again; otherwise it is a stuck run under `ship-brief`'s escalation rule.
-2. Record the tab label and status file path (`.pipeline/<slug>.md`) in the Brief's progress file, then end your turn. The pipeline prompts you with `[ship-spec-auto <slug>]`:
+2. Record the tab label and status file path (`.pipeline/<slug>.md`) in the Brief's report note, then end your turn. The pipeline prompts you with `[ship-spec-auto <slug>]`:
    - `ask` or `fail`: decide it as `ship-brief` says, and log the decision. Pass the decision to the agent that asked with `herdr agent prompt <pane> "<decision>"`, using the pane named in the message. A decision that changes what the Spec says is a Spec revision: commit it on `$TARGET` as `docs: revise <title> spec` first, then prompt `Spec revised: resume`. A decision about how to implement goes to the agent as it is; the Review Agent forwards any decision that needs a code change to the Implement Agent.
-   - `done`: read the status file and record the merge commit, the baseline smells, and any untested paths in the Brief's progress file.
+   - `done`: read the status file and record the merge commit, the baseline smells, and any untested paths in the Brief's report note.
 
 ## Resume after a Spec revision
 

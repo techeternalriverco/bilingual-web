@@ -1,28 +1,44 @@
 ---
 name: ship-queued-briefs
-description: "Deliver this repo's queued Briefs one at a time with ship-brief until the queue is empty, recording each Brief's state in .pipeline/briefs.jsonl. Invoke as `/ship-queued-briefs` from the main checkout."
+description: "Deliver this project's released Briefs from the laboratory vault one at a time with ship-brief, oldest first. Invoke as `/ship-queued-briefs` from the main checkout, usually on a /loop."
 disable-model-invocation: true
 ---
 
 # Ship Queued Briefs
 
-Deliver the repo's queued Briefs one at a time with the `ship-brief` skill, oldest first, until none is queued. A **Brief** is a requirement the user confirmed in the hub; you own everything from it to a pushed result. Run every script from the repo's main checkout; the scripts find the repo from their own location.
+Deliver this project's released Briefs one at a time with the `ship-brief` skill. A **Brief** is a requirement Lester confirmed in the hub; you own everything from it to a pushed result. Lester usually runs this skill on a `/loop`, so most invocations find either nothing to do or a run already active. Run every script from the repo's main checkout; the scripts find the repo from their own location.
 
-## Queue
+## The vault
 
-`.pipeline/briefs.jsonl` is the only record of what has been delivered. It is append-only: each line is `{"ts", "brief", "state", "sha"?, "message"?}` with `state` one of `queued | started | done | partial | blocked`, and a Brief's latest line is its state. Write it only through these scripts:
+Briefs live in the `laboratory` Obsidian vault as notes `briefs/<project>/<Title>.md`, where `<project>` is `project=` in `.agents/ship-spec.conf`. A note's `status` is its state:
 
-- `bash .agents/skills/ship-queued-briefs/scripts/enqueue.sh <brief-path>` appends `queued` unless the Brief is already `queued`, `started`, or `blocked`.
-- `bash .agents/skills/ship-queued-briefs/scripts/start-next.sh` takes the oldest queued Brief, appends `started`, and prints its path, or prints "queue empty".
-- `bash .agents/skills/ship-queued-briefs/scripts/record.sh <brief-path> <started|done|partial|blocked> [sha] [message]` appends a later state and, for `done`, `partial`, and `blocked`, shows the user a desktop notification. Those three are the only notifications the user gets about a Brief, so make the message the one line they need.
+- empty: a draft. Never yours to touch.
+- `todo`: released and waiting for you. Its body is final.
+- `doing`, `blocked`, `partial`, `done`: yours to set, through `set-status.sh`.
+
+Each Brief you start gets a report note, `reports/<project>/<Title>.md`, which is both your memory of the run and what Lester reads. Reach the vault only through these scripts; they use the `obsidian` CLI, which needs the Obsidian app running:
+
+- `bash .agents/skills/ship-queued-briefs/scripts/next.sh` prints one line:
+  - `active<TAB><doing|blocked><TAB><brief><TAB><report>`: a run is already active.
+  - `started<TAB><brief><TAB><report>`: it took the oldest `todo` Brief whose every `dependency` is `done` or `partial`, set it to `doing`, and created its report note from the vault's `Report templates`.
+  - `queue empty`: nothing to start.
+
+  `<brief>` is the note's absolute path; pass it as the Brief path everywhere.
+- `bash .agents/skills/ship-queued-briefs/scripts/set-status.sh <brief> <doing|blocked|partial|done> [sha]` sets the status and stamps `updatedAt` and `updatedBy`. `done` and `partial` take the pushed sha.
+- `bash .agents/skills/ship-queued-briefs/scripts/report-note.sh <read|write|set> <brief> ...` reads the report note, replaces its body with a file's contents (`write <brief> <body-file>`, frontmatter kept), or sets its version (`set <brief> version "<value>"`).
+
+Any script exits 3 when it cannot reach the vault, after showing Lester a desktop notification. On an invocation with no active run in this conversation, reply "laboratory unavailable" and stop. In the middle of a run, write in this pane which step you were on and stop; on the next invocation, once the vault is back, continue where you stopped.
 
 ## Rules
 
-1. Deliver at most one Brief at a time. A run is active from the moment `start-next.sh` prints a Brief until `ship-brief` records `done`, `partial`, or `blocked` for it.
-2. When no run is active and you are not paused, run `start-next.sh`. If it prints a Brief, invoke the `ship-brief` skill with the Skill tool on that path. If it prints "queue empty", reply "queue empty" and stop.
-3. After `done` or `partial`, apply rule 2.
-4. After `blocked`, you are paused: start no other Brief and wait for the user in this pane. When the user's answer lets the run go on, record `started` again and continue `ship-brief` where it stopped. When the user abandons it, record `partial` with what was delivered, and you are unpaused.
-5. When `/ship-queued-briefs` is invoked again, apply rule 2 if no run is active and you are unpaused; otherwise acknowledge in one line. A `[ship-spec-auto <slug>]` prompt belongs to the active run: hand it to `ship-brief`.
-6. Never push except where `ship-brief` says, never force, and never touch `main`. Stay in the main checkout on the ship branch: the `target=` value in `.agents/ship-spec.conf`, read each time you need it. If the file or the key is absent, record `blocked` with that reason.
+1. Deliver at most one Brief at a time. A run is active while one of this project's Briefs is `doing` or `blocked`.
+2. On every invocation, run `next.sh`:
+   - `active doing`: if this conversation is in the middle of that run, waiting for a `[ship-spec-auto <slug>]` prompt, reply "busy: <title>" and stop. If it holds no memory of the run (a new session or compacted context), invoke the `ship-brief` skill with the Skill tool on the Brief: it resumes from the report note.
+   - `active blocked`: you are paused. Reply "blocked: <title>, waiting for Lester in this pane" and stop. When Lester answers here, continue `ship-brief` where it stopped.
+   - `started`: invoke the `ship-brief` skill with the Skill tool on the Brief.
+   - `queue empty`: reply "queue empty" and stop.
+3. After `ship-brief` sets `done` or `partial`, apply rule 2 again.
+4. A `[ship-spec-auto <slug>]` prompt belongs to the active run: hand it to `ship-brief`.
+5. Never push except where `ship-brief` says, never force, and never touch `main`. Stay in the main checkout on the ship branch: the `target=` value in `.agents/ship-spec.conf`, read each time you need it. If the file, `target=`, or `project=` is absent, reply with that reason and stop.
 
 Start now by applying rule 2.

@@ -23,7 +23,7 @@ All notable changes to this component, newest first. One release per delivered c
 
 - Names and handles on X are no longer translated.
 
-Brief: `briefs/2026-11-09/09-show-the-version-in-the-popup.md`
+Brief: Show the Version in the Popup
 ```
 
 - Heading: `## [X.Y.Z] - YYYY-MM-DD`, today's date in ISO 8601.
