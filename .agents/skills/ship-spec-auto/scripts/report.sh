@@ -23,8 +23,9 @@ case "$level" in
   done) instruction="Record the result in the Brief's report note and continue ship-brief." ;;
   *) exit 0 ;;
 esac
-# Find the Firstmate by its agent name, fm-<project>, so a Firstmate restarted
-# in another pane still hears the run; fall back to the pane it launched from.
+# Find the Firstmate by its agent name, owner= in SETTINGS.conf lowercased, so
+# a Firstmate restarted in another pane still hears the run; fall back to the
+# pane it launched from.
 firstmate="$FIRSTMATE_PANE"
 if [ -n "${FIRSTMATE_AGENT:-}" ] && found="$(herdr agent get "$FIRSTMATE_AGENT" 2>/dev/null)"; then
   firstmate="$(jq -r '.result.agent.pane_id // empty' <<<"$found")"

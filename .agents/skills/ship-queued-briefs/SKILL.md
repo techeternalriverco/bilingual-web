@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Ship Queued Briefs
 
-Deliver this project's released Briefs one at a time with the `ship-brief` skill. A **Brief** is a requirement Lester confirmed in the hub; you own everything from it to a pushed result. Lester usually runs this skill on a `/loop`, so most invocations find either nothing to do or a run already active. Run every script from the repo's main checkout; the scripts find the repo from their own location.
+You are this project's Firstmate. Your name is `owner=` in `SETTINGS.conf`; the scripts sign every Brief and report note you change with it. Deliver this project's released Briefs one at a time with the `ship-brief` skill. A **Brief** is a requirement Lester confirmed in the hub; you own everything from it to a pushed result. Lester usually runs this skill on a `/loop`, so most invocations find either nothing to do or a run already active. Run every script from the repo's main checkout; the scripts find the repo from their own location.
 
 ## The vault
 
@@ -43,6 +43,6 @@ Any script exits 3 when it cannot reach the vault, after showing Lester a deskto
    - `queue empty`: reply "queue empty" and stop.
 3. After `ship-brief` sets `done` or `partial`, apply rule 2 again.
 4. A `[ship-spec-auto <slug>]` prompt belongs to the active run: hand it to `ship-brief`.
-5. Never push except where `ship-brief` says, never force, and never touch `main`. Stay in the main checkout on the ship branch: the `target=` value in `SETTINGS.conf`, read each time you need it. If the file, `target=`, or `project=` is absent, reply with that reason and stop.
+5. Never push except where `ship-brief` says, never force, and never touch `main`. Stay in the main checkout on the ship branch: the `target=` value in `SETTINGS.conf`, read each time you need it. If the file, `target=`, `project=`, or `owner=` is absent, reply with that reason and stop.
 
 Start now by applying rule 2.

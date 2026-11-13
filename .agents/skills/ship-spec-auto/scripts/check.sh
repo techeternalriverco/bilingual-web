@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Check that a Spec can ship, and print
-# "<spec>\t<target>\t<brief>\t<implement-agent>\t<implement-model>\t<project>": the
+# "<spec>\t<target>\t<brief>\t<implement-agent>\t<implement-model>\t<firstmate>": the
 # Spec's path from the repo root, the ship branch, the Brief's absolute path in
 # the laboratory vault, the agent kind and model that implement the Tickets, and
-# project= from SETTINGS.conf.
+# the Firstmate's Herdr agent name: owner= from SETTINGS.conf, lowercased.
 # Internal to ship-spec-auto: launch.sh runs it before creating anything.
 # Usage: check.sh <spec-path> <brief-path>   (Spec relative to the repo root or
 # absolute; Brief absolute, briefs/<project>/<Title>.md in the vault)
@@ -42,6 +42,10 @@ target="$(sed -nE 's/^target=([A-Za-z0-9._\/-]+)[[:space:]]*$/\1/p' "$conf" | he
 # starts the Brief; its body is final from the moment it was released.
 project="$(sed -nE 's/^project=([A-Za-z0-9._-]+)[[:space:]]*$/\1/p' "$conf" | head -n1)"
 [ -n "$project" ] || die "no project= in $conf"
+owner="$(sed -nE 's/^owner=([^[:space:]]*)[[:space:]]*$/\1/p' "$conf" | head -n1)"
+[ -n "$owner" ] || die "no owner= in $conf"
+[[ "$owner" =~ ^[A-Za-z][A-Za-z0-9_-]{0,31}$ ]] || die "owner= in $conf must start with a letter and hold only letters, digits, - or _, at most 32: $owner"
+firstmate="$(printf '%s' "$owner" | tr '[:upper:]' '[:lower:]')"
 case "$brief" in /*/briefs/"$project"/*.md) ;; *) die "brief must be an absolute path to briefs/$project/<Title>.md in the laboratory vault: $brief" ;; esac
 [ -f "$brief" ] || die "no such brief: $brief"
 # The implement stage runs on implement_agent (pi or claude, default pi).
@@ -62,4 +66,4 @@ git -C "$repo" cat-file -e "HEAD:$spec" 2>/dev/null || die "spec is not committe
 status="$(awk 'NR == 1 && $0 == "---" { f = 1; next } f && $0 == "---" { exit } f && /^status:/ { sub(/^status:[[:space:]]*/, ""); print; exit }' "$brief")"
 [ "$status" = doing ] || die "brief status must be doing, not '${status:-empty}': $brief"
 
-printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$spec" "$target" "$brief" "$implement_agent" "$implement_model" "$project"
+printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$spec" "$target" "$brief" "$implement_agent" "$implement_model" "$firstmate"

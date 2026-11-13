@@ -74,14 +74,14 @@ stamp="$(now)"
 
 lab property:set path="$note" name=status value=doing >/dev/null
 lab property:set path="$note" name=updatedAt value="$stamp" >/dev/null
-lab property:set path="$note" name=updatedBy value="$agent" >/dev/null
+lab property:set path="$note" name=updatedBy value="$owner" >/dev/null
 
 # A report left from an earlier start is kept: it is the run's memory.
 if [ ! -f "$vault/$report" ]; then
   lab create path="$report" template="Report templates" >/dev/null
   lab property:set path="$report" name=project value="$project" >/dev/null
   lab property:set path="$report" name=brief value="[[${note%.md}]]" >/dev/null
-  lab property:set path="$report" name=createdBy value="$agent" >/dev/null
+  lab property:set path="$report" name=createdBy value="$owner" >/dev/null
 fi
 lab property:set path="$note" name=report value="[[${report%.md}]]" >/dev/null
 

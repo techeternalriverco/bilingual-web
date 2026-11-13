@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Set a Brief's status in the laboratory vault, stamp updatedAt and updatedBy
-# (fm-<project>), and record the pushed sha for done or partial.
+# (owner= in SETTINGS.conf), and record the pushed sha for done or partial.
 # Exits 3 when the vault cannot be reached.
 # Usage: set-status.sh <brief> <doing|blocked|partial|done> [sha]
 set -euo pipefail
@@ -16,7 +16,7 @@ esac
 
 lab property:set path="$note" name=status value="$state" >/dev/null
 lab property:set path="$note" name=updatedAt value="$(now)" >/dev/null
-lab property:set path="$note" name=updatedBy value="$agent" >/dev/null
+lab property:set path="$note" name=updatedBy value="$owner" >/dev/null
 [ -z "$sha" ] || lab property:set path="$note" name=sha value="$sha" >/dev/null
 
 [ "$(props "$note" | jq -r '.status')" = "$state" ] || die "status did not change to $state: $note"

@@ -5,7 +5,7 @@
 #   write <brief> <body-file>   replace everything below the frontmatter with
 #                               the file's contents; the frontmatter is kept
 #   set <brief> version <value> set the report's version property
-# Every write stamps the report's updatedAt and updatedBy (fm-<project>).
+# Every write stamps the report's updatedAt and updatedBy (owner= in SETTINGS.conf).
 # Exits 3 when the vault cannot be reached.
 # Usage: report-note.sh <read|write|set> <brief> [...]
 set -euo pipefail
@@ -18,7 +18,7 @@ report="$(report_path "$(brief_path "$2")")"
 
 stamp() {
   lab property:set path="$report" name=updatedAt value="$(now)" >/dev/null
-  lab property:set path="$report" name=updatedBy value="$agent" >/dev/null
+  lab property:set path="$report" name=updatedBy value="$owner" >/dev/null
 }
 
 case "$cmd" in

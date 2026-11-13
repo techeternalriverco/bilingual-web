@@ -35,13 +35,13 @@
       "source": "techeternalriverco/skills",
       "sourceType": "github",
       "skillPath": "skills/orchestration/ship-queued-briefs/SKILL.md",
-      "computedHash": "c90a9844759fd76313a33f90cbbc255e6bea03bd48fbc43989a6d7ec70072d5d"
+      "computedHash": "07876006a84b6526400a404b97c9fa1a9af672adca4849f63092a04a44af61ce"
     },
     "ship-spec-auto": {
       "source": "techeternalriverco/skills",
       "sourceType": "github",
       "skillPath": "skills/orchestration/ship-spec-auto/SKILL.md",
-      "computedHash": "bd77c52069888246e534214a57c7e61b303c5ed4ca31a224e2607bcc54750db5"
+      "computedHash": "6dfd3f06e96dab2fe6d0297fd8e61fbc72a5785ad82ba80c78c8b4a1620f98c4"
     },
     "tdd": {
       "source": "techeternalriverco/skills",

@@ -17,7 +17,11 @@ command -v obsidian >/dev/null || die "obsidian CLI is required"
 [ -f "$conf" ] || die "no $conf"
 project="$(sed -nE 's/^project=([A-Za-z0-9._-]+)[[:space:]]*$/\1/p' "$conf" | head -n1)"
 [ -n "$project" ] || die "no project= in $conf"
-agent="fm-$project"
+# owner= in SETTINGS.conf: this project's Firstmate, by name. Records name it
+# as written (Kai); Herdr knows the agent by the lowercase form (kai).
+owner="$(sed -nE 's/^owner=([^[:space:]]*)[[:space:]]*$/\1/p' "$conf" | head -n1)"
+[ -n "$owner" ] || die "no owner= in $conf"
+[[ "$owner" =~ ^[A-Za-z][A-Za-z0-9_-]{0,31}$ ]] || die "owner= in $conf must start with a letter and hold only letters, digits, - or _, at most 32: $owner"
 
 # Run the obsidian CLI on the laboratory vault. It must not read the caller's
 # stdin, which may be a loop's input.
