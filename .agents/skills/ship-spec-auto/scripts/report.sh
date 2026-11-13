@@ -32,4 +32,4 @@ if [ -n "${FIRSTMATE_AGENT:-}" ] && found="$(herdr agent get "$FIRSTMATE_AGENT" 
 fi
 # Only type into the Firstmate Agent's conversation once it is ready for input.
 herdr agent wait "$firstmate" --until idle --until done >/dev/null
-herdr agent prompt "$firstmate" "[ship-spec-auto $SLUG] $level: $message (status: $STATUS_FILE, tab: $TAB, pane: ${HERDR_PANE_ID:-unknown}). $instruction" >/dev/null
+"$SCRIPTS_DIR/prompt.sh" "$firstmate" "[ship-spec-auto $SLUG] $level: $message (status: $STATUS_FILE, tab: $TAB, pane: ${HERDR_PANE_ID:-unknown}). $instruction" "$STATUS_FILE"

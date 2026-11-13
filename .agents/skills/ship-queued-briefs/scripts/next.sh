@@ -30,7 +30,8 @@ if [ -n "$active" ]; then
   # A doing Brief's ship-spec-auto pipeline is in flight while the worktree its
   # env file names still exists: launch.sh creates it, cleanup.sh removes it.
   # The run waits on the Firstmate when its status file's last entry is an ask
-  # or a fail; otherwise the pipeline is at work and needs nothing.
+  # or a fail; otherwise the pipeline is at work and needs nothing. A [stalled]
+  # line only marks a prompt that never took, so the entry before it counts.
   if [ "$state" = doing ]; then
     while IFS= read -r env; do
       [ -n "$env" ] || continue
@@ -39,7 +40,7 @@ if [ -n "$active" ]; then
       fields="$( (source "$env" && printf '%s\t%s\t%s\t%s' "${BRIEF:-}" "${WORKTREE:-}" "${SLUG:-}" "${STATUS_FILE:-}") 2>/dev/null)" || continue
       IFS=$'\t' read -r e_brief e_worktree e_slug e_status <<<"$fields"
       [ "$e_brief" = "$vault/$note" ] && [ -n "$e_worktree" ] && [ -d "$e_worktree" ] || continue
-      last="$(grep -E '^- [0-9]{4}-' "$e_status" 2>/dev/null | tail -n1 || true)"
+      last="$(grep -E '^- [0-9]{4}-' "$e_status" 2>/dev/null | grep -vE '^- [0-9-]+ [0-9:]+ \[stalled\]' | tail -n1 || true)"
       if [[ "$last" =~ ^-\ [0-9-]+\ [0-9:]+\ \[(ask|fail)\] ]]; then
         printf 'waiting\t%s\t%s\t%s\t%s\n' "$vault/$note" "$(report_path "$note")" "$e_slug" "$e_status"
       else

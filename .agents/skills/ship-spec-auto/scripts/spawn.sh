@@ -44,4 +44,9 @@ if ! wait_shell_ready "$pane" || ! herdr agent start "$name" --kind "$kind" --pa
 fi
 var="$(printf '%s' "$stage" | tr '[:lower:]' '[:upper:]')_PANE"
 printf '%s=%q\n' "$var" "$pane" >>"$ENV_FILE"
-herdr agent prompt "$name" "$prompt" >/dev/null
+if ! "$SCRIPTS_DIR/prompt.sh" "$name" "$prompt" "$STATUS_FILE"; then
+  msg="Agent $name ($kind) in pane $pane did not start on \"$prompt\". Check that pane, then press Enter in it or prompt it again with prompt.sh."
+  [ "${HERDR_PANE_ID:-}" = "$FIRSTMATE_PANE" ] && die "$msg"
+  "$SCRIPTS_DIR/report.sh" "$ENV_FILE" ask "$msg"
+  exit 1
+fi

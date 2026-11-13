@@ -20,4 +20,9 @@ esac
 
 printf -- '- %s [handoff->%s] %s\n' "$(date '+%F %T')" "$to" "$message" >>"$STATUS_FILE"
 herdr agent wait "$pane" --until idle --until done >/dev/null
-herdr agent prompt "$pane" "[ship-spec-auto $SLUG] $message (env: $ENV_FILE)" >/dev/null
+# A handoff that never takes goes to the Firstmate, which can press Enter in
+# that pane or prompt it again.
+if ! "$SCRIPTS_DIR/prompt.sh" "$pane" "[ship-spec-auto $SLUG] $message (env: $ENV_FILE)" "$STATUS_FILE"; then
+  "$SCRIPTS_DIR/report.sh" "$ENV_FILE" ask "Handoff to the $to agent in pane $pane did not start: \"$message\". Check that pane, then press Enter in it or prompt it again with prompt.sh."
+  exit 1
+fi
