@@ -1,7 +1,7 @@
 ---
 name: ship-queued-briefs
 description: "Deliver this project's released Briefs from the laboratory vault one at a time with ship-brief, oldest first. Invoke as `/ship-queued-briefs` from the main checkout, usually on a /loop."
-disable-model-invocation: true
+disable-model-invocation: false
 ---
 
 # Ship Queued Briefs
