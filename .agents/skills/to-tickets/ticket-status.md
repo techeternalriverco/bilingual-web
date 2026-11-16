@@ -8,7 +8,7 @@ Every new Ticket starts with exactly `Status: <state>` followed by a newline, be
 
 Each Ticket identifies its source: use the Spec or plan path, issue reference, or a brief conversation topic when no persistent reference exists. For sequences without a Spec, capture the agreed requirements, decisions, and scope boundaries in the Tickets so implementation does not depend on access to the original conversation. Each Ticket must contain the context needed for its own scope or reference persistent artifacts that provide it. Missing implementation-critical decisions require clarification; the absence of a Spec alone does not.
 
-Each Ticket identifies executable validation commands and how they verify its acceptance criteria or applicable project instructions. Before marking implementation complete, run those commands against the final implementation alongside applicable repository-wide checks, and record the results. A shared command may cover multiple Tickets; repository-wide checks alone do not waive Ticket-specific validation. Missing executable validation is a blocker, not an invented passing check.
+Each Ticket identifies executable validation commands and how they verify its acceptance criteria or applicable project instructions. Before marking a Ticket complete, run those commands against its final implementation and record the results. Repository-wide checks run once for the whole sequence, after its last Ticket, not per Ticket. A shared command may cover multiple Tickets; repository-wide checks alone do not waive Ticket-specific validation. Missing executable validation is a blocker, not an invented passing check.
 
 ## State machine
 

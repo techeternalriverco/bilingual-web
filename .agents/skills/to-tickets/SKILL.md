@@ -72,7 +72,7 @@ Status: ready_for_agent
 - [ ] Acceptance criterion 1
 - [ ] Acceptance criterion 2
 
-**Validation:** executable focused commands for this Ticket, with the acceptance-criteria/instructions basis; include applicable project commands.
+**Validation:** executable focused commands for this Ticket, with the acceptance-criteria/instructions basis: the test files and end-to-end specs this Ticket adds or changes, plus fast project checks such as typecheck. The full suite runs once for the whole sequence, before merge.
 
 </local-ticket-template>
 

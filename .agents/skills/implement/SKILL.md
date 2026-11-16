@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 Implement the work described by the user in the spec or tickets.
 
-Use /tdd where possible, at pre-agreed seams.
+Before you write, change, or delete any test, load the `tdd` skill and follow it.
 
 Run typechecking regularly, single test files regularly, and the full test suite once at the end.
 

@@ -14,6 +14,8 @@ Before writing the Spec, read [Spec status](spec-status.md). Choose the applicab
 
 2. Sketch out the seams at which you're going to test the feature. Existing seams should be preferred to new ones. Use the highest seam possible. If new seams are needed, propose them at the highest point you can. The fewer seams across the codebase, the better - the ideal number is one.
 
+   Give each seam its test layer.
+
 3. Estimate how many Tickets the Spec will produce. Sketch the tracer-bullet slices that [to-tickets](../to-tickets/SKILL.md) would draft: apply its vertical-slice rules, count any prefactoring as its own Ticket, and size each slice to fit a single fresh context window. If the estimate exceeds 5 Tickets, narrow the scope and split the work into several Specs, each estimated at 5 Tickets or fewer:
 
    - Split along user-facing outcomes so each Spec is demoable or verifiable on its own, not along layers.

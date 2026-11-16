@@ -28,15 +28,14 @@ This list of user stories should be extremely extensive and cover all aspects of
 
 ## Implementation Decisions
 
-A list of implementation decisions that were made. This can include:
+The **contract** the work must hold, binding on whoever implements it:
 
-- The modules that will be built/modified
-- The interfaces of those modules that will be modified
-- Technical clarifications from the developer
-- Architectural decisions
-- Schema changes
-- API contracts
-- Specific interactions
+- User-visible behaviour and specific interactions
+- Interfaces, schemas, and API contracts that other modules or Specs use
+- Invariants that must keep holding
+- Architectural decisions the Brief or a sibling Spec depends on
+
+Leave the **approach** to the implementer: algorithms, heuristics, tool parameters, and how internal modules split. The implementer picks it and records why, so an approach that meets reality changes without a Spec revision.
 
 Do NOT include specific file paths or code snippets. They may end up being outdated very quickly.
 
@@ -47,7 +46,7 @@ Exception: if a prototype produced a snippet that encodes a decision more precis
 A list of testing decisions that were made. Include:
 
 - A description of what makes a good test (only test external behavior, not implementation details)
-- Which modules will be tested
+- Which modules will be tested, and at which layer: unit, component, integration, or end-to-end. For each new end-to-end file, the user flow it covers
 - Prior art for the tests (i.e. similar types of tests in the codebase)
 - Manual checks after merge: any check that needs a push, a deploy, external credentials, or a human at a device, since agents cannot run it in an isolated checkout
 

@@ -25,6 +25,8 @@ You decide every question yourself, from Specs and the pipeline alike, except th
 1. **Stuck**: the same failure survives two attempts, or the way forward needs something the pipeline's hard rules forbid. Examples: a rebase conflict with work that is not yours, validation that keeps failing, a launch failure outside your own Specs, a rejected push.
 2. **Outside the Brief**: the only way forward changes the Brief's Goal or an Acceptance criterion, does what Out of scope excludes, or needs credentials or an action outside the repo.
 
+**Propose an end-to-end flow** when you believe the work needs a new end-to-end file the Brief's Scope does not name. It never stops the run: the Specs test the behaviour at the cheapest layer that observes it, and you add no end-to-end file. Send the proposal to Jensen, the hub agent, with the SendMessage tool, to the session named `ceo`: the project, the Brief's title, the flow from the first page to the end result, why no cheaper layer is enough, and which layer tests it now. If SendMessage cannot reach `ceo`, write the same under Decisions, starting the line with `Proposed e2e:`. Either way, log the proposal under Decisions.
+
 To escalate: write the question and its options under Escalations, run `set-status.sh <brief> blocked`, write in this pane exactly what you need from Lester, and stop. Keep every worktree, branch, and tab. When Lester answers, add his decision and the time under Escalations, run `set-status.sh <brief> doing`, and continue from where you stopped.
 
 ## Steps

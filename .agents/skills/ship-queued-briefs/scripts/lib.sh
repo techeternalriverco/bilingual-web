@@ -23,20 +23,55 @@ owner="$(sed -nE 's/^owner=([^[:space:]]*)[[:space:]]*$/\1/p' "$conf" | head -n1
 [ -n "$owner" ] || die "no owner= in $conf"
 [[ "$owner" =~ ^[A-Za-z][A-Za-z0-9_-]{0,31}$ ]] || die "owner= in $conf must start with a letter and hold only letters, digits, - or _, at most 32: $owner"
 
-# Run the obsidian CLI on the laboratory vault. It must not read the caller's
-# stdin, which may be a loop's input.
-lab() {
-  obsidian vault=laboratory "$@" </dev/null
+# Show that the vault cannot be reached, as a desktop notification and on stderr.
+unavailable_notice() {
+  osascript -e 'on run argv' -e 'display notification (item 2 of argv) with title (item 1 of argv)' -e 'end run' \
+    "$project: laboratory unavailable" "$1" >/dev/null 2>&1 || true
+  printf '%s: laboratory unavailable: %s\n' "$(basename "$0" .sh)" "$1" >&2
 }
 
-# Exit 3, with a desktop notification, when the vault cannot be reached: the
-# Obsidian app is closed or the vault is not registered. Sets $vault to the
-# vault's absolute path.
+# A lab call that times out inside $(...) or a pipe runs in a subshell, where
+# exit 3 would only end that subshell. It signals the script instead, and the
+# script exits 3.
+lab_main=$$
+trap 'exit 3' USR1
+
+# Run the obsidian CLI on the laboratory vault. It must not read the caller's
+# stdin, which may be a loop's input. The CLI can wait forever on a request
+# the app never answers, ignoring SIGTERM, so each call gets LAB_TIMEOUT
+# seconds (default 30) and is then killed: the run is treated as laboratory
+# unavailable, and the next /loop round tries again.
+# The CLI writes to a temp file, not to the caller's stdout, so a killed call
+# leaves no process holding the caller's pipe open.
+lab() {
+  local limit=$((${LAB_TIMEOUT:-30} * 20)) ticks=0 pid out rc=0
+  out="$(mktemp "${TMPDIR:-/tmp}/lab.XXXXXX")"
+  obsidian vault=laboratory "$@" </dev/null >"$out" &
+  pid=$!
+  while kill -0 "$pid" 2>/dev/null; do
+    if [ "$ticks" -ge "$limit" ]; then
+      pkill -9 -P "$pid" 2>/dev/null || true
+      kill -9 "$pid" 2>/dev/null || true
+      wait "$pid" 2>/dev/null || true
+      rm -f "$out"
+      unavailable_notice "obsidian $1 did not answer within ${LAB_TIMEOUT:-30}s"
+      kill -USR1 "$lab_main"
+      exit 3
+    fi
+    sleep 0.05
+    ticks=$((ticks + 1))
+  done
+  wait "$pid" || rc=$?
+  cat "$out"
+  rm -f "$out"
+  return "$rc"
+}
+
+# Exit 3 when the Obsidian app is closed or the vault is not registered. Sets
+# $vault to the vault's absolute path.
 vault="$(lab vault 2>/dev/null | sed -n 's/^path[[:space:]]*//p' | head -n1)"
 if [ -z "$vault" ] || [ ! -d "$vault" ]; then
-  osascript -e 'on run argv' -e 'display notification (item 2 of argv) with title (item 1 of argv)' -e 'end run' \
-    "$project: laboratory unavailable" "Open Obsidian so the Firstmate can read its Briefs." >/dev/null 2>&1 || true
-  printf '%s: laboratory unavailable: open Obsidian\n' "$(basename "$0" .sh)" >&2
+  unavailable_notice "Open Obsidian so the Firstmate can read its Briefs."
   exit 3
 fi
 
