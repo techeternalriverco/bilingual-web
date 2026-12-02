@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 04: Per-segment spinner, error and Retry
 
 **What to build:** Inside a segmented post's copy, a segment waiting for its translation shows a spinner under its original paragraph after 300 ms; a segment whose request failed or whose reply is missing shows an inline error with Retry under its own paragraph, and Retry re-sends that segment only. One failed segment never hides the others. When no segment shows a spinner, an error, or a differing translation any more (for example every reply came back unchanged after a spinner appeared, including after Retry), the copy and the post attribute are removed and the post looks exactly as in 0.8.0, with its segments still counted as handled.

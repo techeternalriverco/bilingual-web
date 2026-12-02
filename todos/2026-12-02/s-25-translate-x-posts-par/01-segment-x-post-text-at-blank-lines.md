@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 01: Segment X post text at blank lines
 
 **What to build:** A prefactor the later Tickets build on, verifiable on its own: given a collected X post paragraph (own text with `<aN>`/`<eN/>` markers and `\n` line breaks, plus its inline items), produce its paragraph segments in order. The captured live post is added as a test fixture, and collecting it yields 11 segments. Nothing on the page changes yet.

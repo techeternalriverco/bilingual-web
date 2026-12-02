@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 05: Rebuild on "Show more", hover, and X post docs
 
 **What to build:** When X replaces a segmented post's text, as "Show more" does, the copy and the post attribute are removed and the post is re-collected and re-segmented from the new text, so one copy shows each new paragraph once with no stale or duplicated paragraph; unchanged segments come from the cache. The copy's own insertion and updates never trigger change detection. Hover over a multi-paragraph post (on the post text, not the copy) translates it through the same segmented path, and hover is no worse than 0.8.0. `docs/behavior.md` no longer states that an X post is always translated as one piece.

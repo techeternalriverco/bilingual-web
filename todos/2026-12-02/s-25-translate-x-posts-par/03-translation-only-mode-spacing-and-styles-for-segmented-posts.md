@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 03: Translation-only mode, spacing and styles for segmented posts
 
 **What to build:** Segmented X posts follow every display setting. In translation-only mode the copy shows only the translations, one per paragraph, in order, and a segment with no differing translation (for example a URL-only line) shows its original segment instead; the post's original children stay hidden. In bilingual mode one blank line separates consecutive segment groups (matching X's paragraph gap) and the existing blank-line spacing sits between a paragraph and its translation; in translation-only mode one blank line separates consecutive translations. The grey and dashed-underline styles apply to every segment translation. Mode and style changes apply live to segmented posts, as on other pages.

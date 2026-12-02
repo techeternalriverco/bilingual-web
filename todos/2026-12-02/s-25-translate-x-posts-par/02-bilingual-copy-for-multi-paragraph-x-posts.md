@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 02: Bilingual copy for multi-paragraph X posts
 
 **What to build:** The tracer bullet. On x.com in bilingual mode, toggling Translate page on a post with two or more paragraphs sends one paragraph per segment and shows, inside the post, one extension-owned bilingual copy: each original paragraph (cloned links with href and original color, emoji, line breaks) followed by its own translation, in order, while the post's original children are hidden by an attribute and CSS. X's own nodes are never edited, moved, wrapped, split, or removed. Restore removes the copy and the attribute so `body.innerHTML` is byte-for-byte as before. Single-paragraph posts, posts in the target language, posts whose segments all come back unchanged, X Articles, and generic pages behave as in 0.8.0.
