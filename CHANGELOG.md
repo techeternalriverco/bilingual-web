@@ -2,6 +2,18 @@
 
 All notable changes to this component, newest first. One release per delivered change; versions are MAJOR.MINOR.PATCH, and each entry says what users can see.
 
+## [0.8.0] - 2026-12-02
+
+### Added
+
+- On X, if the page no longer matches what the extension knows about X, Translate page translates the page's text the way it does on any other site after a few seconds, instead of doing nothing.
+
+### Fixed
+
+- Translate page works on the redesigned X again: posts on the timeline, profiles, and single-post pages, quoted posts included, and the title and body of X Articles are translated, while names, handles, counts, buttons such as "Show more", and navigation stay as they are.
+
+Brief: Translate Posts and Articles on the New X
+
 ## [0.7.0] - 2026-11-11
 
 ### Added
