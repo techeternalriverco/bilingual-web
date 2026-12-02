@@ -1,4 +1,4 @@
-Status: planned
+Status: implementing
 # Translate posts and articles on the new X
 
 Brief: `/Users/lesterlee/Alchemist/laboratory/briefs/bilingual-web/Translate Posts and Articles on the New X.md`

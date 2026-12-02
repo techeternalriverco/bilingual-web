@@ -19,6 +19,7 @@ import {
 
 import { anushPost, asusPost } from './testing/x-posts';
 import { articlePage, articleReadView } from './testing/x-article';
+import { newXStatus, newXTimeline } from './testing/x-new';
 
 const DEFAULT_SETTINGS = toPageSettings(STORED_DEFAULTS);
 const withKey: PageSettings = { ...DEFAULT_SETTINGS, hasApiKey: true };
@@ -435,6 +436,71 @@ describe('live X article units', () => {
     for (const unit of units) expect(unit.lastElementChild!.hasAttribute(TRANSLATION_ATTRIBUTE)).toBe(true);
     await translator.toggle();
     expect(document.body.innerHTML).toBe(original);
+  });
+});
+
+describe('new X post units', () => {
+  it('translates only the six post bodies on a live timeline, including each quote', async () => {
+    document.body.innerHTML = `<nav><div>Home navigation</div><input type="search" aria-label="Search X"></nav>${newXTimeline}`;
+    const original = document.body.innerHTML;
+    // Translate the first, Chinese post too so its Show more control and restore are exercised.
+    const detector: LanguageDetector = { detect: async () => ({ language: 'en', reliable: true }) };
+    const { translator, translate } = setup({
+      hostname: 'x.com', detector, settings: { ...withKey, displayMode: 'translationOnly' },
+    });
+    const showMore = [...document.querySelectorAll('button')].find((button) => button.textContent === 'Show more')!;
+
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(6));
+
+    expect(sentTexts(translate)).toEqual([
+      '世界模型（World Model）这个词，已经被严重污染了。 过去一两年，它几乎成了带点物理一致性的视频生成器 或者 可交互 3DGS 场景渲染器 的代名词。但从第一性原理看，预测像素（2D）和预测 3D 点云/高斯球（3D），本质上犯的是同一个范畴错误',
+      'Bro just roasted the entire AI industry.',
+      'Funny 😂',
+      'Bro just roasted the entire AI industry.',
+      'I think a similar dynamic applies to building/coding. You can have an idea, but until you sit down to actually tease it apart and understand the tensions in that idea and how different audiences want different things, you don\'t really understand what you\'re making.',
+      'I’ve been thinking about why writing is so painfully slow. If I have some high-level understanding of a topic, I can talk effortlessly about it extemporaneously. But the moment I sit down to write something about it, it can take an agonizing hour to simply get a single paragraph',
+    ]);
+    const units = translations().map((translation) => translation.parentElement!);
+    expect(new Set(units).size).toBe(6);
+    expect(units.every((unit) => unit.matches('article [dir="auto"][lang]'))).toBe(true);
+    expect(getComputedStyle(showMore).display).not.toBe('none');
+
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+});
+
+describe('new X single-post pages', () => {
+  it('translates the live main post and reply once each and restores them exactly', async () => {
+    document.body.innerHTML = newXStatus;
+    const original = document.body.innerHTML;
+    const { translator, translate } = setup({ hostname: 'x.com' });
+
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(2));
+    expect(sentTexts(translate)).toEqual([
+      'Official X API v2 SDKs (XDKs) are now available for Java and C# (.NET), joining Python and TypeScript. Generated directly from our OpenAPI spec with built-in OAuth, pagination, and streaming. Docs & packages:',
+      'Official Java and C# SDKs will make the X API far more accessible.',
+    ]);
+
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+
+  it('collects a post added after toggle and keeps its mention and URL links', async () => {
+    const { translator, translate } = setup({ hostname: 'twitter.com' });
+    await translator.toggle();
+    document.body.innerHTML = '<article><div dir="auto" lang="en">Via <a href="/One">@One</a>: <a href="https://example.com">https://example.com</a></div></article>';
+    await vi.waitFor(() => expect(currentObserver()?.observed.size).toBe(1));
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+
+    expect(sentTexts(translate)).toEqual(['Via <a1>@One</a1>: <a2>https://example.com</a2>']);
+    expect([...translations()[0]!.querySelectorAll('a')].map((link) => link.getAttribute('href')))
+      .toEqual(['/One', 'https://example.com']);
   });
 });
 

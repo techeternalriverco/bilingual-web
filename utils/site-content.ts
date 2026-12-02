@@ -1,10 +1,18 @@
+const X_POST = 'article [dir="auto"][lang]';
+const X_UNITS = [
+  X_POST,
+  '[data-testid="tweetText"]',
+  '[data-testid="twitterArticleReadView"] [data-testid="twitter-article-title"]',
+  '[data-testid="twitterArticleReadView"] [data-testid="longformRichTextComponent"] [data-block="true"]:not(section)',
+].join(', ');
+
 /** Built-in page content rules; not settings and never stored. */
 const SITE_CONTENT = [
   {
     hosts: ['x.com', 'twitter.com'],
-    selector: '[data-testid="tweetText"], [data-testid="twitterArticleReadView"] [data-testid="twitter-article-title"], [data-testid="twitterArticleReadView"] [data-testid="longformRichTextComponent"] [data-block="true"]:not(section)',
-    unitSelector: '[data-testid="tweetText"], [data-testid="twitterArticleReadView"] [data-testid="twitter-article-title"], [data-testid="twitterArticleReadView"] [data-testid="longformRichTextComponent"] [data-block="true"]:not(section)',
-    excludedSelector: '[data-testid="tweet-text-show-more-link"]',
+    selector: X_UNITS,
+    unitSelector: X_UNITS,
+    excludedSelector: `${X_POST} button, [data-testid="tweet-text-show-more-link"]`,
     retranslateChangedText: true,
   },
 ];
