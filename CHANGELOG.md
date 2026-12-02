@@ -2,6 +2,14 @@
 
 All notable changes to this component, newest first. One release per delivered change; versions are MAJOR.MINOR.PATCH, and each entry says what users can see.
 
+## [0.9.0] - 2026-12-02
+
+### Changed
+
+- On X, a post with several paragraphs is translated paragraph by paragraph: in bilingual mode each paragraph is followed by its own translation, and translation-only mode shows one translation per paragraph. Links and @mentions keep working, "Show more" still expands the post, and the view follows the expanded text. Single-paragraph posts and X Articles look as before.
+
+Brief: Translate X Posts Paragraph by Paragraph
+
 ## [0.8.0] - 2026-12-02
 
 ### Added
