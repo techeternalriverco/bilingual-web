@@ -27,6 +27,8 @@ export function createPostCopy(paragraph: Paragraph, isExcluded: (element: Eleme
     return { element, text, items, hasOwnText };
   });
 
+  const hasFeedback = () => groups.some(({ element }) => element.childElementCount > 1);
+
   function remove() {
     copy.remove();
     post.removeAttribute(SEGMENTED_POST_ATTRIBUTE);
@@ -34,6 +36,7 @@ export function createPostCopy(paragraph: Paragraph, isExcluded: (element: Eleme
 
   return {
     groups,
+    hasFeedback,
     show() {
       if (copy.parentElement === post) return;
       // Insert before trailing excluded controls, without moving even whitespace nodes.
@@ -49,7 +52,7 @@ export function createPostCopy(paragraph: Paragraph, isExcluded: (element: Eleme
     },
     removeIfNoFeedback() {
       // Each group starts with just its original; any other child is visible feedback.
-      if (groups.every(({ element }) => element.childElementCount === 1)) remove();
+      if (!hasFeedback()) remove();
     },
     remove,
   };

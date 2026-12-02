@@ -4,9 +4,10 @@ import { segmentPostText } from './post-segments';
 describe('segmentPostText', () => {
   it('keeps a one-paragraph post and distinguishes marker-only segments', () => {
     expect(segmentPostText('Only one')).toEqual([{ text: 'Only one', hasOwnText: true }]);
-    expect(segmentPostText('<a1></a1>\n\n<e1/>\n \nText <e2/>')).toEqual([
+    expect(segmentPostText('<a1></a1>\n\n<e1/>\n \n👋 🕳️\n\nText <e2/>')).toEqual([
       { text: '<a1></a1>', hasOwnText: false },
       { text: '<e1/>', hasOwnText: false },
+      { text: '👋 🕳️', hasOwnText: false },
       { text: 'Text <e2/>', hasOwnText: true },
     ]);
   });

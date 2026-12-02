@@ -7,13 +7,14 @@ import {
   ERROR_ATTRIBUTE,
   EXCLUDED_SELECTOR,
   PENDING_ATTRIBUTE,
+  POST_COPY_ATTRIBUTE,
   paragraphAt,
   TRANSLATION_ATTRIBUTE,
   type Paragraph,
 } from './paragraph-collector';
 import { failureMessage, messages } from './messages';
 import { isInSkippedPageRegion } from './page-regions';
-import { createPostCopy } from './post-copy';
+import { createPostCopy, SEGMENTED_POST_ATTRIBUTE } from './post-copy';
 import { siteContentRules } from './site-content';
 import { createPageDisplay, type DisplayOptions } from './page-display';
 import {
@@ -99,6 +100,20 @@ interface TranslationTarget {
   text: string;
   items: Paragraph['items'];
   copy?: PostCopy;
+}
+
+function isInPostCopy(node: Node): boolean {
+  const element = node instanceof Element ? node : node.parentElement;
+  return !!element?.closest(`[${POST_COPY_ATTRIBUTE}]`);
+}
+
+function mayChangeUnit(record: MutationRecord): boolean {
+  if (isInPostCopy(record.target)) return false;
+  if (record.type === 'characterData') return true;
+  if ([...record.addedNodes, ...record.removedNodes].some((node) => !isInPostCopy(node))) return true;
+  // A copy removed by X can leave its originals hidden. Our own removals clear the mark.
+  return record.removedNodes.length > 0 && record.target instanceof Element &&
+    record.target.hasAttribute(SEGMENTED_POST_ATTRIBUTE);
 }
 
 /** Keep source metadata aligned with text across viewport waits, replies, and Retry. */
@@ -386,11 +401,17 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     // Session-scoped so hover-only translations follow expanded X posts too.
     const changes = contentRules?.retranslateChangedText ? new MutationObserver((records) => {
       if (ended) return;
+      const relevantChanges = records.filter(mayChangeUnit);
+      if (!relevantChanges.length) return;
       for (const [element, previous] of paragraphsByElement) {
         if (!element.closest(contentRules.selector) ||
-          !records.some((record) => element.contains(record.target))) continue;
+          !relevantChanges.some((record) => element.contains(record.target))) continue;
         const paragraph = paragraphAt(element, isSiteExcluded, contentRules.unitSelector);
-        if ((paragraph?.text ?? '') === (unitTextBaselines.get(element) ?? previous.text)) continue;
+        if ((paragraph?.text ?? '') === (unitTextBaselines.get(element) ?? previous.text)) {
+          const copy = postCopies.get(element);
+          if (copy?.hasFeedback()) copy.show();
+          continue;
+        }
         if (!paragraph) {
           discardParagraph(element);
           continue;
@@ -444,8 +465,19 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
           if (!entry.isIntersecting || stopped) continue;
           const element = entry.target;
           observer.unobserve(element);
-          const paragraph = paragraphsByElement.get(element);
-          if (paragraph) current.request(paragraph, targetLanguage, contentRules && !collectionRule ? 'fallback' : undefined);
+          const registered = paragraphsByElement.get(element);
+          if (!registered) continue;
+          let paragraph = registered;
+          if (collectionRule && element.matches(collectionRule.postSelector)) {
+            // X can expand a watched post before it enters the viewport for the first time.
+            const latest = paragraphAt(element, skip, collectionRule.unitSelector);
+            if (!latest) {
+              paragraphsByElement.delete(element);
+              continue;
+            }
+            if (latest.text !== registered.text) paragraph = latest;
+          }
+          current.request(paragraph, targetLanguage, contentRules && !collectionRule ? 'fallback' : undefined);
         }
       },
       { rootMargin: VIEWPORT_ROOT_MARGIN },
@@ -478,6 +510,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       const unitSelector = collectionRule?.unitSelector;
       for (const record of records) {
         for (const node of record.addedNodes) {
+          if (isInPostCopy(node)) continue;
           const root = node instanceof Element ? node : unitSelector ? node.parentElement : null;
           if (root) register(collectParagraphsIncludingRoot(root, skip, unitSelector));
         }

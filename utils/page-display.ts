@@ -41,6 +41,7 @@ const stylesheetText = (excludedSelector: string) => `
 }
 [${POST_COPY_ATTRIBUTE}] {
   white-space: pre-wrap !important;
+  user-select: text !important;
 }
 [${POST_COPY_ATTRIBUTE}] > span + span {
   margin-top: 1lh !important;

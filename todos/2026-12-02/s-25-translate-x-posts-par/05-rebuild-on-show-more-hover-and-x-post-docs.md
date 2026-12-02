@@ -1,4 +1,4 @@
-Status: ready_for_agent
+Status: completed
 # 05: Rebuild on "Show more", hover, and X post docs
 
 **What to build:** When X replaces a segmented post's text, as "Show more" does, the copy and the post attribute are removed and the post is re-collected and re-segmented from the new text, so one copy shows each new paragraph once with no stale or duplicated paragraph; unchanged segments come from the cache. The copy's own insertion and updates never trigger change detection. Hover over a multi-paragraph post (on the post text, not the copy) translates it through the same segmented path, and hover is no worse than 0.8.0. `docs/behavior.md` no longer states that an X post is always translated as one piece.
@@ -11,16 +11,18 @@ Follow the Spec's Implementation Decisions: Change detection, Hover, Restore, Do
 
 **Blocked by:** 02 (Bilingual copy for multi-paragraph X posts); 04 (Per-segment spinner, error and Retry): rebuild must discard per-segment pending timers, spinners, and errors.
 
-- [ ] Replacing the post's text in place (short text with a "Show more" button, then the full multi-paragraph text without it) rebuilds one copy from the new text, each new paragraph once, no stale paragraph.
-- [ ] A single-paragraph truncated post that expands into several paragraphs becomes segmented; a segmented post whose new text has one paragraph returns to 0.8.0 single translation.
-- [ ] Inserting, updating, and removing the copy never triggers a re-request (the `translate` stub call count stays put).
-- [ ] Re-segmented unchanged segments are served from the cache (no second request for their text).
-- [ ] Hover with the modifier over a multi-paragraph post's text produces the segmented copy; hover over the copy does nothing.
-- [ ] Restore after a rebuild leaves `body.innerHTML` byte-for-byte.
-- [ ] Existing changed-text and hover tests pass unchanged.
-- [ ] `docs/behavior.md` no longer says every X post is collected and translated as one paragraph (Site content's "collected as one paragraph" sentence and similar now name the segmented case); the doc sections above describe the new behaviour.
+- [x] Replacing the post's text in place (short text with a "Show more" button, then the full multi-paragraph text without it) rebuilds one copy from the new text, each new paragraph once, no stale paragraph.
+- [x] A single-paragraph truncated post that expands into several paragraphs becomes segmented; a segmented post whose new text has one paragraph returns to 0.8.0 single translation.
+- [x] Inserting, updating, and removing the copy never triggers a re-request (the `translate` stub call count stays put).
+- [x] Re-segmented unchanged segments are served from the cache (no second request for their text).
+- [x] Hover with the modifier over a multi-paragraph post's text produces the segmented copy; hover over the copy does nothing.
+- [x] Restore after a rebuild leaves `body.innerHTML` byte-for-byte.
+- [x] Existing changed-text and hover tests pass unchanged.
+- [x] `docs/behavior.md` no longer says every X post is collected and translated as one paragraph (Site content's "collected as one paragraph" sentence and similar now name the segmented case); the doc sections above describe the new behaviour.
 
 **Validation:**
 - `pnpm compile`: type check passes.
 - `pnpm test utils/page-translator.test.ts utils/translation-service.test.ts`: Show more rebuild, re-segmentation, no self-trigger, cache, hover, and restore tests pass.
 - `grep -n -i 'segment' docs/behavior.md`: the segmented X post behaviour appears in Site content, Dynamic content, Translation cache, and Hover translation.
+
+**Validation results:** `pnpm compile` and the page translator and translation service suites passed (388 tests). The segmenter and collector suites passed (51 tests). `grep` confirmed the updated behavior sections. The logged-in Ego lite walkthrough is deferred until after merge, as required by the Spec.

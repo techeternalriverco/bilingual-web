@@ -1,4 +1,5 @@
 import { comparableText } from './inline-translation';
+import { EMOJI } from './paragraph-collector';
 
 export interface PostSegment {
   text: string;
@@ -12,7 +13,10 @@ export function segmentPostText(text: string): PostSegment[] {
   let start = 0;
   function append(end: number) {
     const segment = text.slice(start, end).trim();
-    if (segment) segments.push({ text: segment, hasOwnText: comparableText(segment).length > 0 });
+    if (!segment) return;
+    const plain = comparableText(segment);
+    const hasOwnText = plain.length > 0 && !EMOJI.test(plain.replaceAll(' ', ''));
+    segments.push({ text: segment, hasOwnText });
   }
 
   for (const token of text.matchAll(/<(\/?)(a\d+)>|\n(?:[^\S\n]*\n)+/g)) {

@@ -36,7 +36,7 @@ export interface EmojiItem {
 
 export type InlineItem = LinkItem | EmojiItem;
 
-const EMOJI = /^(?:\p{RGI_Emoji}|\p{Extended_Pictographic})+$/v;
+export const EMOJI = /^(?:\p{RGI_Emoji}|\p{Extended_Pictographic})+$/v;
 
 function unmarkedText(text: string, items: InlineItem[]): string {
   return text.replace(/<\/?a\d+>/g, '').replace(/<e(\d+)\/>/g, (_marker, id: string) => {

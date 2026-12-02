@@ -1,3 +1,4 @@
+import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { createPageTranslator } from './page-translator';
 import { ERROR_ATTRIBUTE, PENDING_ATTRIBUTE, POST_COPY_ATTRIBUTE, TRANSLATION_ATTRIBUTE } from './paragraph-collector';
@@ -6,6 +7,7 @@ import {
   type TranslateRequest,
   type TranslateResponse,
 } from './translation-service';
+import { createIndexedDbTranslationCache } from './translation-cache';
 import type { LanguageDetector } from './language-check';
 import { TranslationFailure } from './translation-failure';
 import { browser } from 'wxt/browser';
@@ -557,6 +559,22 @@ describe('segmented X posts', () => {
     ].map((start) => expect.stringContaining(start)));
   });
 
+  it('keeps paragraph alignment when a reply drops a blank line inside a link label', async () => {
+    document.body.innerHTML = '<div data-testid="tweetText" style="white-space: pre-wrap"><span>Read <a href="/article">this\n\narticle</a> first.\n\nRead the notes next.</span></div>';
+    const translate = echoService().mockImplementation(({ paragraphs }) => Promise.resolve(Object.fromEntries(
+      paragraphs.map(({ id, text }) => [id, text.replaceAll('\n\n', ' ').replace('Read', 'Open')]),
+    )));
+    const { translator } = setup({ hostname: 'x.com', translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(2));
+    expect(sentTexts(translate)).toEqual(['Read <a1>this\n\narticle</a1> first.', 'Read the notes next.']);
+    expect(translations().map((reply) => [reply.previousElementSibling?.textContent, reply.textContent])).toEqual([
+      ['Read this\n\narticle first.', 'Open this article first.'],
+      ['Read the notes next.', 'Open the notes next.'],
+    ]);
+  });
+
   it('keeps original nodes untouched and shows usable links, emoji, and Show more', async () => {
     document.body.innerHTML = `<article><div dir="auto" lang="en" style="white-space: pre-wrap"><span>Look at <a href="/friend" style="color: rgb(25, 100, 200)">@friend</a>
 then say hello <img src="/smile.png" alt="😀">
@@ -816,6 +834,148 @@ Second post line</span> <a data-testid="tweet-text-show-more-link">Show more</a>
     await translator.toggle();
     await vi.advanceTimersByTimeAsync(100);
     expect(document.body.innerHTML).toBe(before);
+  });
+});
+
+describe('segmented X post updates', () => {
+  it('uses the segmented path on hover and keeps the copy selectable without hover requests', async () => {
+    document.body.innerHTML = '<article style="user-select: none"><div dir="auto" lang="en" style="white-space: pre-wrap"><span>Hover first\n\nHover second</span></div></article>';
+    const post = document.querySelector('[lang]')!;
+    const { translator, translate } = setup({ hostname: 'x.com' });
+    await translator.ready;
+    movePointer(post.firstElementChild!, 'shift');
+    await vi.waitFor(() => expect(translations().map((reply) => reply.textContent)).toEqual(['[zh] Hover first', '[zh] Hover second']));
+    expect(translator.getState()).toBe('original');
+
+    const copy = post.querySelector(`[${POST_COPY_ATTRIBUTE}]`)!;
+    expect(getComputedStyle(copy).userSelect).toBe('text');
+    movePointer(copy.firstElementChild!, 'shift');
+    await translator.toggle();
+    scrollAllIntoView();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(sentTexts(translate)).toEqual(['Hover first', 'Hover second']);
+    expect(post.querySelector(`[${POST_COPY_ATTRIBUTE}]`)).toBe(copy);
+  });
+
+  it('rebuilds the copy after Show more, reuses cached segments, and handles a later single paragraph', async () => {
+    document.body.innerHTML = '<article><div dir="auto" lang="en" style="white-space: pre-wrap"><span>First line\n\nShort excerpt</span> <button>Show more</button></div></article>';
+    const post = document.querySelector('[lang]')!;
+    const button = post.querySelector('button')!;
+    const lastMarkup = '<span>A single paragraph now</span>';
+    button.addEventListener('click', () => {
+      post.innerHTML = '<span>First line\n\nExpanded excerpt\n\nLast line</span>';
+    });
+    const service = createTranslationService({
+      getSettings: async () => ({ ...STORED_DEFAULTS, apiKey: 'sk-or-123' }),
+      cache: createIndexedDbTranslationCache({ indexedDB: new IDBFactory() }),
+    });
+    const completion = (texts: string[]) => new Response(JSON.stringify({
+      choices: [{ message: { content: JSON.stringify(texts) } }],
+    }), { status: 200 });
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>()
+      .mockResolvedValueOnce(completion(['第一段', '摘要']))
+      .mockResolvedValueOnce(completion(['展開', '最後一段']))
+      .mockResolvedValueOnce(completion(['單一段落']));
+    vi.stubGlobal('fetch', fetchMock);
+    const translate = vi.fn((request: TranslateRequest) => service.translate(request));
+    const { translator, changeSettings } = setup({ hostname: 'x.com', translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations().map((reply) => reply.textContent)).toEqual(['第一段', '摘要']));
+    const originalCopy = post.querySelector(`[${POST_COPY_ATTRIBUTE}]`)!;
+
+    button.click();
+    await vi.waitFor(() => expect(translations().map((reply) => reply.textContent)).toEqual(['第一段', '展開', '最後一段']));
+    const copies = post.querySelectorAll(`[${POST_COPY_ATTRIBUTE}]`);
+    expect(originalCopy.isConnected).toBe(false);
+    expect(copies).toHaveLength(1);
+    expect(translations().map((reply) => reply.previousElementSibling?.textContent)).toEqual([
+      'First line', 'Expanded excerpt', 'Last line',
+    ]);
+    const prompt = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body)).messages.at(-1).content as string;
+    expect(prompt).toContain('"Expanded excerpt"');
+    expect(prompt).toContain('"Last line"');
+    expect(prompt).not.toContain('"First line"');
+
+    changeSettings({ displayMode: 'translationOnly' });
+    movePointer(copies[0]!, 'shift');
+    expect(sentTexts(translate)).toEqual(['First line', 'Short excerpt', 'First line', 'Expanded excerpt', 'Last line']);
+    post.innerHTML = lastMarkup;
+    await vi.waitFor(() => expect(translations().map((reply) => reply.textContent)).toEqual(['單一段落']));
+    expect(post.querySelector(`[${POST_COPY_ATTRIBUTE}]`)).toBeNull();
+    expect(post.hasAttribute(SEGMENTED_POST_ATTRIBUTE)).toBe(false);
+    expect(translations()[0]!.parentElement).toBe(post);
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(`<article><div dir="auto" lang="en" style="white-space: pre-wrap">${lastMarkup}</div></article>`);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('discards each pending spinner and late reply when X expands the post', async () => {
+    vi.useFakeTimers();
+    try {
+      document.body.innerHTML = '<div data-testid="tweetText" style="white-space: pre-wrap"><span>Old first\n\nOld second</span></div>';
+      const post = document.body.firstElementChild!;
+      const translate = echoService().mockImplementationOnce(({ paragraphs }) =>
+        new Promise((resolve) => setTimeout(() => resolve(Object.fromEntries(
+          paragraphs.map(({ id }) => [id, 'Stale reply']),
+        )), 700)),
+      );
+      const { translator } = setup({ hostname: 'x.com', translate });
+      await translator.toggle();
+      scrollAllIntoView();
+      await vi.advanceTimersByTimeAsync(300);
+      expect(post.querySelectorAll(`[${PENDING_ATTRIBUTE}]`)).toHaveLength(2);
+
+      post.firstElementChild!.textContent = 'New first\n\nNew second';
+      await vi.advanceTimersByTimeAsync(100);
+      expect(post.querySelector(`[${PENDING_ATTRIBUTE}]`)).toBeNull();
+      expect(translations().map((reply) => reply.textContent)).toEqual(['[zh] New first', '[zh] New second']);
+      await vi.advanceTimersByTimeAsync(700);
+      expect(translations().map((reply) => reply.textContent)).toEqual(['[zh] New first', '[zh] New second']);
+      expect(post.querySelectorAll(`[${POST_COPY_ATTRIBUTE}]`)).toHaveLength(1);
+      expect(translate).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the copy visible without a new request when X re-renders the same text', async () => {
+    const original = '<span>First line\n\nSecond line</span>';
+    document.body.innerHTML = `<div data-testid="tweetText" style="white-space: pre-wrap">${original}</div>`;
+    const post = document.body.firstElementChild!;
+    const { translator, translate } = setup({ hostname: 'x.com' });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(2));
+    post.innerHTML = original;
+    await vi.waitFor(() => expect(translations().map((reply) => reply.textContent)).toEqual(['[zh] First line', '[zh] Second line']));
+    expect(translate).toHaveBeenCalledOnce();
+    await translator.toggle();
+    expect(post.innerHTML).toBe(original);
+  });
+
+  it.each(['before viewport entry', 'after its first translation'] as const)('segments a single-paragraph post expanded %s', async (timing) => {
+    document.body.innerHTML = '<article><div dir="auto" lang="en" style="white-space: pre-wrap"><span>Old excerpt</span> <button>Show more</button></div></article>';
+    const post = document.querySelector('[lang]')!;
+    const { translator, translate } = setup({ hostname: 'x.com' });
+    await translator.toggle();
+    const alreadyTranslated = timing === 'after its first translation';
+    if (alreadyTranslated) {
+      scrollAllIntoView();
+      await vi.waitFor(() => expect(translations().map((reply) => reply.textContent)).toEqual(['[zh] Old excerpt']));
+    }
+
+    post.innerHTML = '<span>Full first paragraph\n\nFull second paragraph</span>';
+    if (!alreadyTranslated) {
+      await new Promise((resolve) => setTimeout(resolve, 0)); // Let X's mutation settle while offscreen.
+      expect(translate).not.toHaveBeenCalled();
+      scrollAllIntoView();
+    }
+    await vi.waitFor(() => expect(translations()).toHaveLength(2));
+    expect(sentTexts(translate)).toEqual([
+      ...(alreadyTranslated ? ['Old excerpt'] : []), 'Full first paragraph', 'Full second paragraph',
+    ]);
+    expect(translations().map((reply) => reply.textContent)).toEqual(['[zh] Full first paragraph', '[zh] Full second paragraph']);
   });
 });
 
