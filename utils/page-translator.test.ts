@@ -1549,6 +1549,128 @@ describe('site content', () => {
   );
 });
 
+describe('X page collection fallback', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it.each(['toggle', 'always'] as const)('waits five seconds, then translates generic paragraphs using the original regions (%s)', async (start) => {
+    document.body.innerHTML = '<header><p>Header links</p></header><main><p>Readable article text</p></main>';
+    const original = document.body.innerHTML;
+    const { translator, translate, changeSettings } = setup({
+      hostname: 'x.com',
+      settings: start === 'always' ? { ...withKey, siteRules: { 'x.com': 'always' } } : withKey,
+    });
+
+    if (start === 'always') await translator.ready;
+    else await translator.toggle();
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(currentObserver()?.observed.size).toBe(0);
+    expect(translate).not.toHaveBeenCalled();
+    changeSettings({ translateRegions: { ...withKey.translateRegions, header: true } });
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(translate).not.toHaveBeenCalled();
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(sentTexts(translate)).toEqual(['Readable article text']);
+    expect(translations()).toHaveLength(1);
+
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+
+  it('does not switch if an X unit was present at toggle, even without text', async () => {
+    document.body.innerHTML = '<article><div dir="auto" lang="en"></div><p>Generic text</p></article>';
+    const { translator, translate } = setup({ hostname: 'x.com' });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(translate).not.toHaveBeenCalled();
+
+    document.querySelector('article > div')!.append('Late post text');
+    await vi.advanceTimersByTimeAsync(0);
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(sentTexts(translate)).toEqual(['Late post text']);
+  });
+
+  it.each(['insertion', 'attribute change'] as const)('remembers an X match before the deadline even after its removal (%s)', async (appearance) => {
+    const { translator, translate } = setup({ hostname: 'x.com' });
+    await translator.toggle();
+    await vi.advanceTimersByTimeAsync(4_000);
+    const language = appearance === 'insertion' ? ' lang="en"' : '';
+    document.body.innerHTML = `<article><div dir="auto"${language}>Transient post</div><p>Generic text</p></article>`;
+    const post = document.querySelector('article > div')!;
+    if (appearance === 'attribute change') {
+      await vi.advanceTimersByTimeAsync(0);
+      post.setAttribute('lang', 'en');
+    }
+    await vi.advanceTimersByTimeAsync(0);
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(sentTexts(translate)).toEqual(['Transient post']);
+
+    post.remove();
+    await vi.advanceTimersByTimeAsync(1_000);
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(sentTexts(translate)).toEqual(['Transient post']);
+  });
+
+  it('keeps using generic own-text collection when X units appear after the switch', async () => {
+    const { translator, translate } = setup({ hostname: 'x.com' });
+    await translator.toggle();
+    await vi.advanceTimersByTimeAsync(5_000);
+    document.body.innerHTML = '<article><div dir="auto" lang="en">Post body <div>Nested paragraph</div></div><p>Other article text</p></article><nav><p>Navigation label</p></nav>';
+    const original = document.body.innerHTML;
+    await vi.advanceTimersByTimeAsync(0);
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(sentTexts(translate)).toEqual(['Post body', 'Nested paragraph', 'Other article text']);
+    expect(translations()).toHaveLength(3);
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+
+  it('still re-translates a genuine X text edit after a generic collection', async () => {
+    const { translator, translate } = setup({ hostname: 'x.com' });
+    await translator.toggle();
+    await vi.advanceTimersByTimeAsync(5_000);
+    document.body.innerHTML = '<article><div dir="auto" lang="en">Short post <div>Nested details</div></div></article>';
+    const post = document.querySelector('article > div')!;
+    await vi.advanceTimersByTimeAsync(0);
+    intersect(post);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(sentTexts(translate)).toEqual(['Short post']);
+
+    post.firstChild!.nodeValue = 'Edited post ';
+    await vi.advanceTimersByTimeAsync(500);
+    expect(sentTexts(translate)).toEqual(['Short post', 'Edited post Nested details']);
+    expect(translations().map((translation) => translation.textContent)).toEqual(['[zh] Edited post Nested details']);
+  });
+
+  it('cancels a pending switch on restore and starts the next run with the X rule', async () => {
+    document.body.innerHTML = '<main><p>Generic text</p></main>';
+    const { translator, translate } = setup({ hostname: 'x.com' });
+    await translator.toggle();
+    await vi.advanceTimersByTimeAsync(1_000);
+    await translator.toggle();
+    await vi.advanceTimersByTimeAsync(5_000);
+    scrollAllIntoView();
+    expect(translate).not.toHaveBeenCalled();
+    expect(translations()).toHaveLength(0);
+
+    document.body.insertAdjacentHTML('beforeend', '<article><div dir="auto" lang="en">New post</div></article>');
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(5_100);
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(sentTexts(translate)).toEqual(['New post']);
+  });
+});
+
 describe('changed X post text', () => {
   it.each(['bilingual', 'translationOnly'] as const)('restores expanded host markup exactly and stops observing (%s)', async (displayMode) => {
     document.body.innerHTML = '<div data-testid="tweetText">Short <em>post</em></div>';

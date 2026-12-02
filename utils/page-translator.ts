@@ -57,6 +57,9 @@ export interface PageTranslator {
 /** Read ahead one viewport height below and 200 px above the visible area. */
 export const VIEWPORT_ROOT_MARGIN = '200px 0px 100% 0px';
 
+/** Give X's client-rendered content time to appear before trying generic collection. */
+const SITE_CONTENT_GRACE_MS = 5_000;
+
 /** Each hover modifier's `KeyboardEvent.key`, and whether a pointer event has it held. */
 const MODIFIERS: Record<HoverModifier, { key: string; isHeld: (event: MouseEvent) => boolean }> = {
   shift: { key: 'Shift', isHeld: (event) => event.shiftKey },
@@ -74,7 +77,7 @@ const EDITABLE_SELECTOR = 'input, textarea, select, [contenteditable]:not([conte
  */
 interface Session {
   /** Sends `paragraph` unless it was already requested or is in the target language. */
-  request(paragraph: Paragraph, targetLanguage: string): void;
+  request(paragraph: Paragraph, targetLanguage: string, fromFallback?: boolean): void;
   /** Starts the display mode and style; later calls keep the first start. */
   startDisplay(options: DisplayOptions): void;
   /** Applies changed display settings to the translations shown, if any. */
@@ -152,6 +155,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     // Ids live only in this Map, never in the DOM, so restore leaves the markup unchanged.
     const elements = new Map<string, Element>();
     const paragraphsByElement = new Map<Element, Paragraph>();
+    const fallbackXText = new Map<Element, string>();
     const targetLanguages = new Map<Element, string>();
     const generations = new Map<Element, number>();
     const shownTranslations = new Map<Element, Element>();
@@ -299,10 +303,15 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       display.start(options);
     }
 
-    async function request(paragraph: Paragraph, targetLanguage: string) {
+    async function request(paragraph: Paragraph, targetLanguage: string, fromFallback = false) {
       const { element, plainText } = paragraph;
       if (paragraphsByElement.has(element)) return;
       paragraphsByElement.set(element, snapshotParagraph(paragraph));
+      if (fromFallback && contentRules?.retranslateChangedText && element.closest(contentRules.selector)) {
+        // Generic own text may differ from X unit text even without a host edit. Compare the
+        // same interpretation so our own insertions do not trigger an X re-translation.
+        fallbackXText.set(element, paragraphAt(element, isSiteExcluded, contentRules.unitSelector)?.text ?? '');
+      }
       targetLanguages.set(element, targetLanguage);
       const generation = (generations.get(element) ?? 0) + 1;
       generations.set(element, generation);
@@ -320,7 +329,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
         if (!element.closest(contentRules.selector) ||
           !records.some((record) => element.contains(record.target))) continue;
         const paragraph = paragraphAt(element, isSiteExcluded, contentRules?.unitSelector);
-        if ((paragraph?.text ?? '') === previous.text) continue;
+        if ((paragraph?.text ?? '') === (fallbackXText.get(element) ?? previous.text)) continue;
         clearPending(element);
         clearError(element);
         const translation = shownTranslations.get(element);
@@ -334,6 +343,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
           if (requested === element) elements.delete(id);
         }
         paragraphsByElement.delete(element);
+        fallbackXText.delete(element);
         if (paragraph) void request(paragraph, targetLanguages.get(element)!);
       }
     }) : undefined;
@@ -363,10 +373,11 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
   function startPageRun(current: Session, targetLanguage: string, regions: PageSettings['translateRegions']): PageRun {
     let stopped = false;
     const paragraphsByElement = new Map<Element, Paragraph>();
-    const contentSelector = contentRules?.selector;
-    const skip = contentSelector
-      ? (element: Element) => !element.closest(contentSelector) || isSiteExcluded(element)
-      : (element: Element) => isInSkippedPageRegion(element, regions);
+    let collectionRule = contentRules;
+    let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
+    const skip = (element: Element) => collectionRule
+      ? !element.closest(collectionRule.selector) || isSiteExcluded(element)
+      : isInSkippedPageRegion(element, regions);
 
     const observer = new IntersectionObserver(
       (entries) => {
@@ -375,7 +386,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
           const element = entry.target;
           observer.unobserve(element);
           const paragraph = paragraphsByElement.get(element);
-          if (paragraph) current.request(paragraph, targetLanguage);
+          if (paragraph) current.request(paragraph, targetLanguage, !!contentRules && !collectionRule);
         }
       },
       { rootMargin: VIEWPORT_ROOT_MARGIN },
@@ -389,23 +400,53 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       }
     }
 
-    register(collectParagraphs(document.body, skip, contentRules?.unitSelector));
+    function registerPage() {
+      register(collectParagraphs(document.body, skip, collectionRule?.unitSelector));
+    }
 
-    // Content added later (infinite scroll, SPA navigation) is collected by the same rules.
+    // Check for a selector match, not a collected paragraph: even an empty unit keeps the X rule.
+    const hasSiteMatch = () => !!collectionRule && !!document.body.querySelector(collectionRule.selector);
+    const addedContent = { childList: true, subtree: true };
     const mutations = new MutationObserver((records) => {
       if (stopped) return;
+      if (fallbackTimer !== undefined) {
+        if (!hasSiteMatch()) return;
+        finishWaiting();
+        registerPage();
+        return;
+      }
+      // Infinite scroll and SPA content use whichever collection rule this run settled on.
+      const unitSelector = collectionRule?.unitSelector;
       for (const record of records) {
         for (const node of record.addedNodes) {
-          const root = node instanceof Element ? node : contentRules?.unitSelector ? node.parentElement : null;
-          if (root) register(collectParagraphsIncludingRoot(root, skip, contentRules?.unitSelector));
+          const root = node instanceof Element ? node : unitSelector ? node.parentElement : null;
+          if (root) register(collectParagraphsIncludingRoot(root, skip, unitSelector));
         }
       }
     });
-    mutations.observe(document.body, { childList: true, subtree: true });
+    function finishWaiting() {
+      clearTimeout(fallbackTimer);
+      fallbackTimer = undefined;
+      mutations.observe(document.body, addedContent);
+    }
+
+    if (collectionRule && !hasSiteMatch()) {
+      // A client-rendered element can gain the matching attributes without being inserted again.
+      mutations.observe(document.body, { ...addedContent, attributes: true });
+      fallbackTimer = setTimeout(() => {
+        finishWaiting();
+        if (!hasSiteMatch()) collectionRule = undefined;
+        registerPage();
+      }, SITE_CONTENT_GRACE_MS);
+    } else {
+      registerPage();
+      mutations.observe(document.body, addedContent);
+    }
 
     return {
       stop() {
         stopped = true;
+        clearTimeout(fallbackTimer);
         mutations.disconnect();
         observer.disconnect();
       },
