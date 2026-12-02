@@ -3,6 +3,7 @@ import { POST_COPY_ATTRIBUTE, type Paragraph } from './paragraph-collector';
 import { segmentPostText } from './post-segments';
 
 export const SEGMENTED_POST_ATTRIBUTE = 'data-bilingual-web-segmented-post';
+export const POST_SEGMENT_ORIGINAL_ATTRIBUTE = 'data-bilingual-web-segment-original';
 
 export function createPostCopy(paragraph: Paragraph, isExcluded: (element: Element) => boolean) {
   const post = paragraph.element;
@@ -19,6 +20,7 @@ export function createPostCopy(paragraph: Paragraph, isExcluded: (element: Eleme
     const items = paragraph.items.filter(({ kind, id }) => text.includes(kind === 'link' ? `<a${id}>` : `<e${id}/>`));
     const element = document.createElement('span');
     const original = document.createElement('span');
+    original.setAttribute(POST_SEGMENT_ORIGINAL_ATTRIBUTE, '');
     original.append(buildInlineTranslation(document, text, items));
     element.append(original);
     copy.append(element);

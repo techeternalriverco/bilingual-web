@@ -608,6 +608,73 @@ Another paragraph with <a href="/tag">#tag</a>.</span> <button>Show more</button
     expectUntouchedOriginal();
   });
 
+  it('switches to translation-only live and preserves segments without a translation', async () => {
+    document.body.innerHTML = `<div data-testid="tweetText" style="white-space: pre-wrap"><span>First line
+
+<a href="https://example.com">example.com</a>
+
+<img src="/smile.png" alt="😀">
+
+Last line</span> <a data-testid="tweet-text-show-more-link">Show more</a></div>`;
+    const before = document.body.innerHTML;
+    const post = document.body.firstElementChild!;
+    const { translator, translate, changeSettings } = setup({ hostname: 'x.com' });
+    translate.mockImplementation(async ({ paragraphs }) => Object.fromEntries(paragraphs.map(({ id, text }) =>
+      [id, text.startsWith('<a') ? text : `[zh] ${text}`],
+    )));
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(2));
+
+    const copy = post.querySelector(`[${POST_COPY_ATTRIBUTE}]`)!;
+    const originals = [...copy.children].map((group) => group.firstElementChild!);
+    const visibleOriginals = () => originals.filter((element) => getComputedStyle(element).display !== 'none');
+    expect(visibleOriginals()).toEqual(originals);
+
+    changeSettings({ displayMode: 'translationOnly' });
+    expect(visibleOriginals()).toEqual([originals[1], originals[2]]);
+    expect(visibleOriginals()[0]!.querySelector('a')?.href).toBe('https://example.com/');
+    expect(visibleOriginals()[1]!.querySelector('img')?.alt).toBe('😀');
+    expect(sentTexts(translate)).toEqual(['First line', '<a1>example.com</a1>', 'Last line']);
+    expect(translations().map((element) => element.textContent)).toEqual(['[zh] First line', '[zh] Last line']);
+    expect(translations().every((element) => getComputedStyle(element).display !== 'none')).toBe(true);
+    expect(getComputedStyle(post.firstElementChild!).display).toBe('none');
+    expect(getComputedStyle(post.lastElementChild!).display).not.toBe('none');
+
+    changeSettings({ displayMode: 'bilingual' });
+    expect(visibleOriginals()).toEqual(originals);
+    changeSettings({ displayMode: 'translationOnly' });
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(before);
+  });
+
+  it('applies one line of spacing in the right places and updates every translation style live', async () => {
+    document.body.innerHTML = `<article><div dir="auto" lang="en" style="white-space: pre-wrap; line-height: 24px"><span>First part
+
+Second part</span></div></article>`;
+    const { translator, changeSettings } = setup({ hostname: 'x.com' });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(2));
+
+    const replies = translations();
+    const secondGroup = replies[1]!.parentElement!;
+    const spacing = () => replies.map((element) => getComputedStyle(element).marginTop);
+    expect(getComputedStyle(secondGroup).marginTop).toBe('24px');
+    expect(spacing()).toEqual(['24px', '24px']);
+
+    changeSettings({ displayMode: 'translationOnly', translationStyle: 'grey' });
+    expect(getComputedStyle(secondGroup).marginTop).toBe('24px');
+    expect(spacing()).toEqual(['0px', '0px']);
+    expect(replies.map((element) => getComputedStyle(element).color)).toEqual(['rgb(128, 128, 128)', 'rgb(128, 128, 128)']);
+
+    changeSettings({ displayMode: 'bilingual', translationStyle: 'dashedUnderline' });
+    expect(spacing()).toEqual(['24px', '24px']);
+    expect(replies.map((element) => getComputedStyle(element).textDecoration)).toEqual(['underline dashed', 'underline dashed']);
+    changeSettings({ translationStyle: 'none' });
+    expect(replies.every((element) => getComputedStyle(element).textDecoration !== 'underline dashed')).toBe(true);
+  });
+
   it.each([
     ['single paragraph', '<span>One paragraph</span>', ['One paragraph'], true],
     ['bare original text', 'Bare first line\n\n<span>Another line</span>', ['Bare first line\n\nAnother line'], true],
