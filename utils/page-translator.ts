@@ -235,7 +235,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       }
     }
 
-    function startPending(paragraph: Element) {
+    function startPending({ element: paragraph, copy }: TranslationTarget) {
       pendingTimers.set(paragraph, setTimeout(() => {
         pendingTimers.delete(paragraph);
         clearError(paragraph);
@@ -246,23 +246,25 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
         paragraph.append(spinner);
         inserted.add(spinner);
         shownPending.set(paragraph, spinner);
+        copy?.show();
       }, 300));
     }
 
     function showError(target: TranslationTarget, failure: Failure) {
-      if (target.copy) return;
-      const { element } = target;
+      const { element, copy } = target;
       clearPending(element);
       clearError(element);
-      shownErrors.set(element, insertError(element, failure, () => {
-        if (!ended) send(target);
-      }));
+      const error = insertError(element, failure, () => {
+        if (!ended && shownErrors.get(element) === error) send(target);
+      });
+      shownErrors.set(element, error);
+      copy?.show();
     }
 
     function send(target: TranslationTarget) {
       const id = String(nextId++);
       requests.set(id, target);
-      if (!target.copy) startPending(target.element);
+      startPending(target);
       batcher.add({ id, text: target.text });
     }
 
@@ -299,6 +301,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
         clearError(element);
         if (comparableText(text) === comparableText(target.text)) {
           clearPending(element);
+          target.copy?.removeIfNoFeedback();
           continue;
         }
         insertTranslation(target, text);

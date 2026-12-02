@@ -45,7 +45,7 @@ const stylesheetText = (excludedSelector: string) => `
 [${POST_COPY_ATTRIBUTE}] > span + span {
   margin-top: 1lh !important;
 }
-html[${MODE_ATTRIBUTE}="translationOnly"] [${POST_COPY_ATTRIBUTE}] > :has(> [${TRANSLATION_ATTRIBUTE}]) > [${POST_SEGMENT_ORIGINAL_ATTRIBUTE}] {
+html[${MODE_ATTRIBUTE}="translationOnly"] [${POST_COPY_ATTRIBUTE}] > :has(> :is([${TRANSLATION_ATTRIBUTE}], [${PENDING_ATTRIBUTE}], [${ERROR_ATTRIBUTE}])) > [${POST_SEGMENT_ORIGINAL_ATTRIBUTE}] {
   display: none !important;
 }
 [${TRANSLATION_ATTRIBUTE}] {

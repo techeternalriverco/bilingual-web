@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { createPageTranslator } from './page-translator';
-import { ERROR_ATTRIBUTE, POST_COPY_ATTRIBUTE, TRANSLATION_ATTRIBUTE } from './paragraph-collector';
+import { ERROR_ATTRIBUTE, PENDING_ATTRIBUTE, POST_COPY_ATTRIBUTE, TRANSLATION_ATTRIBUTE } from './paragraph-collector';
 import {
   createTranslationService,
   type TranslateRequest,
@@ -704,6 +704,118 @@ Second part</span></div></article>`;
     } else {
       expect(document.body.innerHTML).toBe(before);
     }
+  });
+});
+
+describe('segmented X post feedback', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('shows a spinner under each waiting segment after 300 ms and replaces them with replies', async () => {
+    document.body.innerHTML = `<div data-testid="tweetText" style="white-space: pre-wrap"><span>First post line
+
+Second post line</span> <a data-testid="tweet-text-show-more-link">Show more</a></div>`;
+    const before = document.body.innerHTML;
+    const translate = vi.fn((request: TranslateRequest) =>
+      new Promise<TranslateResponse>((resolve) => {
+        setTimeout(() => resolve(Object.fromEntries(request.paragraphs.map(({ id, text }) => [id, `[zh] ${text}`]))), 300);
+      }),
+    );
+    const { translator, changeSettings } = setup({ hostname: 'x.com', translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(299);
+    expect(document.body.innerHTML).toBe(before);
+    await vi.advanceTimersByTimeAsync(1);
+
+    const spinners = [...document.querySelectorAll(`[${PENDING_ATTRIBUTE}]`)];
+    const originals = spinners.map((spinner) => spinner.previousElementSibling!);
+    expect(originals.map((original) => original.textContent)).toEqual(['First post line', 'Second post line']);
+    expect(originals.every((original) => getComputedStyle(original).display !== 'none')).toBe(true);
+    changeSettings({ displayMode: 'translationOnly' });
+    expect(originals.every((original) => getComputedStyle(original).display === 'none')).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(100);
+    expect(document.querySelector(`[${PENDING_ATTRIBUTE}]`)).toBeNull();
+    expect(translations().map((reply) => reply.textContent)).toEqual(['[zh] First post line', '[zh] Second post line']);
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(before);
+  });
+
+  it.each(['missing reply', 'failed batch'] as const)('shows local errors and retries only the clicked segment after a %s', async (kind) => {
+    document.body.innerHTML = '<article><div dir="auto" lang="en" style="white-space: pre-wrap"><span>First line\n\nSecond line</span></div></article>';
+    const before = document.body.innerHTML;
+    const translate = echoService();
+    if (kind === 'failed batch') {
+      translate.mockRejectedValueOnce(new TranslationFailure({ type: 'network' }));
+    } else {
+      translate.mockImplementationOnce(async ({ paragraphs }) => ({
+        [paragraphs[0]!.id]: '[zh] First line',
+      }));
+    }
+    const { translator } = setup({ hostname: 'x.com', translate, settings: { ...withKey, displayMode: 'translationOnly' } });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(translations().map((reply) => reply.textContent)).toEqual(kind === 'failed batch' ? [] : ['[zh] First line']);
+    expect(errors().map((error) => error.previousElementSibling?.textContent)).toEqual(
+      kind === 'failed batch' ? ['First line', 'Second line'] : ['Second line'],
+    );
+    const error = errors().at(-1)!;
+    expect(getComputedStyle(error.previousElementSibling!).display).toBe('none');
+    const retry = error.querySelector('button')!;
+    retry.click();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(sentTexts(translate)).toEqual(['First line', 'Second line', 'Second line']);
+    expect(translations().map((reply) => reply.textContent)).toEqual(
+      kind === 'failed batch' ? ['[zh] Second line'] : ['[zh] First line', '[zh] Second line'],
+    );
+    expect(errors()).toHaveLength(kind === 'failed batch' ? 1 : 0);
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(before);
+  });
+
+  it.each(['initial request', 'Retry'] as const)('removes a copy when all results are unchanged after a slow %s', async (path) => {
+    document.body.innerHTML = '<article><div dir="auto" lang="en" style="white-space: pre-wrap"><span>First line\n\nSecond line</span></div></article>';
+    const before = document.body.innerHTML;
+    const post = document.querySelector('[lang]')!;
+    const translate = vi.fn((request: TranslateRequest) => new Promise<TranslateResponse>((resolve) => {
+      setTimeout(() => resolve(Object.fromEntries(request.paragraphs.map(({ id, text }) => [id, text]))), 300);
+    }));
+    if (path === 'Retry') translate.mockRejectedValueOnce(new TranslationFailure({ type: 'network' }));
+    const { translator } = setup({ hostname: 'x.com', translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    if (path === 'Retry') {
+      await vi.advanceTimersByTimeAsync(100);
+      for (const error of errors()) error.querySelector('button')!.click();
+    }
+
+    await vi.advanceTimersByTimeAsync(300);
+    expect(document.querySelectorAll(`[${PENDING_ATTRIBUTE}]`)).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(document.body.innerHTML).toBe(before);
+
+    movePointer(post.firstElementChild!, 'shift');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(translate).toHaveBeenCalledTimes(path === 'Retry' ? 2 : 1);
+    expect(document.body.innerHTML).toBe(before);
+  });
+
+  it('restores the original while segment spinners are visible and ignores late results', async () => {
+    document.body.innerHTML = '<div data-testid="tweetText" style="white-space: pre-wrap"><span>First line\n\nSecond line</span></div>';
+    const before = document.body.innerHTML;
+    const translate = vi.fn((request: TranslateRequest) => new Promise<TranslateResponse>((resolve) => {
+      setTimeout(() => resolve(Object.fromEntries(request.paragraphs.map(({ id, text }) => [id, `[zh] ${text}`]))), 300);
+    }));
+    const { translator } = setup({ hostname: 'x.com', translate });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(document.querySelectorAll(`[${PENDING_ATTRIBUTE}]`)).toHaveLength(2);
+    await translator.toggle();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(document.body.innerHTML).toBe(before);
   });
 });
 

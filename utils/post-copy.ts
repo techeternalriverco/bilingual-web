@@ -27,6 +27,11 @@ export function createPostCopy(paragraph: Paragraph, isExcluded: (element: Eleme
     return { element, text, items, hasOwnText };
   });
 
+  function remove() {
+    copy.remove();
+    post.removeAttribute(SEGMENTED_POST_ATTRIBUTE);
+  }
+
   return {
     groups,
     show() {
@@ -42,9 +47,10 @@ export function createPostCopy(paragraph: Paragraph, isExcluded: (element: Eleme
       post.insertBefore(copy, before);
       post.setAttribute(SEGMENTED_POST_ATTRIBUTE, '');
     },
-    remove() {
-      copy.remove();
-      post.removeAttribute(SEGMENTED_POST_ATTRIBUTE);
+    removeIfNoFeedback() {
+      // Each group starts with just its original; any other child is visible feedback.
+      if (groups.every(({ element }) => element.childElementCount === 1)) remove();
     },
+    remove,
   };
 }
