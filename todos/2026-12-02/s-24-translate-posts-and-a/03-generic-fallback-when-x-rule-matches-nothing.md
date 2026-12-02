@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 03: Fall back to generic collection when the X rule matches nothing
 
 **What to build:** On X hosts, if X changes its markup again so that the X rule finds nothing, a page run still translates the page. Every page run on an X host (page toggle, keyboard command, floating button, `always` rule) starts with the X rule, as today, including content added later. If 5 seconds (5000 ms) after the run starts no element under `document.body` has matched the X `selector` at any point in the run, the run switches once, one way, to the generic collection for the rest of its life, exactly as on a site outside the built-in list: fixed block-tag paragraphs under `document.body`, the page-region skip from the run's `translateRegions` snapshot, viewport gating, and content added later. Once any X unit has matched, the run never switches. A run in fallback never switches back. Hover, X change detection (`retranslateChangedText`), and display unit marking keep using the X rule unchanged. Restore and toggling again start a new run that decides afresh; a stopped run cancels its pending switch. `docs/behavior.md` describes the fallback.

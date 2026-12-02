@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 02: Collect X Article title and body blocks on the new markup
 
 **What to build:** On X hosts, toggling Translate page on an X Article in the new markup, at its status page (`/<user>/status/<id>`, read view inside an `article`) or its standalone article page (`/<user>/article/<id>`, read view not inside an `article`), translates the title and each body paragraph, heading, list item, and quote, each exactly once, with its translation as the last child of its own block, progressively as blocks reach the viewport. The post text accompanying the article is translated like any post. Code blocks, the cover image, figures, the byline (read time), `hr`, and the body's `style` element are not sent. A title with no article body in its read view (a timeline preview card) is not sent. A block nested inside another block is never its own unit, on every path that uses the unit selector: initial collection, content added later, hover, changed-text re-translation, and display unit marking. `docs/behavior.md` describes the new article units.

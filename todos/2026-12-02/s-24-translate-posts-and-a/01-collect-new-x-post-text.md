@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 01: Collect post text on the new X markup
 
 **What to build:** On X hosts (`x.com`, `twitter.com`), toggling Translate page (popup, keyboard command, floating button, or an `always` rule) on the new X markup translates every post's text again on the home timeline, profile pages, and single-post pages: main posts, replies, and quoted posts, each as its own paragraph unit, translated once, with mentions and URLs kept as links. Display names, handles, timestamps, counts, buttons (including the "Show more" button inside post text), navigation, and the search box are never sent; in translation-only mode the "Show more" button stays visible. Pages still served in the old `data-testid` markup behave exactly as in 0.7.0. No X selector depends on a class name. `docs/behavior.md` describes the new post units.
