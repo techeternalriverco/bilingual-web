@@ -1633,21 +1633,61 @@ describe('X page collection fallback', () => {
     expect(document.body.innerHTML).toBe(original);
   });
 
-  it('still re-translates a genuine X text edit after a generic collection', async () => {
+  it.each(['bilingual', 'translationOnly'] as const)('replaces nested generic translations with one edited X unit (%s)', async (displayMode) => {
+    const { translator, translate } = setup({ hostname: 'x.com', settings: { ...withKey, displayMode } });
+    await translator.toggle();
+    await vi.advanceTimersByTimeAsync(5_000);
+    const markup = '<article><div dir="auto" lang="en">Short post <div>Nested details</div></div></article>';
+    document.body.innerHTML = markup;
+    const post = document.querySelector('article > div')!;
+    const originalText = post.firstChild!;
+    await vi.advanceTimersByTimeAsync(0);
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(sentTexts(translate)).toEqual(['Short post', 'Nested details']);
+    expect(translations().map((translation) => translation.textContent)).toEqual(['[zh] Nested details', '[zh] Short post']);
+
+    originalText.nodeValue = 'Edited post ';
+    await vi.advanceTimersByTimeAsync(500);
+    expect(sentTexts(translate)).toEqual(['Short post', 'Nested details', 'Edited post Nested details']);
+    expect(translations().map((translation) => translation.textContent)).toEqual(['[zh] Edited post Nested details']);
+    expect(translations()[0]?.parentElement).toBe(post);
+
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(markup.replace('Short post', 'Edited post'));
+  });
+
+  it.each(['waiting for viewport', 'in flight'] as const)('does not show a nested generic result after its unit is refreshed (%s)', async (state) => {
     const { translator, translate } = setup({ hostname: 'x.com' });
     await translator.toggle();
     await vi.advanceTimersByTimeAsync(5_000);
     document.body.innerHTML = '<article><div dir="auto" lang="en">Short post <div>Nested details</div></div></article>';
     const post = document.querySelector('article > div')!;
+    const nested = post.querySelector('div')!;
     await vi.advanceTimersByTimeAsync(0);
     intersect(post);
     await vi.advanceTimersByTimeAsync(100);
-    expect(sentTexts(translate)).toEqual(['Short post']);
+
+    let finishNested: (() => void) | undefined;
+    if (state === 'in flight') {
+      translate.mockImplementationOnce(({ paragraphs }) => new Promise((resolve) => {
+        finishNested = () => resolve({ [paragraphs[0]!.id]: '[zh] Nested details' });
+      }));
+      intersect(nested);
+      await vi.advanceTimersByTimeAsync(300);
+      expect(nested.querySelector('[data-bilingual-web-pending]')).not.toBeNull();
+    }
 
     post.firstChild!.nodeValue = 'Edited post ';
+    await vi.advanceTimersByTimeAsync(100);
+    intersect(nested);
+    finishNested?.();
     await vi.advanceTimersByTimeAsync(500);
-    expect(sentTexts(translate)).toEqual(['Short post', 'Edited post Nested details']);
+
+    const initialRequests = state === 'in flight' ? ['Short post', 'Nested details'] : ['Short post'];
+    expect(sentTexts(translate)).toEqual([...initialRequests, 'Edited post Nested details']);
     expect(translations().map((translation) => translation.textContent)).toEqual(['[zh] Edited post Nested details']);
+    expect(nested.querySelector('[data-bilingual-web-pending]')).toBeNull();
   });
 
   it('cancels a pending switch on restore and starts the next run with the X rule', async () => {
@@ -1664,7 +1704,11 @@ describe('X page collection fallback', () => {
     document.body.insertAdjacentHTML('beforeend', '<article><div dir="auto" lang="en">New post</div></article>');
     await translator.toggle();
     scrollAllIntoView();
-    await vi.advanceTimersByTimeAsync(5_100);
+    await vi.advanceTimersByTimeAsync(4_800);
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(sentTexts(translate)).toEqual(['New post']);
+    await vi.advanceTimersByTimeAsync(200);
     scrollAllIntoView();
     await vi.advanceTimersByTimeAsync(100);
     expect(sentTexts(translate)).toEqual(['New post']);

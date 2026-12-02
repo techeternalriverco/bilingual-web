@@ -77,7 +77,7 @@ const EDITABLE_SELECTOR = 'input, textarea, select, [contenteditable]:not([conte
  */
 interface Session {
   /** Sends `paragraph` unless it was already requested or is in the target language. */
-  request(paragraph: Paragraph, targetLanguage: string, fromFallback?: boolean): void;
+  request(paragraph: Paragraph, targetLanguage: string, source?: 'fallback'): void;
   /** Starts the display mode and style; later calls keep the first start. */
   startDisplay(options: DisplayOptions): void;
   /** Applies changed display settings to the translations shown, if any. */
@@ -155,7 +155,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     // Ids live only in this Map, never in the DOM, so restore leaves the markup unchanged.
     const elements = new Map<string, Element>();
     const paragraphsByElement = new Map<Element, Paragraph>();
-    const fallbackXText = new Map<Element, string>();
+    const unitTextBaselines = new Map<Element, string>();
     const targetLanguages = new Map<Element, string>();
     const generations = new Map<Element, number>();
     const shownTranslations = new Map<Element, Element>();
@@ -303,15 +303,19 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       display.start(options);
     }
 
-    async function request(paragraph: Paragraph, targetLanguage: string, fromFallback = false) {
+    async function request(paragraph: Paragraph, targetLanguage: string, source?: 'fallback') {
       const { element, plainText } = paragraph;
       if (paragraphsByElement.has(element)) return;
-      paragraphsByElement.set(element, snapshotParagraph(paragraph));
-      if (fromFallback && contentRules?.retranslateChangedText && element.closest(contentRules.selector)) {
-        // Generic own text may differ from X unit text even without a host edit. Compare the
-        // same interpretation so our own insertions do not trigger an X re-translation.
-        fallbackXText.set(element, paragraphAt(element, isSiteExcluded, contentRules.unitSelector)?.text ?? '');
+      if (source === 'fallback' && contentRules?.retranslateChangedText) {
+        const unit = element.closest(contentRules.unitSelector);
+        if (unit) {
+          // Do not send a nested generic paragraph after the whole unit has been handled as one.
+          if (unit !== element && paragraphsByElement.has(unit) && !unitTextBaselines.has(unit)) return;
+          // Our own insertions must not count as changes just because the two rules read text differently.
+          unitTextBaselines.set(element, paragraphAt(element, isSiteExcluded, contentRules.unitSelector)?.text ?? '');
+        }
       }
+      paragraphsByElement.set(element, snapshotParagraph(paragraph));
       targetLanguages.set(element, targetLanguage);
       const generation = (generations.get(element) ?? 0) + 1;
       generations.set(element, generation);
@@ -322,29 +326,45 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       send(element);
     }
 
+    function discardParagraph(element: Element) {
+      clearPending(element);
+      clearError(element);
+      const translation = shownTranslations.get(element);
+      if (translation) {
+        translation.remove();
+        inserted.delete(translation);
+        shownTranslations.delete(element);
+      }
+      display.unmarkTranslated(element);
+      for (const [id, requested] of elements) {
+        if (requested === element) elements.delete(id);
+      }
+      paragraphsByElement.delete(element);
+      unitTextBaselines.delete(element);
+      targetLanguages.delete(element);
+      // A nested paragraph's language check may still be running even after its unit replaces it.
+      generations.set(element, (generations.get(element) ?? 0) + 1);
+    }
+
     // Session-scoped so hover-only translations follow expanded X posts too.
     const changes = contentRules?.retranslateChangedText ? new MutationObserver((records) => {
       if (ended) return;
       for (const [element, previous] of paragraphsByElement) {
         if (!element.closest(contentRules.selector) ||
           !records.some((record) => element.contains(record.target))) continue;
-        const paragraph = paragraphAt(element, isSiteExcluded, contentRules?.unitSelector);
-        if ((paragraph?.text ?? '') === (fallbackXText.get(element) ?? previous.text)) continue;
-        clearPending(element);
-        clearError(element);
-        const translation = shownTranslations.get(element);
-        if (translation) {
-          translation.remove();
-          inserted.delete(translation);
-          shownTranslations.delete(element);
+        const paragraph = paragraphAt(element, isSiteExcluded, contentRules.unitSelector);
+        if ((paragraph?.text ?? '') === (unitTextBaselines.get(element) ?? previous.text)) continue;
+        if (!paragraph) {
+          discardParagraph(element);
+          continue;
         }
-        display.unmarkTranslated(element);
-        for (const [id, requested] of elements) {
-          if (requested === element) elements.delete(id);
+        const unit = paragraph.element;
+        const targetLanguage = targetLanguages.get(unit) ?? targetLanguages.get(element)!;
+        // A generic run may have sent the enclosing unit and its children separately.
+        for (const tracked of paragraphsByElement.keys()) {
+          if (unit.contains(tracked)) discardParagraph(tracked);
         }
-        paragraphsByElement.delete(element);
-        fallbackXText.delete(element);
-        if (paragraph) void request(paragraph, targetLanguages.get(element)!);
+        void request(paragraph, targetLanguage);
       }
     }) : undefined;
     changes?.observe(document.body, { childList: true, characterData: true, subtree: true });
@@ -386,7 +406,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
           const element = entry.target;
           observer.unobserve(element);
           const paragraph = paragraphsByElement.get(element);
-          if (paragraph) current.request(paragraph, targetLanguage, !!contentRules && !collectionRule);
+          if (paragraph) current.request(paragraph, targetLanguage, contentRules && !collectionRule ? 'fallback' : undefined);
         }
       },
       { rootMargin: VIEWPORT_ROOT_MARGIN },
