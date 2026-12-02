@@ -19,6 +19,7 @@ import {
 
 import { anushPost, asusPost } from './testing/x-posts';
 import { articlePage, articleReadView } from './testing/x-article';
+import { newXArticlePage, newXStatus, newXTimeline } from './testing/x-new';
 
 const DEFAULT_SETTINGS = toPageSettings(STORED_DEFAULTS);
 const withKey: PageSettings = { ...DEFAULT_SETTINGS, hasApiKey: true };
@@ -435,6 +436,151 @@ describe('live X article units', () => {
     for (const unit of units) expect(unit.lastElementChild!.hasAttribute(TRANSLATION_ATTRIBUTE)).toBe(true);
     await translator.toggle();
     expect(document.body.innerHTML).toBe(original);
+  });
+});
+
+describe('new X article units', () => {
+  it.each(['status', 'article'] as const)('translates the title and body progressively on the live %s layout', async (form) => {
+    document.body.innerHTML = `${newXArticlePage(form)}<article><div><h1 data-article-part="title">Preview card title</h1></div></article>`;
+    const body = document.querySelector('[data-article-body-html]')!;
+    body.insertAdjacentHTML('beforeend', '<pre><code>Excluded code block</code></pre>');
+    const original = document.body.innerHTML;
+    const title = document.querySelector('h1')!;
+    const { translator, translate } = setup({ hostname: 'x.com' });
+
+    await translator.toggle();
+    intersect(title);
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    expect(sentTexts(translate)).toEqual(['How to Build a Multi-Agent Orchestrator from Scratch']);
+    expect(title.lastElementChild).toBe(translations()[0]);
+
+    scrollAllIntoView();
+    const bodyTexts = [
+      "I've been tearing apart the architectures of multi-agent orchestration tools like T3 Code and Orca lately.",
+      'Running models from different providers side by side feels great as a user. Once you put Claude Code and Codex at the same table, though, the hard parts have almost nothing to do with prompting. They are concrete systems engineering problems.',
+      'So I worked backward from a simple question:',
+      'If I were to build a multi-agent orchestration tool from scratch, what modules would I need from bottom to top, and what are the real engineering trade-offs in each layer?',
+      'Skip the boilerplate code. Here is the architecture from first principles, built around goals and trade-offs.',
+      'Orchestration Tools vs. Agent Harnesses',
+      'Before talking about architecture, we need to separate two concepts that get conflated constantly: Agent Harnesses & Orchestration Tools.',
+      'Capability injection: How does an underlying model know it is running inside an orchestrator and can summon other agents?',
+      'Inter-agent communication: Two agents have no direct pipe between them, how do messages and tasks move?',
+      'State & fault tolerance: When unpredictable crashes happen, how do you keep global state intact?',
+      'Context handoff: Each harness owns its own isolated session, how do you switch models without losing conversation history and prompt cache?',
+      'You are running inside my host environment,',
+      'You have the ability to summon other agents.',
+      'Dimension', 'MCP (e.g., T3 Code)', 'CLI + Skill (e.g., Orca)',
+      'Call Reliability', 'High', 'Medium',
+      'Workflow Composition', 'Weak', 'Strong',
+      'Integration Cost', 'Medium', 'Very low',
+      'Context Overhead', 'Higher', 'Low',
+      'State Persistence & Fault Tolerance',
+      'Note: keep prompt cache TTL in mind (typically a few minutes to an hour depending on the provider).',
+    ];
+    const accompanyingPost = form === 'status' ? [
+      "Maybe you find T3, Orca, and Paseo useful, but have you ever think about how they actually work? Most people don't even understand the difference between a harness and orchestration tools, but I plan to teach you build your own productivity from scratch.",
+    ] : [];
+    const total = 1 + accompanyingPost.length + bodyTexts.length;
+    await vi.waitFor(() => expect(translations()).toHaveLength(total));
+    expect(sentTexts(translate).slice(1)).toEqual([...accompanyingPost, ...bodyTexts]);
+    const parents = translations().map((translation) => translation.parentElement!);
+    expect(new Set(parents).size).toBe(total);
+    expect(parents.filter((parent) => body.contains(parent)).map((parent) => parent.tagName)).toEqual([
+      'P', 'P', 'P', 'P', 'P', 'H2', 'P', 'LI', 'LI', 'LI', 'LI', 'LI', 'LI',
+      ...Array(15).fill('P'), 'H3', 'BLOCKQUOTE',
+    ]);
+    expect(translations().every((translation) => translation === translation.parentElement?.lastChild)).toBe(true);
+
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+
+  it.each(['toggle', 'added later', 'hover'] as const)('translates nested blocks only at their enclosing unit via %s', async (path) => {
+    document.body.innerHTML = '<div data-article-part="body"><div data-article-body-html></div></div>';
+    const body = document.querySelector('[data-article-body-html]')!;
+    const blocks = '<ul><li>Outer item <p>inner paragraph</p></li></ul><blockquote><p>Quoted paragraph</p></blockquote>';
+    if (path !== 'added later') body.innerHTML = blocks;
+    const { translator, translate } = setup({ hostname: 'x.com' });
+
+    if (path === 'hover') {
+      await translator.ready;
+      for (const child of body.querySelectorAll('p')) movePointer(child, 'shift');
+    } else {
+      await translator.toggle();
+      if (path === 'added later') {
+        body.innerHTML = blocks;
+        await vi.waitFor(() => expect(currentObserver()?.observed.has(body.querySelector('li')!)).toBe(true));
+      }
+      scrollAllIntoView();
+    }
+    await vi.waitFor(() => expect(translations()).toHaveLength(2));
+    expect(sentTexts(translate)).toEqual(['Outer item inner paragraph', 'Quoted paragraph']);
+    expect(translations().map((translation) => translation.parentElement?.tagName)).toEqual(['LI', 'BLOCKQUOTE']);
+  });
+});
+
+describe('new X post units', () => {
+  it('translates only the six post bodies on a live timeline, including each quote', async () => {
+    document.body.innerHTML = `<nav><div>Home navigation</div><input type="search" aria-label="Search X"></nav>${newXTimeline}`;
+    const original = document.body.innerHTML;
+    // Translate the first, Chinese post too so its Show more control and restore are exercised.
+    const detector: LanguageDetector = { detect: async () => ({ language: 'en', reliable: true }) };
+    const { translator, translate } = setup({
+      hostname: 'x.com', detector, settings: { ...withKey, displayMode: 'translationOnly' },
+    });
+    const showMore = [...document.querySelectorAll('button')].find((button) => button.textContent === 'Show more')!;
+
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(6));
+
+    expect(sentTexts(translate)).toEqual([
+      '世界模型（World Model）这个词，已经被严重污染了。 过去一两年，它几乎成了带点物理一致性的视频生成器 或者 可交互 3DGS 场景渲染器 的代名词。但从第一性原理看，预测像素（2D）和预测 3D 点云/高斯球（3D），本质上犯的是同一个范畴错误',
+      'Bro just roasted the entire AI industry.',
+      'Funny 😂',
+      'Bro just roasted the entire AI industry.',
+      'I think a similar dynamic applies to building/coding. You can have an idea, but until you sit down to actually tease it apart and understand the tensions in that idea and how different audiences want different things, you don\'t really understand what you\'re making.',
+      'I’ve been thinking about why writing is so painfully slow. If I have some high-level understanding of a topic, I can talk effortlessly about it extemporaneously. But the moment I sit down to write something about it, it can take an agonizing hour to simply get a single paragraph',
+    ]);
+    const units = translations().map((translation) => translation.parentElement!);
+    expect(new Set(units).size).toBe(6);
+    expect(units.every((unit) => unit.matches('article [dir="auto"][lang]'))).toBe(true);
+    expect(getComputedStyle(showMore).display).not.toBe('none');
+
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+});
+
+describe('new X single-post pages', () => {
+  it('translates the live main post and reply once each and restores them exactly', async () => {
+    document.body.innerHTML = newXStatus;
+    const original = document.body.innerHTML;
+    const { translator, translate } = setup({ hostname: 'x.com' });
+
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(2));
+    expect(sentTexts(translate)).toEqual([
+      'Official X API v2 SDKs (XDKs) are now available for Java and C# (.NET), joining Python and TypeScript. Generated directly from our OpenAPI spec with built-in OAuth, pagination, and streaming. Docs & packages:',
+      'Official Java and C# SDKs will make the X API far more accessible.',
+    ]);
+
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+
+  it('collects a post added after toggle and keeps its mention and URL links', async () => {
+    const { translator, translate } = setup({ hostname: 'twitter.com' });
+    await translator.toggle();
+    document.body.innerHTML = '<article><div dir="auto" lang="en">Via <a href="/One">@One</a>: <a href="https://example.com">https://example.com</a></div></article>';
+    await vi.waitFor(() => expect(currentObserver()?.observed.size).toBe(1));
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+
+    expect(sentTexts(translate)).toEqual(['Via <a1>@One</a1>: <a2>https://example.com</a2>']);
+    expect([...translations()[0]!.querySelectorAll('a')].map((link) => link.getAttribute('href')))
+      .toEqual(['/One', 'https://example.com']);
   });
 });
 
@@ -1401,6 +1547,172 @@ describe('site content', () => {
       ]));
     },
   );
+});
+
+describe('X page collection fallback', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it.each(['toggle', 'always'] as const)('waits five seconds, then translates generic paragraphs using the original regions (%s)', async (start) => {
+    document.body.innerHTML = '<header><p>Header links</p></header><main><p>Readable article text</p></main>';
+    const original = document.body.innerHTML;
+    const { translator, translate, changeSettings } = setup({
+      hostname: 'x.com',
+      settings: start === 'always' ? { ...withKey, siteRules: { 'x.com': 'always' } } : withKey,
+    });
+
+    if (start === 'always') await translator.ready;
+    else await translator.toggle();
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(currentObserver()?.observed.size).toBe(0);
+    expect(translate).not.toHaveBeenCalled();
+    changeSettings({ translateRegions: { ...withKey.translateRegions, header: true } });
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(translate).not.toHaveBeenCalled();
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(sentTexts(translate)).toEqual(['Readable article text']);
+    expect(translations()).toHaveLength(1);
+
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+
+  it('does not switch if an X unit was present at toggle, even without text', async () => {
+    document.body.innerHTML = '<article><div dir="auto" lang="en"></div><p>Generic text</p></article>';
+    const { translator, translate } = setup({ hostname: 'x.com' });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(translate).not.toHaveBeenCalled();
+
+    document.querySelector('article > div')!.append('Late post text');
+    await vi.advanceTimersByTimeAsync(0);
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(sentTexts(translate)).toEqual(['Late post text']);
+  });
+
+  it.each(['insertion', 'attribute change'] as const)('remembers an X match before the deadline even after its removal (%s)', async (appearance) => {
+    const { translator, translate } = setup({ hostname: 'x.com' });
+    await translator.toggle();
+    await vi.advanceTimersByTimeAsync(4_000);
+    const language = appearance === 'insertion' ? ' lang="en"' : '';
+    document.body.innerHTML = `<article><div dir="auto"${language}>Transient post</div><p>Generic text</p></article>`;
+    const post = document.querySelector('article > div')!;
+    if (appearance === 'attribute change') {
+      await vi.advanceTimersByTimeAsync(0);
+      post.setAttribute('lang', 'en');
+    }
+    await vi.advanceTimersByTimeAsync(0);
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(sentTexts(translate)).toEqual(['Transient post']);
+
+    post.remove();
+    await vi.advanceTimersByTimeAsync(1_000);
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(sentTexts(translate)).toEqual(['Transient post']);
+  });
+
+  it('keeps using generic own-text collection when X units appear after the switch', async () => {
+    const { translator, translate } = setup({ hostname: 'x.com' });
+    await translator.toggle();
+    await vi.advanceTimersByTimeAsync(5_000);
+    document.body.innerHTML = '<article><div dir="auto" lang="en">Post body <div>Nested paragraph</div></div><p>Other article text</p></article><nav><p>Navigation label</p></nav>';
+    const original = document.body.innerHTML;
+    await vi.advanceTimersByTimeAsync(0);
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(sentTexts(translate)).toEqual(['Post body', 'Nested paragraph', 'Other article text']);
+    expect(translations()).toHaveLength(3);
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+
+  it.each(['bilingual', 'translationOnly'] as const)('replaces nested generic translations with one edited X unit (%s)', async (displayMode) => {
+    const { translator, translate } = setup({ hostname: 'x.com', settings: { ...withKey, displayMode } });
+    await translator.toggle();
+    await vi.advanceTimersByTimeAsync(5_000);
+    const markup = '<article><div dir="auto" lang="en">Short post <div>Nested details</div></div></article>';
+    document.body.innerHTML = markup;
+    const post = document.querySelector('article > div')!;
+    const originalText = post.firstChild!;
+    await vi.advanceTimersByTimeAsync(0);
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(sentTexts(translate)).toEqual(['Short post', 'Nested details']);
+    expect(translations().map((translation) => translation.textContent)).toEqual(['[zh] Nested details', '[zh] Short post']);
+
+    originalText.nodeValue = 'Edited post ';
+    await vi.advanceTimersByTimeAsync(500);
+    expect(sentTexts(translate)).toEqual(['Short post', 'Nested details', 'Edited post Nested details']);
+    expect(translations().map((translation) => translation.textContent)).toEqual(['[zh] Edited post Nested details']);
+    expect(translations()[0]?.parentElement).toBe(post);
+
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(markup.replace('Short post', 'Edited post'));
+  });
+
+  it.each(['waiting for viewport', 'in flight'] as const)('does not show a nested generic result after its unit is refreshed (%s)', async (state) => {
+    const { translator, translate } = setup({ hostname: 'x.com' });
+    await translator.toggle();
+    await vi.advanceTimersByTimeAsync(5_000);
+    document.body.innerHTML = '<article><div dir="auto" lang="en">Short post <div>Nested details</div></div></article>';
+    const post = document.querySelector('article > div')!;
+    const nested = post.querySelector('div')!;
+    await vi.advanceTimersByTimeAsync(0);
+    intersect(post);
+    await vi.advanceTimersByTimeAsync(100);
+
+    let finishNested: (() => void) | undefined;
+    if (state === 'in flight') {
+      translate.mockImplementationOnce(({ paragraphs }) => new Promise((resolve) => {
+        finishNested = () => resolve({ [paragraphs[0]!.id]: '[zh] Nested details' });
+      }));
+      intersect(nested);
+      await vi.advanceTimersByTimeAsync(300);
+      expect(nested.querySelector('[data-bilingual-web-pending]')).not.toBeNull();
+    }
+
+    post.firstChild!.nodeValue = 'Edited post ';
+    await vi.advanceTimersByTimeAsync(100);
+    intersect(nested);
+    finishNested?.();
+    await vi.advanceTimersByTimeAsync(500);
+
+    const initialRequests = state === 'in flight' ? ['Short post', 'Nested details'] : ['Short post'];
+    expect(sentTexts(translate)).toEqual([...initialRequests, 'Edited post Nested details']);
+    expect(translations().map((translation) => translation.textContent)).toEqual(['[zh] Edited post Nested details']);
+    expect(nested.querySelector('[data-bilingual-web-pending]')).toBeNull();
+  });
+
+  it('cancels a pending switch on restore and starts the next run with the X rule', async () => {
+    document.body.innerHTML = '<main><p>Generic text</p></main>';
+    const { translator, translate } = setup({ hostname: 'x.com' });
+    await translator.toggle();
+    await vi.advanceTimersByTimeAsync(1_000);
+    await translator.toggle();
+    await vi.advanceTimersByTimeAsync(5_000);
+    scrollAllIntoView();
+    expect(translate).not.toHaveBeenCalled();
+    expect(translations()).toHaveLength(0);
+
+    document.body.insertAdjacentHTML('beforeend', '<article><div dir="auto" lang="en">New post</div></article>');
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(4_800);
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(sentTexts(translate)).toEqual(['New post']);
+    await vi.advanceTimersByTimeAsync(200);
+    scrollAllIntoView();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(sentTexts(translate)).toEqual(['New post']);
+  });
 });
 
 describe('changed X post text', () => {
