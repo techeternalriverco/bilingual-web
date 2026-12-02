@@ -3,6 +3,10 @@ import { DEFAULT_SETTINGS } from './settings-values';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { collectParagraphs, collectParagraphsIncludingRoot, paragraphAt } from './paragraph-collector';
 
+import { segmentPostText } from './post-segments';
+import { siteContentRules } from './site-content';
+import { loadNewXParagraphs } from './testing/x-new';
+
 function collectedTexts(): string[] {
   return collectParagraphs(document.body).map((p) => p.text);
 }
@@ -12,6 +16,27 @@ beforeEach(() => {
 });
 
 describe('paragraph collector', () => {
+  it('collects all 11 paragraphs in the captured X post in order with their link markers', () => {
+    const post = loadNewXParagraphs();
+    const { unitSelector, excludedSelector } = siteContentRules('x.com')!;
+    const paragraphs = collectParagraphs(document.body, (element) => element.matches(excludedSelector), unitSelector);
+    expect(paragraphs.map(({ element }) => element)).toEqual([post]);
+    expect(segmentPostText(paragraphs[0]!.text).map(({ text }) => text)).toEqual([
+      expect.stringContaining("TL;DR of my new article: like <a1>@btaylor</a1> with Truss, I spent Thanksgiving asking my agents in <a2>@t3dotcodes</a2>"),
+      expect.stringContaining("Every 6 months I run this test (last time it sparked <a3>@ppressdev</a3>"),
+      expect.stringContaining("🦀 Rust is not hard"),
+      expect.stringContaining("🪙 The zero-pretraining tax"),
+      expect.stringContaining("🕳️ Type-system soundness"),
+      expect.stringContaining("🔌 Real bugs live"),
+      expect.stringContaining("⚡ Synthetic speed wins"),
+      expect.stringContaining("🏗️ Meanwhile, <a6>@btaylor</a6>"),
+      expect.stringContaining("✅ The one thing Vow got right"),
+      expect.stringContaining("The honest inventory"),
+      expect.stringContaining("I cannot wait to try"),
+    ]);
+    expect(paragraphs[0]!.items.map(({ id }) => id)).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+
   it('stores normalised unmarked link text including hidden URL spans and emoji', () => {
     document.body.innerHTML = '<p>See <a href="/url"><span aria-hidden="true">https://</span>example.com</a> or <a href="/report"> the   report <img alt="😀" src="/smile.png"> </a>.</p>';
     const [paragraph] = collectParagraphs(document.body);

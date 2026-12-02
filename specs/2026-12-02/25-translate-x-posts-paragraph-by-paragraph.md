@@ -1,4 +1,4 @@
-Status: ready_for_planning
+Status: completed
 # Translate X posts paragraph by paragraph
 
 Brief: `/Users/lesterlee/Alchemist/laboratory/briefs/bilingual-web/Translate X Posts Paragraph by Paragraph.md`

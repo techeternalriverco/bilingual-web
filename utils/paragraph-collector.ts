@@ -36,7 +36,7 @@ export interface EmojiItem {
 
 export type InlineItem = LinkItem | EmojiItem;
 
-const EMOJI = /^(?:\p{RGI_Emoji}|\p{Extended_Pictographic})+$/v;
+export const EMOJI = /^(?:\p{RGI_Emoji}|\p{Extended_Pictographic})+$/v;
 
 function unmarkedText(text: string, items: InlineItem[]): string {
   return text.replace(/<\/?a\d+>/g, '').replace(/<e(\d+)\/>/g, (_marker, id: string) => {
@@ -76,6 +76,9 @@ export const ERROR_ATTRIBUTE = 'data-bilingual-web-error';
 /** Marks the spinner shown while a paragraph waits for its translation. */
 export const PENDING_ATTRIBUTE = 'data-bilingual-web-pending';
 
+/** Marks the extension-owned rendering of a segmented X post. */
+export const POST_COPY_ATTRIBUTE = 'data-bilingual-web-post-copy';
+
 /** Nothing inside these is ever collected or sent. */
 export const EXCLUDED_SELECTOR = [
   'bilingual-web-floating-button',
@@ -92,6 +95,7 @@ export const EXCLUDED_SELECTOR = [
   `[${TRANSLATION_ATTRIBUTE}]`,
   `[${ERROR_ATTRIBUTE}]`,
   `[${PENDING_ATTRIBUTE}]`,
+  `[${POST_COPY_ATTRIBUTE}]`,
 ].join(',');
 
 /** Text of `element`'s text nodes and inline descendants, skipping nested block-tag children. */

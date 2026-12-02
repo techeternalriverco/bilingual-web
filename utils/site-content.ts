@@ -1,4 +1,5 @@
 const X_POST = 'article [dir="auto"][lang]';
+const X_POST_UNITS = `${X_POST}, [data-testid="tweetText"]`;
 const X_ARTICLE_BODY = '[data-article-body-html]';
 const X_ARTICLE_BLOCK = ':is(p,h1,h2,h3,h4,h5,h6,li,blockquote)';
 const X_UNITS = [
@@ -17,6 +18,7 @@ const SITE_CONTENT = [
     hosts: ['x.com', 'twitter.com'],
     selector: X_UNITS,
     unitSelector: X_UNITS,
+    postSelector: X_POST_UNITS,
     excludedSelector: `${X_POST} button, [data-testid="tweet-text-show-more-link"]`,
     retranslateChangedText: true,
   },
