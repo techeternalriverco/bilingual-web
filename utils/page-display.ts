@@ -3,8 +3,10 @@ import {
   ERROR_ATTRIBUTE,
   EXCLUDED_SELECTOR,
   PENDING_ATTRIBUTE,
+  POST_COPY_ATTRIBUTE,
   TRANSLATION_ATTRIBUTE,
 } from './paragraph-collector';
+import { SEGMENTED_POST_ATTRIBUTE } from './post-copy';
 import type { DisplayMode, TranslationStyle } from './settings-values';
 
 /** On the document root while the page is translated: the current display mode. */
@@ -31,6 +33,15 @@ export const STYLESHEET_ATTRIBUTE = 'data-bilingual-web-stylesheet';
  * visible, as do separate nested paragraphs and excluded content such as code.
  */
 const stylesheetText = (excludedSelector: string) => `
+[${SEGMENTED_POST_ATTRIBUTE}] > :not(${excludedSelector}) {
+  display: none !important;
+}
+[${POST_COPY_ATTRIBUTE}], [${POST_COPY_ATTRIBUTE}] > span {
+  display: block !important;
+}
+[${POST_COPY_ATTRIBUTE}] {
+  white-space: pre-wrap !important;
+}
 [${TRANSLATION_ATTRIBUTE}] {
   white-space: pre-line !important;
 }

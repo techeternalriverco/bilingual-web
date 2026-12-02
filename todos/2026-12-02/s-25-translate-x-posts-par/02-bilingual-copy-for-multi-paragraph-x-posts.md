@@ -1,4 +1,4 @@
-Status: ready_for_agent
+Status: completed
 # 02: Bilingual copy for multi-paragraph X posts
 
 **What to build:** The tracer bullet. On x.com in bilingual mode, toggling Translate page on a post with two or more paragraphs sends one paragraph per segment and shows, inside the post, one extension-owned bilingual copy: each original paragraph (cloned links with href and original color, emoji, line breaks) followed by its own translation, in order, while the post's original children are hidden by an attribute and CSS. X's own nodes are never edited, moved, wrapped, split, or removed. Restore removes the copy and the attribute so `body.innerHTML` is byte-for-byte as before. Single-paragraph posts, posts in the target language, posts whose segments all come back unchanged, X Articles, and generic pages behave as in 0.8.0.
@@ -11,17 +11,19 @@ Follow the Spec's Implementation Decisions exactly: Which units, Segments, Reque
 
 **Blocked by:** 01 (Segment X post text at blank lines): the segmenter and fixture.
 
-- [ ] Captured post: toggling sends exactly 11 paragraphs, one per segment, in order, with link markers in place; the copy shows each original paragraph followed by its own translation, in order.
-- [ ] A stub reply that adds or removes blank lines inside one segment's translation still renders every translation under its own original paragraph.
-- [ ] Each @mention in the copy's originals and translations is a link with the original `href`; translation links keep the original link color; emoji are kept.
-- [ ] The post-text element carries the new attribute and its original children are hidden in bilingual mode; the copy is visible.
-- [ ] X's own text nodes keep identity and `nodeValue` throughout translation and after restore; `body.innerHTML` after restore equals the value before toggling.
-- [ ] Truncated post (text, whitespace-only text node, "Show more" button): the copy sits before the button, the button stays visible, and clicking it reaches X's own listener.
-- [ ] Not segmented, exactly as 0.8.0: a single-paragraph post, a post in the target language, a post whose segments all return unchanged, a post whose text element has a non-whitespace bare text child.
-- [ ] Every existing single-paragraph X post, X Article, and generic page test passes unchanged.
-- [ ] `docs/behavior.md` sections above describe the new behaviour.
+- [x] Captured post: toggling sends exactly 11 paragraphs, one per segment, in order, with link markers in place; the copy shows each original paragraph followed by its own translation, in order.
+- [x] A stub reply that adds or removes blank lines inside one segment's translation still renders every translation under its own original paragraph.
+- [x] Each @mention in the copy's originals and translations is a link with the original `href`; translation links keep the original link color; emoji are kept.
+- [x] The post-text element carries the new attribute and its original children are hidden in bilingual mode; the copy is visible.
+- [x] X's own text nodes keep identity and `nodeValue` throughout translation and after restore; `body.innerHTML` after restore equals the value before toggling.
+- [x] Truncated post (text, whitespace-only text node, "Show more" button): the copy sits before the button, the button stays visible, and clicking it reaches X's own listener.
+- [x] Not segmented, exactly as 0.8.0: a single-paragraph post, a post in the target language, a post whose segments all return unchanged, a post whose text element has a non-whitespace bare text child.
+- [x] Every existing single-paragraph X post, X Article, and generic page test passes unchanged.
+- [x] `docs/behavior.md` sections above describe the new behaviour.
 
 **Validation:**
 - `pnpm compile`: type check passes.
 - `pnpm test utils/page-translator.test.ts utils/paragraph-collector.test.ts utils/page-display.test.ts utils/site-content.test.ts`: segmented-post, robustness, links, restore, text-node identity, Show more control, not-segmented, and regression tests pass.
 - `grep -n -i 'segment' docs/behavior.md`: the segmented behaviour is documented.
+
+**Validation results:** `pnpm compile` passed; the four focused suites passed (415 tests), including the unchanged single-paragraph, X Article, and generic-page regressions; `grep` confirmed the updated documentation.

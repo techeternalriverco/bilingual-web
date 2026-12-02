@@ -5,6 +5,7 @@ import {
   collectParagraphs,
   collectParagraphsIncludingRoot,
   ERROR_ATTRIBUTE,
+  EXCLUDED_SELECTOR,
   PENDING_ATTRIBUTE,
   paragraphAt,
   TRANSLATION_ATTRIBUTE,
@@ -12,6 +13,7 @@ import {
 } from './paragraph-collector';
 import { failureMessage, messages } from './messages';
 import { isInSkippedPageRegion } from './page-regions';
+import { createPostCopy } from './post-copy';
 import { siteContentRules } from './site-content';
 import { createPageDisplay, type DisplayOptions } from './page-display';
 import {
@@ -90,6 +92,15 @@ interface PageRun {
   stop(): void;
 }
 
+type PostCopy = NonNullable<ReturnType<typeof createPostCopy>>;
+
+interface TranslationTarget {
+  element: Element;
+  text: string;
+  items: Paragraph['items'];
+  copy?: PostCopy;
+}
+
 /** Keep source metadata aligned with text across viewport waits, replies, and Retry. */
 function snapshotParagraph(paragraph: Paragraph): Paragraph {
   return {
@@ -153,7 +164,8 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     // Every element this session inserted; end removes exactly these.
     const inserted = new Set<Element>();
     // Ids live only in this Map, never in the DOM, so restore leaves the markup unchanged.
-    const elements = new Map<string, Element>();
+    const requests = new Map<string, TranslationTarget>();
+    const postCopies = new Map<Element, PostCopy>();
     const paragraphsByElement = new Map<Element, Paragraph>();
     const unitTextBaselines = new Map<Element, string>();
     const targetLanguages = new Map<Element, string>();
@@ -166,15 +178,17 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     let nextId = 0;
     let displayStarted = false;
 
-    function insertTranslation(paragraph: Element, text: string) {
+    function insertTranslation({ element: paragraph, items, copy }: TranslationTarget, text: string) {
       clearPending(paragraph);
       const element = document.createElement('span');
       element.setAttribute(TRANSLATION_ATTRIBUTE, '');
       element.style.display = 'block';
-      element.append(buildInlineTranslation(document, text, paragraphsByElement.get(paragraph)!.items));
+      element.append(buildInlineTranslation(document, text, items));
       paragraph.append(element);
       inserted.add(element);
       shownTranslations.set(paragraph, element);
+      if (copy) copy.show();
+      else display.markTranslated(paragraph);
     }
 
     /** Appends an inline error with a Retry button that calls `onRetry`. Returns the error element. */
@@ -235,30 +249,26 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       }, 300));
     }
 
-    function showError(element: Element, failure: Failure) {
+    function showError(target: TranslationTarget, failure: Failure) {
+      if (target.copy) return;
+      const { element } = target;
       clearPending(element);
       clearError(element);
-      shownErrors.set(element, insertError(element, failure, () => retry(element)));
+      shownErrors.set(element, insertError(element, failure, () => {
+        if (!ended) send(target);
+      }));
     }
 
-    function send(element: Element) {
+    function send(target: TranslationTarget) {
       const id = String(nextId++);
-      elements.set(id, element);
-      startPending(element);
-      batcher.add({ id, text: paragraphsByElement.get(element)!.text });
-    }
-
-    /**
-     * Re-sends a failed paragraph; its disabled error stays until 300 ms, then a spinner replaces
-     * it until the result.
-     */
-    function retry(element: Element) {
-      if (!ended) send(element);
+      requests.set(id, target);
+      if (!target.copy) startPending(target.element);
+      batcher.add({ id, text: target.text });
     }
 
     async function translateBatch(batch: SourceParagraph[]) {
       // A post may expand while its old text is still waiting in the debounce queue.
-      batch = batch.filter(({ id }) => elements.has(id));
+      batch = batch.filter(({ id }) => requests.has(id));
       if (ended || batch.length === 0) return;
       let translations: TranslateResponse;
       try {
@@ -268,28 +278,30 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
         // A failed batch shows an inline error on its own paragraphs only.
         const failure = toFailure(error);
         for (const { id } of batch) {
-          const element = elements.get(id);
-          if (element) showError(element, failure);
+          const target = requests.get(id);
+          requests.delete(id);
+          if (target) showError(target, failure);
         }
         return;
       }
       if (ended) return;
       for (const { id } of batch) {
         const text = translations[id];
-        const element = elements.get(id);
-        if (!element) continue;
+        const target = requests.get(id);
+        requests.delete(id);
+        if (!target) continue;
         // A paragraph missing from a successful reply gets an error, so its Retry stays usable.
         if (text === undefined) {
-          showError(element, { type: 'badResponse' });
+          showError(target, { type: 'badResponse' });
           continue;
         }
+        const { element } = target;
         clearError(element);
-        if (comparableText(text) === comparableText(paragraphsByElement.get(element)!.text)) {
+        if (comparableText(text) === comparableText(target.text)) {
           clearPending(element);
           continue;
         }
-        insertTranslation(element, text);
-        display.markTranslated(element);
+        insertTranslation(target, text);
       }
     }
 
@@ -315,7 +327,8 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
           unitTextBaselines.set(element, paragraphAt(element, isSiteExcluded, contentRules.unitSelector)?.text ?? '');
         }
       }
-      paragraphsByElement.set(element, snapshotParagraph(paragraph));
+      const snapshot = snapshotParagraph(paragraph);
+      paragraphsByElement.set(element, snapshot);
       targetLanguages.set(element, targetLanguage);
       const generation = (generations.get(element) ?? 0) + 1;
       generations.set(element, generation);
@@ -323,10 +336,20 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       if (ended || generations.get(element) !== generation) return;
       // A hover translation follows the mode and style current when it is first sent.
       if (settings) startDisplay(displayOptions(settings));
-      send(element);
+      const copy = source !== 'fallback' && contentRules && element.matches(contentRules.postSelector)
+        ? createPostCopy(snapshot, (child) => child.matches(EXCLUDED_SELECTOR) || isSiteExcluded(child))
+        : undefined;
+      if (copy) {
+        postCopies.set(element, copy);
+        for (const group of copy.groups) {
+          if (group.hasOwnText) send({ ...group, copy });
+        }
+      } else {
+        send(snapshot);
+      }
     }
 
-    function discardParagraph(element: Element) {
+    function clearTarget(element: Element) {
       clearPending(element);
       clearError(element);
       const translation = shownTranslations.get(element);
@@ -335,9 +358,20 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
         inserted.delete(translation);
         shownTranslations.delete(element);
       }
-      display.unmarkTranslated(element);
-      for (const [id, requested] of elements) {
-        if (requested === element) elements.delete(id);
+      for (const [id, target] of requests) {
+        if (target.element === element) requests.delete(id);
+      }
+    }
+
+    function discardParagraph(element: Element) {
+      const copy = postCopies.get(element);
+      if (copy) {
+        for (const group of copy.groups) clearTarget(group.element);
+        copy.remove();
+        postCopies.delete(element);
+      } else {
+        clearTarget(element);
+        display.unmarkTranslated(element);
       }
       paragraphsByElement.delete(element);
       unitTextBaselines.delete(element);
@@ -384,6 +418,8 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
         shownPending.clear();
         for (const element of inserted) element.remove();
         inserted.clear();
+        for (const copy of postCopies.values()) copy.remove();
+        postCopies.clear();
         if (displayStarted) display.clear();
       },
     };
