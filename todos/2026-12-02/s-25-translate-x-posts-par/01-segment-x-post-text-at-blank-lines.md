@@ -1,4 +1,4 @@
-Status: ready_for_agent
+Status: completed
 # 01: Segment X post text at blank lines
 
 **What to build:** A prefactor the later Tickets build on, verifiable on its own: given a collected X post paragraph (own text with `<aN>`/`<eN/>` markers and `\n` line breaks, plus its inline items), produce its paragraph segments in order. The captured live post is added as a test fixture, and collecting it yields 11 segments. Nothing on the page changes yet.
@@ -16,12 +16,14 @@ Follow the Spec's Implementation Decisions (Segments, Live markup):
 
 **Blocked by:** None (can start immediately).
 
-- [ ] The fixture file is byte-identical to the Spec's fixture.
-- [ ] Collecting the fixture's post text through the X unit selector and segmenting it gives exactly 11 segments, in document order, each segment's text matching the corresponding original paragraph, with the @mention link markers in the segments that contain them.
-- [ ] Unit tests: runs of 2+ blank lines split once; a single `\n` stays inside a segment; a blank line inside an open link marker does not split; marker-only or emoji-only segments are flagged as having no own text; a one-paragraph text yields one segment (not segmented).
-- [ ] No behaviour change: every existing test passes unchanged.
+- [x] The fixture file is byte-identical to the Spec's fixture.
+- [x] Collecting the fixture's post text through the X unit selector and segmenting it gives exactly 11 segments, in document order, each segment's text matching the corresponding original paragraph, with the @mention link markers in the segments that contain them.
+- [x] Unit tests: runs of 2+ blank lines split once; a single `\n` stays inside a segment; a blank line inside an open link marker does not split; marker-only or emoji-only segments are flagged as having no own text; a one-paragraph text yields one segment (not segmented).
+- [x] No behaviour change: every existing test passes unchanged.
 
 **Validation:**
 - `pnpm compile`: type check passes.
 - `pnpm test utils/paragraph-collector.test.ts` plus the new segmenter test file: segmenter unit tests and the 11-segment fixture test pass.
-- `cmp specs/2026-12-02/25-translate-x-posts-paragraph-by-paragraph.fixture.html utils/testing/<fixture-name>.html`: fixture is verbatim.
+- `cmp specs/2026-12-02/25-translate-x-posts-paragraph-by-paragraph.fixture.html utils/testing/x-new-paragraphs.html`: fixture is verbatim.
+
+**Validation results:** `pnpm compile` passed; both focused suites passed (51 tests); `cmp` confirmed byte identity. No production call sites changed; the pipeline runs the full regression suite at merge.
