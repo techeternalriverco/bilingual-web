@@ -19,7 +19,7 @@ import {
 
 import { anushPost, asusPost } from './testing/x-posts';
 import { articlePage, articleReadView } from './testing/x-article';
-import { newXStatus, newXTimeline } from './testing/x-new';
+import { newXArticlePage, newXStatus, newXTimeline } from './testing/x-new';
 
 const DEFAULT_SETTINGS = toPageSettings(STORED_DEFAULTS);
 const withKey: PageSettings = { ...DEFAULT_SETTINGS, hasApiKey: true };
@@ -436,6 +436,86 @@ describe('live X article units', () => {
     for (const unit of units) expect(unit.lastElementChild!.hasAttribute(TRANSLATION_ATTRIBUTE)).toBe(true);
     await translator.toggle();
     expect(document.body.innerHTML).toBe(original);
+  });
+});
+
+describe('new X article units', () => {
+  it.each(['status', 'article'] as const)('translates the title and body progressively on the live %s layout', async (form) => {
+    document.body.innerHTML = `${newXArticlePage(form)}<article><div><h1 data-article-part="title">Preview card title</h1></div></article>`;
+    const body = document.querySelector('[data-article-body-html]')!;
+    body.insertAdjacentHTML('beforeend', '<pre><code>Excluded code block</code></pre>');
+    const original = document.body.innerHTML;
+    const title = document.querySelector('h1')!;
+    const { translator, translate } = setup({ hostname: 'x.com' });
+
+    await translator.toggle();
+    intersect(title);
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    expect(sentTexts(translate)).toEqual(['How to Build a Multi-Agent Orchestrator from Scratch']);
+    expect(title.lastElementChild).toBe(translations()[0]);
+
+    scrollAllIntoView();
+    const bodyTexts = [
+      "I've been tearing apart the architectures of multi-agent orchestration tools like T3 Code and Orca lately.",
+      'Running models from different providers side by side feels great as a user. Once you put Claude Code and Codex at the same table, though, the hard parts have almost nothing to do with prompting. They are concrete systems engineering problems.',
+      'So I worked backward from a simple question:',
+      'If I were to build a multi-agent orchestration tool from scratch, what modules would I need from bottom to top, and what are the real engineering trade-offs in each layer?',
+      'Skip the boilerplate code. Here is the architecture from first principles, built around goals and trade-offs.',
+      'Orchestration Tools vs. Agent Harnesses',
+      'Before talking about architecture, we need to separate two concepts that get conflated constantly: Agent Harnesses & Orchestration Tools.',
+      'Capability injection: How does an underlying model know it is running inside an orchestrator and can summon other agents?',
+      'Inter-agent communication: Two agents have no direct pipe between them, how do messages and tasks move?',
+      'State & fault tolerance: When unpredictable crashes happen, how do you keep global state intact?',
+      'Context handoff: Each harness owns its own isolated session, how do you switch models without losing conversation history and prompt cache?',
+      'You are running inside my host environment,',
+      'You have the ability to summon other agents.',
+      'Dimension', 'MCP (e.g., T3 Code)', 'CLI + Skill (e.g., Orca)',
+      'Call Reliability', 'High', 'Medium',
+      'Workflow Composition', 'Weak', 'Strong',
+      'Integration Cost', 'Medium', 'Very low',
+      'Context Overhead', 'Higher', 'Low',
+      'State Persistence & Fault Tolerance',
+      'Note: keep prompt cache TTL in mind (typically a few minutes to an hour depending on the provider).',
+    ];
+    const accompanyingPost = form === 'status' ? [
+      "Maybe you find T3, Orca, and Paseo useful, but have you ever think about how they actually work? Most people don't even understand the difference between a harness and orchestration tools, but I plan to teach you build your own productivity from scratch.",
+    ] : [];
+    const total = 1 + accompanyingPost.length + bodyTexts.length;
+    await vi.waitFor(() => expect(translations()).toHaveLength(total));
+    expect(sentTexts(translate).slice(1)).toEqual([...accompanyingPost, ...bodyTexts]);
+    const parents = translations().map((translation) => translation.parentElement!);
+    expect(new Set(parents).size).toBe(total);
+    expect(parents.filter((parent) => body.contains(parent)).map((parent) => parent.tagName)).toEqual([
+      'P', 'P', 'P', 'P', 'P', 'H2', 'P', 'LI', 'LI', 'LI', 'LI', 'LI', 'LI',
+      ...Array(15).fill('P'), 'H3', 'BLOCKQUOTE',
+    ]);
+    expect(translations().every((translation) => translation === translation.parentElement?.lastChild)).toBe(true);
+
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+
+  it.each(['toggle', 'added later', 'hover'] as const)('translates nested blocks only at their enclosing unit via %s', async (path) => {
+    document.body.innerHTML = '<div data-article-part="body"><div data-article-body-html></div></div>';
+    const body = document.querySelector('[data-article-body-html]')!;
+    const blocks = '<ul><li>Outer item <p>inner paragraph</p></li></ul><blockquote><p>Quoted paragraph</p></blockquote>';
+    if (path !== 'added later') body.innerHTML = blocks;
+    const { translator, translate } = setup({ hostname: 'x.com' });
+
+    if (path === 'hover') {
+      await translator.ready;
+      for (const child of body.querySelectorAll('p')) movePointer(child, 'shift');
+    } else {
+      await translator.toggle();
+      if (path === 'added later') {
+        body.innerHTML = blocks;
+        await vi.waitFor(() => expect(currentObserver()?.observed.has(body.querySelector('li')!)).toBe(true));
+      }
+      scrollAllIntoView();
+    }
+    await vi.waitFor(() => expect(translations()).toHaveLength(2));
+    expect(sentTexts(translate)).toEqual(['Outer item inner paragraph', 'Quoted paragraph']);
+    expect(translations().map((translation) => translation.parentElement?.tagName)).toEqual(['LI', 'BLOCKQUOTE']);
   });
 });
 

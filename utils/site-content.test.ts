@@ -11,6 +11,8 @@ describe('site content', () => {
       const selectors = rule.selector.split(', ');
       expect(selectors).toEqual(expect.arrayContaining([
         'article [dir="auto"][lang]',
+        ':has(> [data-article-part="body"]) > [data-article-part="title"]',
+        '[data-article-body-html] :is(p,h1,h2,h3,h4,h5,h6,li,blockquote):not([data-article-body-html] :is(p,h1,h2,h3,h4,h5,h6,li,blockquote) *)',
         '[data-testid="tweetText"]',
         '[data-testid="twitterArticleReadView"] [data-testid="twitter-article-title"]',
         '[data-testid="twitterArticleReadView"] [data-testid="longformRichTextComponent"] [data-block="true"]:not(section)',
