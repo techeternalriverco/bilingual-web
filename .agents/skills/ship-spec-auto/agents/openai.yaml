@@ -1,5 +1,0 @@
-interface:
-  display_name: "Ship Spec Auto"
-  short_description: "Ship a Brief's Spec via Herdr sub-agents, decided by the Firstmate"
-policy:
-  allow_implicit_invocation: false

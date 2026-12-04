@@ -23,7 +23,7 @@ The author already ran `check-spec.sh`, which checks the structure: status line,
 When the Specs serve a Brief (their `Brief:` line names one), also apply:
 
 12. **Brief coverage**: every Scope item and Acceptance criterion of the Brief is delivered by some Spec, and no Spec does what the Brief's Out of scope excludes.
-13. **Brief end-to-end flows**: `check-spec.sh` only checks that the Brief names some flow. Check that it names this one, and that no end-to-end test hides outside a `New end-to-end test:` line. A new end-to-end test, in a new file or an existing one, whose flow the Brief's Scope does not name as `New end-to-end user flow: <flow>` is a **fix**: drop it, and name the flow as an end-to-end proposal in the finding.
+13. **Brief end-to-end flows**: `check-spec.sh` only checks that the Brief names some flow. Check that it names this one, and that no end-to-end test hides outside a `New end-to-end test:` line. A new end-to-end test, in a new file or an existing one, whose flow the Brief's Scope does not name as `New end-to-end user flow: <flow>` is a **fix**: drop it.
 
 ## Output
 

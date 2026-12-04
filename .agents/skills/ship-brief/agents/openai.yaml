@@ -1,5 +1,5 @@
 interface:
   display_name: "Ship Brief"
-  short_description: "Turn a confirmed Brief into Specs, ship them, verify, and push"
+  short_description: "Deliver the project's released Briefs one at a time: Specs, ship, verify, push"
 policy:
   allow_implicit_invocation: false

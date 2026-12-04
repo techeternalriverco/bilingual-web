@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
 # Check that a Spec can ship, and print
-# "<spec>\t<target>\t<brief>\t<implement-agent>\t<implement-model>\t<firstmate>\t<todo-dir>":
+# "<spec>\t<target>\t<brief>\t<implement-agent>\t<implement-model>\t<todo-dir>":
 # the Spec's path from the repo root, the ship branch, the Brief's absolute path
 # in the laboratory vault, the agent kind and model that implement the Tickets,
-# the Firstmate's Herdr agent name (owner= from SETTINGS.conf, lowercased), and
-# the Spec's Ticket folder from the repo root.
-# Internal to ship-spec-auto: launch.sh runs it before creating anything.
+# and the Spec's Ticket folder from the repo root.
+# Internal to ship-spec: launch.sh runs it before creating anything.
+# Exit codes: 0 printed; 1 a precondition fails (reason on stderr).
 # Usage: check.sh <spec-path> <brief-path>   (Spec relative to the repo root or
 # absolute; Brief absolute, briefs/<project>/<Title>.md in the vault)
 set -euo pipefail
 
 die() {
-  printf 'ship-spec-auto check: %s\n' "$*" >&2
+  printf 'ship-spec check: %s\n' "$*" >&2
   exit 1
 }
 
-# The repo this skill is installed in: <repo>/.agents/skills/ship-spec-auto/scripts.
+# The repo this skill is installed in: <repo>/.agents/skills/ship-spec/scripts.
 repo="$(cd "$(dirname "$0")/../../../.." && pwd)"
 
 # Print a path relative to the repo root, resolving it against the root first.
@@ -39,18 +39,15 @@ conf="$repo/SETTINGS.conf"
 target="$(sed -nE 's/^target=([A-Za-z0-9._\/-]+)[[:space:]]*$/\1/p' "$conf" | head -n1)"
 [ -n "$target" ] || die "no target= in $conf"
 # The Brief is a note in the laboratory vault, briefs/<project>/<Title>.md,
-# where <project> is project= here. ship-queued-briefs sets it to doing when it
+# where <project> is project= here. ship-brief's next.sh sets it to doing when it
 # starts the Brief; its body is final from the moment it was released.
 project="$(sed -nE 's/^project=([A-Za-z0-9._-]+)[[:space:]]*$/\1/p' "$conf" | head -n1)"
 [ -n "$project" ] || die "no project= in $conf"
-owner="$(sed -nE 's/^owner=([^[:space:]]*)[[:space:]]*$/\1/p' "$conf" | head -n1)"
-[ -n "$owner" ] || die "no owner= in $conf"
-[[ "$owner" =~ ^[A-Za-z][A-Za-z0-9_-]{0,31}$ ]] || die "owner= in $conf must start with a letter and hold only letters, digits, - or _, at most 32: $owner"
-firstmate="$(printf '%s' "$owner" | tr '[:upper:]' '[:lower:]')"
 case "$brief" in /*/briefs/"$project"/*.md) ;; *) die "brief must be an absolute path to briefs/$project/<Title>.md in the laboratory vault: $brief" ;; esac
 [ -f "$brief" ] || die "no such brief: $brief"
 # The implement stage runs on implement_agent (pi or claude, default pi).
-# implement_model is passed to pi as --model; claude ignores it.
+# implement_model is pi's model, "<provider>/<id>" with an optional
+# ":<thinking level>"; claude ignores it.
 implement_agent="$(sed -nE 's/^implement_agent=([a-z]+)[[:space:]]*$/\1/p' "$conf" | head -n1)"
 implement_agent="${implement_agent:-pi}"
 case "$implement_agent" in pi|claude) ;; *) die "implement_agent must be pi or claude in $conf" ;; esac
@@ -78,4 +75,4 @@ compgen -G "$repo/$todo_dir/[0-9][0-9]-*.md" >/dev/null || die "no Tickets in $t
 status="$(awk 'NR == 1 && $0 == "---" { f = 1; next } f && $0 == "---" { exit } f && /^status:/ { sub(/^status:[[:space:]]*/, ""); print; exit }' "$brief")"
 [ "$status" = doing ] || die "brief status must be doing, not '${status:-empty}': $brief"
 
-printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$spec" "$target" "$brief" "$implement_agent" "$implement_model" "$firstmate" "$todo_dir"
+printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$spec" "$target" "$brief" "$implement_agent" "$implement_model" "$todo_dir"

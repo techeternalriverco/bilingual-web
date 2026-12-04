@@ -8,7 +8,7 @@ Inputs: the repo path, the Brief path, and the base sha the Brief's work started
 
 For every Acceptance criterion:
 
-1. Find the evidence: a test that exercises it, a command you run, or code you trace end to end. Run the repo's checks and any test that bears on the criterion, running the full suite through the machine-wide lock: `bash <repo>/.agents/skills/ship-spec-auto/scripts/suite-lock.sh <repo>-verify <command>`; a criterion backed only by reading code needs the trace written out.
+1. Find the evidence: a test that exercises it, a command you run, or code you trace end to end. Run the repo's checks and any test that bears on the criterion; a criterion backed only by reading code needs the trace written out.
 2. Give it one verdict:
    - **pass**: the evidence shows it holds.
    - **fail**: it does not hold, or nothing shows it does. Say what is missing.

@@ -1,5 +1,5 @@
-# Shared by the ship-queued-briefs scripts. The repo is the checkout this skill
-# is installed in: <repo>/.agents/skills/ship-queued-briefs/scripts/lib.sh.
+# Shared by the ship-brief scripts. The repo is the checkout this skill is
+# installed in: <repo>/.agents/skills/ship-brief/scripts/lib.sh.
 # Briefs live in the laboratory Obsidian vault. The scripts read and write its
 # Markdown files directly, so the Obsidian app need not be running: when it
 # is, it picks up the changes from disk, and Obsidian Sync carries them on.
@@ -18,8 +18,7 @@ command -v yq >/dev/null || die "yq is required (brew install yq)"
 [ -f "$conf" ] || die "no $conf"
 project="$(sed -nE 's/^project=([A-Za-z0-9._-]+)[[:space:]]*$/\1/p' "$conf" | head -n1)"
 [ -n "$project" ] || die "no project= in $conf"
-# owner= in SETTINGS.conf: this project's Firstmate, by name. Records name it
-# as written (Kai); Herdr knows the agent by the lowercase form (kai).
+# owner= in SETTINGS.conf: this project's Firstmate, by name, as records name it (Kai).
 owner="$(sed -nE 's/^owner=([^[:space:]]*)[[:space:]]*$/\1/p' "$conf" | head -n1)"
 [ -n "$owner" ] || die "no owner= in $conf"
 [[ "$owner" =~ ^[A-Za-z][A-Za-z0-9_-]{0,31}$ ]] || die "owner= in $conf must start with a letter and hold only letters, digits, - or _, at most 32: $owner"
@@ -57,11 +56,14 @@ report_path() {
   printf 'reports/%s\n' "${1#briefs/}"
 }
 
-# A note's properties as one JSON object; {} when it has none.
+# A note's properties as one JSON object; {} when it has no frontmatter. Dies
+# when the frontmatter cannot be read, so a broken note is never taken for one
+# with no status.
 props() {
-  local file="$vault/$1"
+  local file="$vault/$1" json
   [ "$(head -n1 "$file" 2>/dev/null)" = "---" ] || { echo '{}'; return; }
-  yq --front-matter=extract -o=json -I0 '. // {}' "$file" 2>/dev/null | jq -c 'if type == "object" then . else {} end' 2>/dev/null || echo '{}'
+  json="$(yq --front-matter=extract -o=json -I0 '. // {}' "$file" 2>/dev/null)" || die "cannot read the properties of $1"
+  jq -c 'if type == "object" then . else {} end' <<<"$json" 2>/dev/null || die "cannot read the properties of $1"
 }
 
 # Replace a vault file with what a command prints: write_note <vault-path> <cmd...>.
