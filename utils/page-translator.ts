@@ -38,6 +38,11 @@ export interface PageTranslatorDeps {
   detector: LanguageDetector;
   /** The page's `location.hostname`, which keys its site rule. */
   hostname: string;
+  /** Only supplied in the top frame. */
+  tabTranslationMark?: {
+    read: () => Promise<boolean>;
+    set: (marked: boolean) => Promise<void>;
+  };
   /** Aborting it restores the page, detaches listeners, and makes pending work inert. */
   signal?: AbortSignal;
 }
@@ -45,7 +50,7 @@ export interface PageTranslatorDeps {
 export interface PageTranslator {
   /** Translates the page, or restores the original when it is translated. Returns the new state. */
   toggle(): Promise<PageState>;
-  /** `translated` only after the toggle; hover translations leave the page `original`. */
+  /** `translated` after a whole-page start; hover translations leave the page `original`. */
   getState(): PageState;
   /** Observes page-state changes only; returns an unsubscribe function. */
   onStateChange(listener: (state: PageState) => void): () => void;
@@ -53,7 +58,7 @@ export interface PageTranslator {
   readonly hostname: string;
   /** The site rule read when the page loaded; it governs the page for its lifetime. */
   getSiteRule(): SiteRuleChoice;
-  /** Settles once the settings are first read and an `always` site has started translating. */
+  /** Settles once settings are first read and any automatic translation has started. */
   readonly ready: Promise<void>;
 }
 
@@ -616,15 +621,30 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
   });
 
   // Toggles run one at a time, so a second press during the key check sees the first one's state.
-  // The first waits for the settings, and on an `always` site is the page's own start.
+  // The first waits for settings and any automatic start, without updating the tab mark.
   let pendingToggle: Promise<PageState> = loaded
-    .then(() => (siteRule === 'always' ? toggleNow() : state))
+    .then(async () => {
+      if (deps.signal?.aborted) return state;
+      const mark = deps.tabTranslationMark?.read();
+      if (siteRule === 'always') {
+        // Start as usual even if the mark check is delayed; the check still clears a stale host.
+        await Promise.all([toggleNow(), mark]);
+        return state;
+      }
+      return (await mark) ? toggleNow() : state;
+    })
     .catch(() => state);
   const ready = pendingToggle.then(() => {});
 
   return {
     toggle() {
-      const next = pendingToggle.then(toggleNow);
+      const next = pendingToggle.then(async (before) => {
+        const after = await toggleNow();
+        if (!deps.signal?.aborted && before !== after) {
+          await deps.tabTranslationMark?.set(after === 'translated');
+        }
+        return after;
+      });
       pendingToggle = next.catch(() => state);
       return next;
     },
