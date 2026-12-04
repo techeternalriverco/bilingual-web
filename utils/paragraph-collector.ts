@@ -87,7 +87,7 @@ export const EXCLUDED_SELECTOR = [
   'script',
   'style',
   '.notranslate',
-  '[translate="no"]',
+  '[translate="no"]:not(html):not(body)',
   'input',
   'textarea',
   'select',

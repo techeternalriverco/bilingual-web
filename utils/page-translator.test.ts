@@ -112,8 +112,8 @@ function realService() {
 
 beforeEach(() => {
   // Earlier tests may leave a page translated; start each from a clean root.
-  for (const { name } of [...document.documentElement.attributes]) {
-    document.documentElement.removeAttribute(name);
+  for (const root of [document.documentElement, document.body]) {
+    for (const { name } of [...root.attributes]) root.removeAttribute(name);
   }
   document.head.innerHTML = '<title>Page title</title>';
   document.body.innerHTML = '';
@@ -857,7 +857,8 @@ describe('segmented X post updates', () => {
     expect(post.querySelector(`[${POST_COPY_ATTRIBUTE}]`)).toBe(copy);
   });
 
-  it('rebuilds the copy after Show more, reuses cached segments, and handles a later single paragraph', async () => {
+  it.each([false, true])('rebuilds the copy after Show more, reuses cached segments, and handles a later single paragraph (body opts out: %s)', async (rootOptsOut) => {
+    if (rootOptsOut) document.body.setAttribute('translate', 'no');
     document.body.innerHTML = '<article><div dir="auto" lang="en" style="white-space: pre-wrap"><span>First line\n\nShort excerpt</span> <button>Show more</button></div></article>';
     const post = document.querySelector('[lang]')!;
     const button = post.querySelector('button')!;
@@ -2796,7 +2797,8 @@ describe('dynamic content', () => {
     expect(translate.mock.calls[0]?.[0].paragraphs.map((p) => p.text)).toEqual(['Next item.']);
   });
 
-  it('applies the exclusions and target-language skip to appended content', async () => {
+  it.each([false, true])('applies exclusions and target-language skip to appended content (html opts out: %s)', async (rootOptsOut) => {
+    if (rootOptsOut) document.documentElement.setAttribute('translate', 'no');
     document.body.innerHTML = '';
     const { translator, translate } = setup();
 
@@ -2948,6 +2950,26 @@ describe('page translator', () => {
 
     const sent = translate.mock.calls.flatMap(([request]) => request.paragraphs.map((p) => p.text));
     expect(sent).toEqual(['Hello.', 'World.', 'Hello.', 'World.']);
+  });
+
+  it('translates Simplified Chinese to Traditional Chinese when html opts out', async () => {
+    document.documentElement.setAttribute('translate', 'no');
+    document.body.innerHTML = '<p>这是管理员设置。</p>';
+    const translate = vi.fn(async (request: TranslateRequest) =>
+      Object.fromEntries(request.paragraphs.map(({ id }) => [id, '這是管理員設定。'])),
+    );
+    const { translator } = setup({
+      settings: { ...withKey, targetLanguage: 'zh-TW' },
+      detector: { detect: async () => ({ language: 'zh-Hans', reliable: true }) },
+      translate,
+    });
+
+    await translator.toggle();
+    scrollAllIntoView();
+
+    const paragraph = document.querySelector('p')!;
+    await vi.waitFor(() => expect(paragraph.lastElementChild).toHaveTextContent('這是管理員設定。'));
+    expect(sentTexts(translate)).toEqual(['这是管理员设置。']);
   });
 
   describe('target-language skip', () => {
@@ -3456,6 +3478,26 @@ describe('display mode', () => {
     for (const translation of translations()) expect(translation).toBeVisible();
   });
 
+  it('translates with body opted out but preserves inner opt-outs in translation-only mode', async () => {
+    document.body.setAttribute('translate', 'no');
+    document.body.innerHTML = [
+      '<p>Open <em>the panel</em>. <span translate="no">GeFeiSites</span></p>',
+      '<section translate="no"><p translate="yes">Protected paragraph.</p></section>',
+      '<p>Sibling paragraph.</p>',
+    ].join('');
+    const { translator, translate } = setup({ settings: translationOnly });
+
+    await translator.toggle();
+    scrollAllIntoView();
+
+    await vi.waitFor(() => expect(translations()).toHaveLength(2));
+    expect(sentTexts(translate)).toEqual(['Open the panel.', 'Sibling paragraph.']);
+    expect(document.querySelector('em')).not.toBeVisible();
+    expect(document.querySelector('p > span[translate="no"]')).toBeVisible();
+    expect(document.querySelector('section p')).toBeVisible();
+    for (const translation of translations()) expect(translation).toBeVisible();
+  });
+
   /** Every wrapper the translator added around bare text. */
   const wrappers = () => [...document.querySelectorAll('[data-bilingual-web-original]')];
 
@@ -3751,6 +3793,37 @@ describe('hover translation', () => {
     expect(sentTexts(translate)).toEqual(['Second.']);
     expect(second.lastElementChild).toHaveAttribute(TRANSLATION_ATTRIBUTE);
     expect(second.lastElementChild).toHaveTextContent('[zh] Second.');
+  });
+
+  it.each(['html', 'body'])('translates the hovered paragraph when %s opts out', async (tag) => {
+    document.querySelector(tag)!.setAttribute('translate', 'no');
+    document.body.innerHTML = '<p>First.</p><p>Hovered.</p>';
+    const { translator, translate } = setup();
+    await translator.ready;
+
+    const hovered = document.querySelector('p:last-child')!;
+    movePointer(hovered, 'shift');
+
+    await vi.waitFor(() => expect(hovered.lastElementChild).toHaveTextContent('[zh] Hovered.'));
+    expect(sentTexts(translate)).toEqual(['Hovered.']);
+  });
+
+  it.each(['html', 'body'])('blocks page and hover translation when %s has .notranslate', async (tag) => {
+    const root = document.querySelector(tag)!;
+    root.setAttribute('translate', 'no');
+    root.classList.add('notranslate');
+    document.body.innerHTML = '<p>Protected paragraph.</p>';
+    const { translator, translate } = setup();
+    await translator.ready;
+
+    movePointer(document.querySelector('p')!, 'shift');
+    await settle();
+    await translator.toggle();
+    scrollAllIntoView();
+    await settle();
+
+    expect(translate).not.toHaveBeenCalled();
+    expect(translations()).toHaveLength(0);
   });
 
   it.each(['alt', 'ctrl'] as const)(
