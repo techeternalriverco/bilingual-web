@@ -2756,6 +2756,19 @@ describe('viewport gating', () => {
 });
 
 describe('dynamic content', () => {
+  it('translates structural paragraphs separately in a section added after toggle', async () => {
+    const { translator, translate } = setup();
+    await translator.toggle();
+
+    document.body.insertAdjacentHTML('beforeend',
+      '<section>New cards<details><summary>New step</summary><div>New body</div></details></section>');
+    await vi.waitFor(() => expect(currentObserver()?.observed.has(document.querySelector('summary')!)).toBe(true));
+    scrollAllIntoView();
+
+    await vi.waitFor(() => expect(translations()).toHaveLength(3));
+    expect(sentTexts(translate)).toEqual(['New cards', 'New step', 'New body']);
+  });
+
   /** Waits until MutationObserver callbacks for earlier DOM changes have run. */
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -3762,6 +3775,17 @@ function sentTexts(translate: Mock<(request: TranslateRequest) => Promise<Transl
 const settle = () => new Promise((resolve) => setTimeout(resolve, 150));
 
 describe('hover translation', () => {
+  it('translates only the step summary when hovering its inline text', async () => {
+    document.body.innerHTML = '<div>Progress<details><summary><em>Step 1</em></summary><div>Body</div></details></div>';
+    const { translator, translate } = setup();
+    await translator.ready;
+
+    movePointer(document.querySelector('summary em')!, 'shift');
+
+    await vi.waitFor(() => expect(document.querySelector('summary')!.lastElementChild).toHaveTextContent('[zh] Step 1'));
+    expect(sentTexts(translate)).toEqual(['Step 1']);
+  });
+
   it('sends displayed newlines from a hovered pre-wrap paragraph', async () => {
     document.body.innerHTML = '<div style="white-space: pre-wrap">Headline\n\nA <em>quote.</em></div>';
     const snapshot = document.body.innerHTML;

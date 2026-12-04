@@ -1,4 +1,4 @@
-Status: ready_for_agent
+Status: in_progress
 # 01: Structural containers are their own paragraphs
 
 **What to build:** The fixed paragraph tag list gains `details`, `summary`, `figure`, `section`, `article`, `ul`, `ol`, `dl`, `table`, and `caption`. Text inside any of them is collected as its own paragraph or paragraphs and is never merged into the source text of an enclosing paragraph; a listed container with non-empty own text (such as a `summary`, or a `figure` with bare inline text) is itself a paragraph. Page collection, content added later, and hover targeting (the nearest listed ancestor of the hovered element) all follow the new list. X units and page-region skipping behave exactly as today. `docs/behavior.md` Paragraphs, Hover translation, and Page regions sections state the new list and rule.
@@ -18,3 +18,5 @@ Status: ready_for_agent
 - [ ] `docs/behavior.md` Paragraphs lists the new tags and states that structural containers are never merged into an enclosing paragraph; Hover translation and the Page regions line about paragraph tags agree with it.
 
 **Validation:** `npx vitest run utils/paragraph-collector.test.ts utils/page-translator.test.ts utils/site-content.test.ts` (collection, hover, X, and page-region behaviour), `npm run compile` (types).
+
+**Results:** 429 tests passed across the three files, including unchanged X and page-region tests, and typecheck passed. The new collection and dynamic-content regressions failed before the corresponding tags were added; the summary hover check passes with the shared tag list.

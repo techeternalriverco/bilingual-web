@@ -15,6 +15,16 @@ const BLOCK_TAGS = [
   'th',
   'figcaption',
   'div',
+  'details',
+  'summary',
+  'figure',
+  'section',
+  'article',
+  'ul',
+  'ol',
+  'dl',
+  'table',
+  'caption',
 ];
 
 export interface LinkItem {
