@@ -1,4 +1,4 @@
-Status: ready_for_planning
+Status: planned
 # Keep a tab translating across pages on the same site
 
 Brief: `/Users/lesterlee/Alchemist/laboratory/briefs/bilingual-web/Keep a Tab Translating Across Pages on the Same Site.md`
