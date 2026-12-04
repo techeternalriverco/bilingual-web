@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # Keep structural containers visible when translating
 
 Brief: `/Users/lesterlee/Alchemist/laboratory/briefs/bilingual-web/Keep Structural Containers Visible When Translating.md`

@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 01: Structural containers are their own paragraphs
 
 **What to build:** The fixed paragraph tag list gains `details`, `summary`, `figure`, `section`, `article`, `ul`, `ol`, `dl`, `table`, and `caption`. Text inside any of them is collected as its own paragraph or paragraphs and is never merged into the source text of an enclosing paragraph; a listed container with non-empty own text (such as a `summary`, or a `figure` with bare inline text) is itself a paragraph. Page collection, content added later, and hover targeting (the nearest listed ancestor of the hovered element) all follow the new list. X units and page-region skipping behave exactly as today. `docs/behavior.md` Paragraphs, Hover translation, and Page regions sections state the new list and rule.

@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 02: Translation-only mode keeps nested containers visible
 
 **What to build:** In translation-only mode, a translated paragraph hides only its own original text and inline content. A listed element nested in it (any tag on the paragraph list, old or new) stays displayed with everything inside it, and so does an inline element of the paragraph that contains a listed element (such as a `span` wrapping a `figure`), while the paragraph's own original text outside every listed element is still hidden. X units keep hiding their whole original. In bilingual mode a translation under `details`, `figure`, `section`, or `article` starts one blank line below the original, and a translation under `summary`, `ul`, `ol`, `dl`, `table`, or `caption` keeps tight spacing. Any extension-owned wrapper or mark used for this is removed by switching to bilingual and by restore, so restore leaves `body.innerHTML` byte-for-byte as before. `docs/behavior.md` Display modes and Insertion and restore describe the rule, any new wrapper or hiding rule, and the spacing.
