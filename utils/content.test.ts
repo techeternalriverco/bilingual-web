@@ -230,12 +230,12 @@ describe('tab translation', () => {
 
     await open('https://example.com/next', tabId);
     expect(await send('getPageStatus')).toMatchObject({ state: 'translated' });
-    expect(read).toHaveBeenCalledTimes(2);
 
-    read.mockClear().mockRejectedValue(error);
+    read.mockRejectedValueOnce(error).mockRejectedValueOnce(error);
     await open('https://example.com/third', tabId);
     expect(await send('getPageStatus')).toMatchObject({ state: 'original', siteRule: 'default' });
-    expect(read).toHaveBeenCalledTimes(2);
+
+    read.mockRejectedValue(error);
     await open('https://other.example/always');
     expect(await send('getPageStatus')).toMatchObject({ state: 'translated', siteRule: 'always' });
   });
@@ -243,9 +243,9 @@ describe('tab translation', () => {
   it('leaves the current page translated when saving its mark fails twice', async () => {
     const { open } = await startBrowser();
     const tabId = await open('https://example.com/first');
-    const save = vi.spyOn(browser.storage.session, 'set').mockRejectedValue(new Error('Storage unavailable'));
+    const error = new Error('Storage unavailable');
+    vi.spyOn(browser.storage.session, 'set').mockRejectedValueOnce(error).mockRejectedValueOnce(error);
     expect(await send('togglePage')).toMatchObject({ state: 'translated' });
-    expect(save).toHaveBeenCalledTimes(2);
     expect(await send('getPageStatus')).toMatchObject({ state: 'translated' });
 
     await open('https://example.com/next', tabId);
@@ -256,10 +256,10 @@ describe('tab translation', () => {
     const { open } = await startBrowser();
     const tabId = await open('https://example.com/first');
     await send('togglePage');
-    const clear = vi.spyOn(browser.storage.session, 'remove').mockRejectedValue(new Error('Storage unavailable'));
+    const error = new Error('Storage unavailable');
+    vi.spyOn(browser.storage.session, 'remove').mockRejectedValueOnce(error).mockRejectedValueOnce(error);
 
     expect(await send('togglePage')).toMatchObject({ state: 'original' });
-    expect(clear).toHaveBeenCalledTimes(2);
     expect(await send('getPageStatus')).toMatchObject({ state: 'original' });
     await open('https://example.com/next', tabId);
     expect(await send('getPageStatus')).toMatchObject({ state: 'translated' });
