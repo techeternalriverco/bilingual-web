@@ -2,6 +2,14 @@
 
 All notable changes to this component, newest first. One release per delivered change; versions are MAJOR.MINOR.PATCH, and each entry says what users can see.
 
+## [0.10.0] - 2026-12-04
+
+### Changed
+
+- Pages that mark their whole page as "do not translate", as many web apps and admin dashboards do, are now translated when you ask: Translate page and hover translation work there like on any other page. Parts of a page marked "do not translate" inside it still stay as they are.
+
+Brief: Translate Pages That Opt Out at the Root
+
 ## [0.9.0] - 2026-12-02
 
 ### Changed
