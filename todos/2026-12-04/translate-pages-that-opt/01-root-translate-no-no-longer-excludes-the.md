@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 01: Root translate=no no longer excludes the page
 
 **What to build:** On a page whose `<html>` or `<body>` element carries `translate="no"`, page translation (popup toggle, `Alt+A`, floating button, `always` site rules, content added later) and hover translation collect and translate the page's paragraphs as on any other page. `translate="no"` on any element inside the body, `.notranslate` anywhere (including on `<html>` and `<body>`), and every other exclusion keep excluding their content exactly as today. The change applies through the one shared exclusion rule, so collection, own text, hover targeting, changed-text re-translation, segmented X post copies, and the display stylesheet all see it. `docs/behavior.md` Paragraphs and Hover sections state the new rule.
