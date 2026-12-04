@@ -2,6 +2,14 @@
 
 All notable changes to this component, newest first. One release per delivered change; versions are MAJOR.MINOR.PATCH, and each entry says what users can see.
 
+## [0.10.1] - 2026-12-04
+
+### Fixed
+
+- Pages laid out as cards, with collapsible sections, figures, lists, or tables inside other content, no longer lose content in translation-only mode: each card heading, card body, figure, and caption is translated in place and stays visible, instead of collapsing into one line or disappearing.
+
+Brief: Keep Structural Containers Visible When Translating
+
 ## [0.10.0] - 2026-12-04
 
 ### Changed
