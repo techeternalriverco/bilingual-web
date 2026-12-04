@@ -1,4 +1,4 @@
-Status: ready_for_planning
+Status: planned
 # Translate pages that opt out at the root
 
 Brief: `/Users/lesterlee/Alchemist/laboratory/briefs/bilingual-web/Translate Pages That Opt Out at the Root.md`
