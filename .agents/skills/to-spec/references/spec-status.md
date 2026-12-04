@@ -17,6 +17,10 @@ stateDiagram-v2
     completed --> merged: Complete implementation verified merged into target branch
 ```
 
+A `completed` Spec goes back to `implementing` when a revision reopens it. A `blocked` Spec goes back to `ready_for_planning`, `planned`, or `implementing`, whichever it left.
+
+Change the status with `bash scripts/set-status.sh <spec-path> <status>` in this skill's folder, never by editing the line. It rewrites only the first line and refuses any move not named here.
+
 Exception states are `blocked`, `superseded`, and `cancelled`. Record the reason in the Spec when using one of these states; resolve missing decisions with the user rather than inferring a transition from a tooling failure.
 
 ## Status definitions

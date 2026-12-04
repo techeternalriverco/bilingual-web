@@ -16,7 +16,7 @@ Briefs live in the `laboratory` Obsidian vault as notes `briefs/<project>/<Title
 - `todo`: released and waiting for you. Its body is final.
 - `doing`, `blocked`, `partial`, `done`: yours to set, through `set-status.sh`.
 
-Each Brief you start gets a report note, `reports/<project>/<Title>.md`, which is both your memory of the run and what Lester reads. Reach the vault only through these scripts; they use the `obsidian` CLI, which needs the Obsidian app running:
+Each Brief you start gets a report note, `reports/<project>/<Title>.md`, which is both your memory of the run and what Lester reads. Reach the vault only through these scripts. They read and write its files directly with `yq`, so the Obsidian app need not be running; never use the `obsidian` CLI:
 
 - `bash .agents/skills/ship-queued-briefs/scripts/next.sh` prints one line:
   - `running<TAB><brief><TAB><report><TAB><slug>`: the `doing` Brief has a `ship-spec-auto` pipeline at work. It needs nothing from you.
@@ -29,7 +29,7 @@ Each Brief you start gets a report note, `reports/<project>/<Title>.md`, which i
 - `bash .agents/skills/ship-queued-briefs/scripts/set-status.sh <brief> <doing|blocked|partial|done> [sha]` sets the status and stamps `updatedAt` and `updatedBy`. `done` and `partial` take the pushed sha.
 - `bash .agents/skills/ship-queued-briefs/scripts/report-note.sh <read|write|set> <brief> ...` reads the report note, replaces its body with a file's contents (`write <brief> <body-file>`, frontmatter kept), or sets its version (`set <brief> version "<value>"`).
 
-Any script exits 3 when it cannot reach the vault, after showing Lester a desktop notification. On an invocation with no active run in this conversation, reply "laboratory unavailable" and stop. In the middle of a run, write in this pane which step you were on and stop; on the next invocation, once the vault is back, continue where you stopped.
+Any script exits 3 when the vault is not on disk, after showing Lester a desktop notification. On an invocation with no active run in this conversation, reply "laboratory unavailable" and stop. In the middle of a run, write in this pane which step you were on and stop; on the next invocation, once the vault is back, continue where you stopped.
 
 ## Rules
 

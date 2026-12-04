@@ -1,6 +1,6 @@
 # Ticket Status
 
-Tickets form a complete ordered sequence for one source: a Spec, plan, issue, or conversation. A source Spec is optional. When a Spec is used, its sequence and status follow [Spec status](../to-spec/spec-status.md). Readiness is a content state, not evidence of remote publication, assignment, or implementation. Status does not require a named role, delivery runtime, worktree, or handoff receipt. Tooling failures do not automatically change Ticket status.
+Tickets form a complete ordered sequence for one source: a Spec, plan, issue, or conversation. A source Spec is optional. When a Spec is used, the Tickets are that Spec's single ordered sequence; to-tickets moves the Spec from `ready_for_planning` to `planned` once the sequence is written and verified. Readiness is a content state, not evidence of assignment or implementation. Status does not require a named role, delivery runtime, worktree, or handoff receipt. Tooling failures do not automatically change Ticket status.
 
 ## Document field and validation
 
@@ -19,6 +19,10 @@ stateDiagram-v2
     in_progress --> completed: Ticket acceptance criteria met and implementation reviewed and validated
     completed --> merged: Ticket implementation verified merged into target branch
 ```
+
+A `completed` Ticket goes back to `in_progress` when a Spec revision reopens it. A `blocked` or `failed` Ticket goes back to `ready_for_agent` or `in_progress`.
+
+Change the status with `bash scripts/set-status.sh <ticket-path> <status>` in this skill's folder, never by editing the line. It rewrites only the first line and refuses any move not named here.
 
 Exception states are `blocked`, `failed`, `superseded`, and `cancelled`. Record the reason in the Ticket when using one of these states; resolve missing decisions with the user rather than inferring a transition from a tooling failure.
 

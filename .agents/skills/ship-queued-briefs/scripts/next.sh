@@ -10,12 +10,12 @@
 # Starting a Brief sets its status to doing, creates its report note from the
 # vault's "Report templates", and links the two both ways. The next Brief is
 # the oldest todo by createdAt whose every dependency is done or partial.
-# Exits 3 when the vault cannot be reached.
+# Exits 3 when the vault is not on disk.
 # Usage: next.sh
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 
-notes="$(lab files folder="briefs/$project" ext=md 2>/dev/null | grep -E '\.md$' || true)"
+notes="$(cd "$vault" && find "briefs/$project" -type f -name '*.md' ! -name '.*' 2>/dev/null | sort || true)"
 all="$(
   while IFS= read -r note; do
     [ -n "$note" ] || continue
@@ -72,18 +72,28 @@ report="$(report_path "$note")"
 title="$(basename "$note" .md)"
 stamp="$(now)"
 
-lab property:set path="$note" name=status value=doing >/dev/null
-lab property:set path="$note" name=updatedAt value="$stamp" >/dev/null
-lab property:set path="$note" name=updatedBy value="$owner" >/dev/null
+set_props "$note" status doing updatedAt "$stamp" updatedBy "$owner"
+
+# The vault's "Report templates" note with the {{date:...}}, {{time:...}} and
+# {{title}} placeholders filled in as Obsidian's Templates plugin would.
+# Dies on any placeholder it does not know, so a template change is noticed.
+template="$vault/templates/Report templates.md"
+from_template() {
+  [ -f "$template" ] || die "no template: ${template#"$vault"/}"
+  TITLE="$title" DAY="${stamp% *}" TIME="${stamp#* }" perl -pe '
+    s/\{\{date(:YYYY-MM-DD)?\}\}/$ENV{DAY}/g;
+    s/\{\{time(:HH:mm:ss)?\}\}/$ENV{TIME}/g;
+    s/\{\{title\}\}/$ENV{TITLE}/g;
+    die "unknown template placeholder: $&\n" if /\{\{[^}]*\}\}/;
+  ' "$template"
+}
 
 # A report left from an earlier start is kept: it is the run's memory.
 if [ ! -f "$vault/$report" ]; then
-  lab create path="$report" template="Report templates" >/dev/null
-  lab property:set path="$report" name=project value="$project" >/dev/null
-  lab property:set path="$report" name=brief value="[[${note%.md}]]" >/dev/null
-  lab property:set path="$report" name=createdBy value="$owner" >/dev/null
+  write_note "$report" from_template
+  set_props "$report" project "$project" brief "[[${note%.md}]]" createdBy "$owner"
 fi
-lab property:set path="$note" name=report value="[[${report%.md}]]" >/dev/null
+set_props "$note" report "[[${report%.md}]]"
 
 [ "$(props "$note" | jq -r '.status')" = doing ] || die "could not start $title"
 printf 'started\t%s\t%s\n' "$vault/$note" "$report"

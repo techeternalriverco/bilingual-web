@@ -1,7 +1,8 @@
 # Shared by the ship-queued-briefs scripts. The repo is the checkout this skill
 # is installed in: <repo>/.agents/skills/ship-queued-briefs/scripts/lib.sh.
-# Briefs live in the laboratory Obsidian vault, reached only through the
-# obsidian CLI, which talks to the running Obsidian app.
+# Briefs live in the laboratory Obsidian vault. The scripts read and write its
+# Markdown files directly, so the Obsidian app need not be running: when it
+# is, it picks up the changes from disk, and Obsidian Sync carries them on.
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 conf="$repo/SETTINGS.conf"
 
@@ -11,7 +12,7 @@ die() {
 }
 
 command -v jq >/dev/null || die "jq is required"
-command -v obsidian >/dev/null || die "obsidian CLI is required"
+command -v yq >/dev/null || die "yq is required (brew install yq)"
 
 # project= in SETTINGS.conf: the value Brief notes carry in `project`.
 [ -f "$conf" ] || die "no $conf"
@@ -30,48 +31,15 @@ unavailable_notice() {
   printf '%s: laboratory unavailable: %s\n' "$(basename "$0" .sh)" "$1" >&2
 }
 
-# A lab call that times out inside $(...) or a pipe runs in a subshell, where
-# exit 3 would only end that subshell. It signals the script instead, and the
-# script exits 3.
-lab_main=$$
-trap 'exit 3' USR1
-
-# Run the obsidian CLI on the laboratory vault. It must not read the caller's
-# stdin, which may be a loop's input. The CLI can wait forever on a request
-# the app never answers, ignoring SIGTERM, so each call gets LAB_TIMEOUT
-# seconds (default 30) and is then killed: the run is treated as laboratory
-# unavailable, and the next /loop round tries again.
-# The CLI writes to a temp file, not to the caller's stdout, so a killed call
-# leaves no process holding the caller's pipe open.
-lab() {
-  local limit=$((${LAB_TIMEOUT:-30} * 20)) ticks=0 pid out rc=0
-  out="$(mktemp "${TMPDIR:-/tmp}/lab.XXXXXX")"
-  obsidian vault=laboratory "$@" </dev/null >"$out" &
-  pid=$!
-  while kill -0 "$pid" 2>/dev/null; do
-    if [ "$ticks" -ge "$limit" ]; then
-      pkill -9 -P "$pid" 2>/dev/null || true
-      kill -9 "$pid" 2>/dev/null || true
-      wait "$pid" 2>/dev/null || true
-      rm -f "$out"
-      unavailable_notice "obsidian $1 did not answer within ${LAB_TIMEOUT:-30}s"
-      kill -USR1 "$lab_main"
-      exit 3
-    fi
-    sleep 0.05
-    ticks=$((ticks + 1))
-  done
-  wait "$pid" || rc=$?
-  cat "$out"
-  rm -f "$out"
-  return "$rc"
-}
-
-# Exit 3 when the Obsidian app is closed or the vault is not registered. Sets
-# $vault to the vault's absolute path.
-vault="$(lab vault 2>/dev/null | sed -n 's/^path[[:space:]]*//p' | head -n1)"
+# $vault is the vault's absolute path: LAB_VAULT when set, else the vault named
+# laboratory in Obsidian's own vault list. Exit 3 when it is not a directory.
+vault="${LAB_VAULT:-}"
+if [ -z "$vault" ]; then
+  registry="$HOME/Library/Application Support/obsidian/obsidian.json"
+  vault="$(jq -r '[.vaults[]?.path | select(test("/laboratory$"))][0] // empty' "$registry" 2>/dev/null || true)"
+fi
 if [ -z "$vault" ] || [ ! -d "$vault" ]; then
-  unavailable_notice "Open Obsidian so the Firstmate can read its Briefs."
+  unavailable_notice "No laboratory vault on disk${vault:+ at $vault}."
   exit 3
 fi
 
@@ -91,9 +59,49 @@ report_path() {
 
 # A note's properties as one JSON object; {} when it has none.
 props() {
-  local out
-  out="$(lab properties path="$1" format=json 2>/dev/null)"
-  jq -c . <<<"$out" 2>/dev/null || echo '{}'
+  local file="$vault/$1"
+  [ "$(head -n1 "$file" 2>/dev/null)" = "---" ] || { echo '{}'; return; }
+  yq --front-matter=extract -o=json -I0 '. // {}' "$file" 2>/dev/null | jq -c 'if type == "object" then . else {} end' 2>/dev/null || echo '{}'
+}
+
+# Replace a vault file with what a command prints: write_note <vault-path> <cmd...>.
+# The output goes to a hidden temp file in the same folder, which Obsidian
+# ignores, and is renamed over the note only when the command succeeds.
+write_note() {
+  local file="$vault/$1" tmp
+  shift
+  mkdir -p "$(dirname "$file")"
+  tmp="$(dirname "$file")/.$(basename "$file").$$.tmp"
+  if "$@" >"$tmp" && [ -s "$tmp" ]; then
+    mv -f "$tmp" "$file"
+  else
+    rm -f "$tmp"
+    die "could not write ${file#"$vault"/}"
+  fi
+}
+
+# Set properties on a note: set_props <vault-path> <name> <value> [<name> <value> ...].
+# Values are written as Obsidian writes them: a wikilink double-quoted, a
+# "YYYY-MM-DD HH:MM:SS" stamp unquoted, anything else as a string.
+set_props() {
+  local note="$1" expr="" i=0 name value
+  shift
+  [ "$(head -n1 "$vault/$note" 2>/dev/null)" = "---" ] || die "note has no frontmatter: $note"
+  while [ "$#" -ge 2 ]; do
+    name="$1" value="$2"
+    shift 2
+    [[ "$name" =~ ^[A-Za-z][A-Za-z0-9_-]*$ ]] || die "bad property name: $name"
+    export "LAB_V$i=$value"
+    expr+="${expr:+ | }.\"$name\" = strenv(LAB_V$i)"
+    if [[ "$value" == "[["* ]]; then
+      expr+=" | .\"$name\" style=\"double\""
+    elif [[ "$value" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}\ [0-9]{2}:[0-9]{2}:[0-9]{2}$ ]]; then
+      expr+=" | .\"$name\" tag=\"!!timestamp\""
+    fi
+    i=$((i + 1))
+  done
+  [ "$#" -eq 0 ] || die "set_props needs name/value pairs"
+  write_note "$note" yq --front-matter=process "$expr" "$vault/$note"
 }
 
 now() {

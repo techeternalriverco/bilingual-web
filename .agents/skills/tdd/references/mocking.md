@@ -1,17 +1,19 @@
 # When to Mock
 
-Mock at **system boundaries** only:
+Mock only what is outside your control or nondeterministic:
 
-- External APIs (payment, email, etc.)
-- Databases (sometimes - prefer test DB)
-- Time/randomness
-- File system (sometimes)
+- The network and third-party services (payment, email, and other external APIs)
+- The clock
+- Randomness
 
 Don't mock:
 
 - Your own classes/modules
 - Internal collaborators
-- Anything you control
+- Anything that runs on this machine: the file system, a local database, a local server, a child process. A test that needs one is an integration test and uses the real thing, such as a temporary directory or a test database.
+- Anything else you control
+
+"System boundaries" below means the first list: the points where your code calls something outside your control.
 
 ## Designing for Mockability
 

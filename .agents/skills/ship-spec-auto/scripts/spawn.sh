@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Start the sub-agent for a stage and hand it the env file.
-# Usage: spawn.sh <env-file> <plan|implement|review> [pane-id]
+# Usage: spawn.sh <env-file> <implement|review> [pane-id]
 # Without pane-id, splits a new pane beside the calling pane.
-# plan and review run on Claude; implement runs on $IMPLEMENT_AGENT (pi or claude).
+# review runs on Claude; implement runs on $IMPLEMENT_AGENT (pi or claude).
 # The started pane is recorded in the env file as <STAGE>_PANE so the
 # implement and review agents can hand work to each other with handoff.sh.
 source "$(dirname "$0")/lib.sh"
 require_herdr
 load_env "${1:-}"
 stage="${2:-}"
-case "$stage" in plan|implement|review) ;; *) die "stage must be plan, implement, or review" ;; esac
+case "$stage" in implement|review) ;; *) die "stage must be implement or review" ;; esac
 
 kind=claude
 [ "$stage" = implement ] && kind="${IMPLEMENT_AGENT:-claude}"

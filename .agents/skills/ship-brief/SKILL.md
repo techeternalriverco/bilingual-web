@@ -33,22 +33,22 @@ To escalate: write the question and its options under Escalations, run `set-stat
 
 1. **Start.** Write `Base:` = `git rev-parse HEAD` into the report note, unless it already has one from an earlier session. Read the Brief, every hub doc its References name, the repo's `AGENTS.md`, and the code the Brief's Scope touches.
 
-2. **Cut Specs.** Read `.agents/skills/to-spec/SKILL.md` and follow its Process, with the Brief as the settled conversation. Every Spec is estimated at 5 Tickets or fewer, split along user-facing outcomes, and ordered with its `Depends on` list. Put the line `` Brief: `<brief path>` `` right after the title, before `Depends on`, with the Brief's absolute path. Questions to-spec would ask are yours to decide.
+2. **Cut Specs.** Read `.agents/skills/to-spec/SKILL.md` and follow its Process, lint included, with the Brief as the settled conversation. Every Spec is estimated at 5 Tickets or fewer, split along user-facing outcomes, and ordered with its `Depends on` list. Fill the template's `Brief:` line with the Brief's absolute path. Questions to-spec would ask, including every **decide** lint finding, are yours to decide; log each decision under Decisions. An end-to-end proposal from the lint goes through [Propose an end-to-end flow](#deciding).
 
-3. **Lint.** Dispatch one fresh sub-agent with the repo path, the Brief path, the Spec paths, the hub docs the Brief references, and the instructions in [spec-lint.md](references/spec-lint.md). Apply every **fix** finding, decide every **decide** finding, and log the decisions. Done when the sub-agent returns "No findings" or every finding is applied or decided.
+3. **Commit.** Check `git branch --show-current` is the ship branch and `git status --porcelain` lists nothing but your Specs. Commit each Spec on its own as `docs: add <title> spec`. Record the Specs and their order in the report note.
 
-4. **Commit.** Check `git branch --show-current` is the ship branch and `git status --porcelain` lists nothing but your Specs. Commit each Spec on its own as `docs: add <title> spec`. Record the Specs and their order in the report note.
+4. **Ship.** For each Spec in order, write its Tickets, then launch it:
+   - **Tickets.** Read `.agents/skills/to-tickets/SKILL.md` and follow it for the Spec, here in the main checkout on the ship branch, just before you launch that Spec, so the Tickets describe the code as it is now. Questions to-tickets would ask are yours to decide; log each decision under Decisions. A Spec that needs more than 5 Tickets is a Spec to split: revise it and add the new Specs through step 2, commit them as in step 3, and record the new order. A Spec that is already `planned` with its Tickets committed, from an earlier session, needs no new Tickets.
+   - **Launch.** Invoke the `ship-spec-auto` skill with the Skill tool on `<spec-path> <brief-path>`, then end your turn. Answer its `[ship-spec-auto <slug>]` prompts as that skill says. Launch the next Spec only after the current one reports `done`. Done when every Spec is `merged`.
 
-5. **Ship.** For each Spec in order, invoke the `ship-spec-auto` skill with the Skill tool on `<spec-path> <brief-path>`, then end your turn. Answer its `[ship-spec-auto <slug>]` prompts as that skill says. Launch the next Spec only after the current one reports `done`. Done when every Spec is `merged`.
-
-6. **Verify.** Dispatch one fresh sub-agent with the repo path, the Brief path, `Base`, and the instructions in [acceptance-check.md](references/acceptance-check.md). Record every verdict under Acceptance, numbered as in the Brief: `pass` or `fail` with its evidence, and every `manual` criterion as a task, `- [ ] (manual) <number>: what Lester should check on the preview, and where`.
-   - Any `fail` or Out of scope finding: start a gap round. Write Specs that close exactly those gaps, then repeat steps 3 to 6 for them, marked `gap round N`. At most two gap rounds.
+5. **Verify.** Dispatch one fresh sub-agent with the repo path, the Brief path, `Base`, and the instructions in [acceptance-check.md](references/acceptance-check.md). Record every verdict under Acceptance, numbered as in the Brief: `pass` or `fail` with its evidence, and every `manual` criterion as a task, `- [ ] (manual) <number>: what Lester should check on the preview, and where`.
+   - Any `fail` or Out of scope finding: start a gap round. Cut Specs that close exactly those gaps through step 2, then repeat steps 3 to 5 for them, marked `gap round N`. At most two gap rounds.
    - Done when no criterion is `fail`, or after the second gap round.
 
-7. **Release.** Read `.agents/skills/bump-version/SKILL.md` and follow it with `Base` as the start, the Brief's title (its file name without `.md`), and every acceptance criterion still `fail` as left out. Every delivered Brief, `done` or `partial`, is one release. Log each bump and its reason, or the "No version bump" line, under Decisions, and run `report-note.sh set <brief> version "<component> X.Y.Z, ..."`, or `"none"`.
+6. **Release.** Read `.agents/skills/bump-version/SKILL.md` and follow it with `Base` as the start, the Brief's title (its file name without `.md`), and every acceptance criterion still `fail` as left out. Every delivered Brief, `done` or `partial`, is one release. Log each bump and its reason, or the "No version bump" line, under Decisions, and run `report-note.sh set <brief> version "<component> X.Y.Z, ..."`, or `"none"`.
 
-8. **Report.** Bring the report note up to date: every step, Spec, decision, Acceptance verdict, and escalation. Nothing is committed for it; the report lives only in the vault.
+7. **Report.** Bring the report note up to date: every step, Spec, decision, Acceptance verdict, and escalation. Nothing is committed for it; the report lives only in the vault.
 
-9. **Push.** `git push origin <ship branch>`. Push only this branch, never with force. A rejected push is a stuck run: escalate.
+8. **Push.** `git push origin <ship branch>`. Push only this branch, never with force. A rejected push is a stuck run: escalate.
 
-10. **Close.** Mark the last steps done in the report note, then run `set-status.sh <brief> <done|partial> <pushed-sha>`: `done` when no criterion is `fail`, otherwise `partial`. Return to `ship-queued-briefs`.
+9. **Close.** Mark the last steps done in the report note, then run `set-status.sh <brief> <done|partial> <pushed-sha>`: `done` when no criterion is `fail`, otherwise `partial`. Return to `ship-queued-briefs`.

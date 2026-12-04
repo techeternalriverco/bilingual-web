@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Check that a Spec can ship, and print
-# "<spec>\t<target>\t<brief>\t<implement-agent>\t<implement-model>\t<firstmate>": the
-# Spec's path from the repo root, the ship branch, the Brief's absolute path in
-# the laboratory vault, the agent kind and model that implement the Tickets, and
-# the Firstmate's Herdr agent name: owner= from SETTINGS.conf, lowercased.
+# "<spec>\t<target>\t<brief>\t<implement-agent>\t<implement-model>\t<firstmate>\t<todo-dir>":
+# the Spec's path from the repo root, the ship branch, the Brief's absolute path
+# in the laboratory vault, the agent kind and model that implement the Tickets,
+# the Firstmate's Herdr agent name (owner= from SETTINGS.conf, lowercased), and
+# the Spec's Ticket folder from the repo root.
 # Internal to ship-spec-auto: launch.sh runs it before creating anything.
 # Usage: check.sh <spec-path> <brief-path>   (Spec relative to the repo root or
 # absolute; Brief absolute, briefs/<project>/<Title>.md in the vault)
@@ -60,10 +61,21 @@ git -C "$repo" show-ref --verify --quiet "refs/heads/$target" || die "ship branc
 
 git -C "$repo" cat-file -e "HEAD:$spec" 2>/dev/null || die "spec is not committed on $target: $spec"
 [ -z "$(git -C "$repo" status --porcelain -- "$spec")" ] || die "spec has uncommitted changes: $spec"
-[ "$(git -C "$repo" show "HEAD:$spec" | head -n1)" = "Status: ready_for_planning" ] || die "spec status must be ready_for_planning"
+[ "$(git -C "$repo" show "HEAD:$spec" | head -n1)" = "Status: planned" ] || die "spec status must be planned; write its Tickets with to-tickets first"
+# The Firstmate wrote the Tickets before launch, where to-tickets puts them:
+# todos/<date>/<spec file name>/ beside the Spec's specs/ directory.
+case "$spec" in */specs/*) prefix="${spec%%specs/*}" ;; *) prefix="" ;; esac
+name="$(basename "$spec" .md)"
+todo_dir=""
+for d in "$repo/${prefix}todos"/*/"$name"; do
+  if [ -d "$d" ]; then todo_dir="${d#"$repo"/}"; fi
+done
+[ -n "$todo_dir" ] || die "no Ticket folder for this spec: ${prefix}todos/<date>/$name"
+compgen -G "$repo/$todo_dir/[0-9][0-9]-*.md" >/dev/null || die "no Tickets in $todo_dir"
+[ -z "$(git -C "$repo" status --porcelain -- "$todo_dir")" ] || die "tickets have uncommitted changes: $todo_dir"
 # The status line of the Brief's frontmatter, read from the file so the check
 # does not need the Obsidian app.
 status="$(awk 'NR == 1 && $0 == "---" { f = 1; next } f && $0 == "---" { exit } f && /^status:/ { sub(/^status:[[:space:]]*/, ""); print; exit }' "$brief")"
 [ "$status" = doing ] || die "brief status must be doing, not '${status:-empty}': $brief"
 
-printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$spec" "$target" "$brief" "$implement_agent" "$implement_model" "$firstmate"
+printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$spec" "$target" "$brief" "$implement_agent" "$implement_model" "$firstmate" "$todo_dir"

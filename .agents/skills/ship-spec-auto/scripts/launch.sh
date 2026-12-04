@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stage launch: create the worktree, env file, and Herdr tab, then start the planner.
+# Stage launch: create the worktree, env file, and Herdr tab, then start the implement agent.
 # Usage: launch.sh <spec-path> <brief-path>   (run from the main checkout)
 source "$(dirname "$0")/lib.sh"
 require_herdr
@@ -11,9 +11,10 @@ main="$(git rev-parse --show-toplevel)"
 cd "$main"
 # check.sh is the one definition of the preconditions; it prints the Spec's
 # path from the repo root, the Brief's absolute path in the laboratory vault,
-# the ship branch, the implement agent, and the Firstmate's Herdr agent name.
+# the ship branch, the implement agent, the Firstmate's Herdr agent name, and
+# the folder of the Tickets the Firstmate already committed.
 checked="$("$SCRIPTS_DIR/check.sh" "$spec" "$brief")" || exit 1
-IFS=$'\t' read -r spec target brief implement_agent implement_model firstmate <<<"$checked"
+IFS=$'\t' read -r spec target brief implement_agent implement_model firstmate todo_dir <<<"$checked"
 
 slug="$(basename "$spec" .md | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+|-+$//g' | cut -c1-24 | sed -E 's/-+$//')"
 [[ "$slug" =~ ^[a-z] ]] || slug="s-$slug"
@@ -23,14 +24,6 @@ branch="ship/$slug"
 git show-ref --verify --quiet "refs/heads/$branch" && die "branch already exists: $branch"
 worktree="$(dirname "$main")/$(basename "$main")-worktrees/$slug"
 [ -e "$worktree" ] && die "worktree path already exists: $worktree"
-
-# Tickets go in the todos/ directory beside the spec's specs/ directory.
-case "$spec" in
-  */specs/*) prefix="${spec%%specs/*}" ;;
-  specs/*) prefix="" ;;
-  *) die "spec must live under a specs/ directory: $spec" ;;
-esac
-todo_dir="${prefix}todos/$(date +%F)/$slug"
 
 spec_sha="$(git rev-parse HEAD)"
 git worktree add -b "$branch" "$worktree" "$spec_sha"
@@ -63,6 +56,6 @@ FIRSTMATE_AGENT=$(printf %q "$firstmate")
 ENV
 printf '# ship-spec-auto %s\n\nSpec: %s @ %s\nBrief: %s\n\n' "$slug" "$spec" "$spec_sha" "$brief" >"$status_file"
 
-"$SCRIPTS_DIR/spawn.sh" "$env_file" plan "$root_pane"
+"$SCRIPTS_DIR/spawn.sh" "$env_file" implement "$root_pane"
 "$SCRIPTS_DIR/report.sh" "$env_file" info "Launched: tab $tab, worktree $worktree"
 printf 'tab=%s\nstatus=%s\n' "$label" "$status_file"
