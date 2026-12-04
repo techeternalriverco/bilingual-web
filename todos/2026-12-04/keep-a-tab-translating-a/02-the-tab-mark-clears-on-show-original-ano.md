@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 02: The tab mark clears on show original, another hostname, and tab close
 
 **What to build:** The tab mark ends exactly when the Spec says: when the reader's toggle moves the page back to the original; when a content script starts on a newly loaded, shown top-frame page in that tab on a different hostname (so a later page on the first hostname shows the original); when the tab is closed; and when the browser restarts or the extension is reloaded, updated, or disabled. Content-script invalidation, page unload, navigation, and a background prerender of another hostname's page do not clear it. A clear that still fails after one retry leaves the toggle's result standing. `docs/behavior.md` describes how the mark ends, and every line that names an `always` start among a rule's paths is updated as the Spec's Docs decision says.
