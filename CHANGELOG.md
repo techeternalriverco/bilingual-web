@@ -2,6 +2,14 @@
 
 All notable changes to this component, newest first. One release per delivered change; versions are MAJOR.MINOR.PATCH, and each entry says what users can see.
 
+## [0.11.0] - 2026-12-04
+
+### Added
+
+- Once you translate a page, later pages you open in the same tab on the same site, including a reload, start translated on their own, with the translate button showing it. It stops when you show the original, go to another site in that tab, close the tab, or restart the browser. Other tabs and your site rules are not affected, and "Never translate" still wins.
+
+Brief: Keep a Tab Translating Across Pages on the Same Site
+
 ## [0.10.1] - 2026-12-04
 
 ### Fixed
