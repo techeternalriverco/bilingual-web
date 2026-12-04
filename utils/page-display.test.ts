@@ -30,7 +30,7 @@ describe('site unit display', () => {
 });
 
 describe('bilingual paragraph spacing', () => {
-  it.each(['li', 'td', 'th', 'dt', 'dd', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'])(
+  it.each(['li', 'td', 'th', 'dt', 'dd', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'summary', 'ul', 'ol', 'dl', 'table', 'caption'])(
     'keeps tight spacing under %s in either mode',
     (tag) => {
       const paragraph = document.createElement(tag);
@@ -59,7 +59,7 @@ describe('bilingual paragraph spacing', () => {
     display.clear();
   });
 
-  it.each(['p', 'div', 'blockquote', 'figcaption'])(
+  it.each(['p', 'div', 'blockquote', 'figcaption', 'details', 'figure', 'section', 'article'])(
     'adds one line-height before a %s translation only in bilingual mode',
     (tag) => {
       document.body.innerHTML = `<${tag} style="line-height: 24px">Original.<span data-bilingual-web-translation>譯文。</span></${tag}>`;

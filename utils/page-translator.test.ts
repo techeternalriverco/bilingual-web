@@ -2756,6 +2756,19 @@ describe('viewport gating', () => {
 });
 
 describe('dynamic content', () => {
+  it('translates structural paragraphs separately in a section added after toggle', async () => {
+    const { translator, translate } = setup();
+    await translator.toggle();
+
+    document.body.insertAdjacentHTML('beforeend',
+      '<section>New cards<details><summary>New step</summary><div>New body</div></details></section>');
+    await vi.waitFor(() => expect(currentObserver()?.observed.has(document.querySelector('summary')!)).toBe(true));
+    scrollAllIntoView();
+
+    await vi.waitFor(() => expect(translations()).toHaveLength(3));
+    expect(sentTexts(translate)).toEqual(['New cards', 'New step', 'New body']);
+  });
+
   /** Waits until MutationObserver callbacks for earlier DOM changes have run. */
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -3598,6 +3611,140 @@ describe('display mode', () => {
     expect(inner.lastElementChild).toBeVisible();
   });
 
+  it('keeps the path to a nested figure visible but hides the enclosing paragraph’s own content', async () => {
+    document.body.innerHTML = '<li><span>Click:<em>now</em><span><figure><span>dash.example.com</span><div>Mock</div></figure>Tail</span><code>Keep code</code></span></li>';
+    const original = document.body.innerHTML;
+    const outer = document.querySelector('li > span')!;
+    const inner = outer.querySelector('span')!;
+    const click = outer.firstChild!;
+    const tail = inner.lastChild!;
+    const { translator, changeSettings } = setup({ settings: translationOnly });
+
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(3));
+
+    for (const element of [outer, inner, inner.querySelector('figure'), outer.querySelector('code'), ...translations()]) {
+      expect(element).toBeVisible();
+    }
+    for (const element of [click.parentElement, tail.parentElement, outer.querySelector('em')]) {
+      expect(element).not.toBeVisible();
+    }
+
+    changeSettings({ displayMode: 'bilingual' });
+    expect(click.parentElement).toBe(outer);
+    expect(tail.parentElement).toBe(inner);
+    expect(outer.querySelector('em')).toBeVisible();
+    changeSettings({ displayMode: 'translationOnly' });
+    expect(click.parentElement).not.toBeVisible();
+    expect(tail.parentElement).not.toBeVisible();
+
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+
+  it('reveals an inline path when a structural paragraph is inserted there after translation', async () => {
+    document.body.innerHTML = '<li><span>Click:</span></li>';
+    const inline = document.querySelector('li > span')!;
+    const click = inline.firstChild!;
+    const { translator } = setup({ settings: translationOnly });
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+    expect(inline).not.toBeVisible();
+
+    inline.insertAdjacentHTML('beforeend', '<figure>New figure</figure>');
+    const figure = inline.querySelector('figure')!;
+    await vi.waitFor(() => expect(figure).toBeVisible());
+    expect(click.parentElement).not.toBeVisible();
+
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(figure.lastElementChild).toHaveTextContent('[zh] New figure'));
+    expect(figure.lastElementChild).toBeVisible();
+    inline.after(figure);
+    await vi.waitFor(() => expect(inline).not.toBeVisible());
+    expect(figure.lastElementChild).toBeVisible();
+
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe('<li><span>Click:</span><figure>New figure</figure></li>');
+  });
+
+  it('preserves a nested list even when its contents do not need a translation', async () => {
+    document.body.innerHTML = '<ul><li>Open:<ul><li><img alt="Settings shortcut" src="settings.png"></li></ul></li></ul>';
+    const nestedList = document.querySelector('li > ul')!;
+    const image = nestedList.querySelector('img')!;
+    const open = nestedList.previousSibling!;
+    const { translator } = setup({ settings: translationOnly });
+
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+
+    expect(nestedList).toBeVisible();
+    expect(image).toBeVisible();
+    expect(open.parentElement).not.toBeVisible();
+  });
+
+  it('still hides an X unit’s entire original despite structural containers in its markup', async () => {
+    document.body.innerHTML = '<article><div data-testid="tweetText">Click: <span><figure>Mock</figure></span></div></article>';
+    const original = document.body.innerHTML;
+    const { translator, translate } = setup({ hostname: 'x.com', settings: translationOnly });
+
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(1));
+
+    expect(sentTexts(translate)).toEqual(['Click: Mock']);
+    expect(document.querySelector('figure')).not.toBeVisible();
+    expect(translations()[0]).toBeVisible();
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+
+  it.each([
+    ['bilingual', false],
+    ['translationOnly', false],
+    ['bilingual', true],
+    ['translationOnly', true],
+  ] as const)('shows and exactly restores the step and figure examples from %s (switch mode: %s)', async (displayMode, switchMode) => {
+    document.body.innerHTML = '<div>Progress<details><summary>Step 1</summary><div>Body</div></details></div>' +
+      '<li>Click:<figure><span>dash.example.com</span><div>Mock</div></figure></li>';
+    const original = document.body.innerHTML;
+    const progress = document.body.firstElementChild!.firstChild!;
+    const click = document.querySelector('li')!.firstChild!;
+    const details = document.querySelector('details')!;
+    const figure = document.querySelector('figure')!;
+    const { translator, changeSettings } = setup({ settings: { ...withKey, displayMode } });
+
+    await translator.toggle();
+    scrollAllIntoView();
+    await vi.waitFor(() => expect(translations()).toHaveLength(6));
+    if (switchMode) changeSettings({ displayMode: displayMode === 'bilingual' ? 'translationOnly' : 'bilingual' });
+
+    expect(details.querySelector('summary')!.lastElementChild).toBeVisible();
+    details.open = true;
+    expect(details).toBeVisible();
+    expect(figure).toBeVisible();
+    const expected = [
+      ['body > div', '[zh] Progress'], ['summary', '[zh] Step 1'], ['details > div', '[zh] Body'],
+      ['li', '[zh] Click:'], ['figure', '[zh] dash.example.com'], ['figure > div', '[zh] Mock'],
+    ] as const;
+    for (const [selector, text] of expected) {
+      const translation = document.querySelector(selector)!.lastElementChild;
+      expect(translation).toHaveTextContent(text);
+      expect(translation).toBeVisible();
+    }
+    details.open = false;
+
+    const originalsVisible = (displayMode === 'bilingual') !== switchMode;
+    for (const text of [progress, click]) {
+      if (originalsVisible) expect(text.parentElement).toBeVisible();
+      else expect(text.parentElement).not.toBeVisible();
+    }
+    await translator.toggle();
+    expect(document.body.innerHTML).toBe(original);
+  });
+
   it('only saves a mode change while the page shows the original', async () => {
     document.body.innerHTML = '<p>Hello.</p>';
     const snapshot = document.body.innerHTML;
@@ -3762,6 +3909,17 @@ function sentTexts(translate: Mock<(request: TranslateRequest) => Promise<Transl
 const settle = () => new Promise((resolve) => setTimeout(resolve, 150));
 
 describe('hover translation', () => {
+  it('translates only the step summary when hovering its inline text', async () => {
+    document.body.innerHTML = '<div>Progress<details><summary><em>Step 1</em></summary><div>Body</div></details></div>';
+    const { translator, translate } = setup();
+    await translator.ready;
+
+    movePointer(document.querySelector('summary em')!, 'shift');
+
+    await vi.waitFor(() => expect(document.querySelector('summary')!.lastElementChild).toHaveTextContent('[zh] Step 1'));
+    expect(sentTexts(translate)).toEqual(['Step 1']);
+  });
+
   it('sends displayed newlines from a hovered pre-wrap paragraph', async () => {
     document.body.innerHTML = '<div style="white-space: pre-wrap">Headline\n\nA <em>quote.</em></div>';
     const snapshot = document.body.innerHTML;

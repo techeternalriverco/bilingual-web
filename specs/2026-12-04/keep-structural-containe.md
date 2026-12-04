@@ -1,4 +1,4 @@
-Status: planned
+Status: completed
 # Keep structural containers visible when translating
 
 Brief: `/Users/lesterlee/Alchemist/laboratory/briefs/bilingual-web/Keep Structural Containers Visible When Translating.md`

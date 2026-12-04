@@ -137,6 +137,10 @@ describe('paragraph collector', () => {
     'th',
     'figcaption',
     'div',
+    'article',
+    'ul',
+    'ol',
+    'dl',
   ])('collects a %s with own text', (tag) => {
     const html = `<${tag}>Some text.</${tag}>`;
     document.body.innerHTML = ['li'].includes(tag)
@@ -151,6 +155,30 @@ describe('paragraph collector', () => {
 
     expect(paragraph?.element.tagName.toLowerCase()).toBe(tag);
     expect(paragraph?.text).toBe('Some text.');
+  });
+
+  it('collects progress, the step summary, and the card body as separate paragraphs', () => {
+    document.body.innerHTML = '<div>Progress<details><summary>Step 1</summary><div>Body</div></details></div>';
+
+    expect(collectParagraphs(document.body).map(({ element, text }) => [element.localName, text])).toEqual([
+      ['div', 'Progress'], ['summary', 'Step 1'], ['div', 'Body'],
+    ]);
+  });
+
+  it('keeps a list item, nested figure, and figure body as separate paragraphs', () => {
+    document.body.innerHTML = '<li>Click:<figure><span>dash.example.com</span><div>Mock</div></figure></li>';
+
+    expect(collectParagraphs(document.body).map(({ element, text }) => [element.localName, text])).toEqual([
+      ['li', 'Click:'], ['figure', 'dash.example.com'], ['div', 'Mock'],
+    ]);
+  });
+
+  it('keeps a table caption out of the enclosing paragraph and translates it on its own', () => {
+    document.body.innerHTML = '<div>Report<table><caption>Results</caption><tr><td>Passed</td></tr></table></div>';
+
+    expect(collectParagraphs(document.body).map(({ element, text }) => [element.localName, text])).toEqual([
+      ['div', 'Report'], ['caption', 'Results'], ['td', 'Passed'],
+    ]);
   });
 
   it('skips an element whose own text is only whitespace', () => {
