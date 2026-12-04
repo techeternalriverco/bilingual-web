@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { browser } from 'wxt/browser';
+import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { ContentScriptContext } from 'wxt/utils/content-script-context';
+import background from '@/entrypoints/background';
 import content from '@/entrypoints/content';
+import { toggleActiveTab } from './messaging';
+import { getSettings, saveSettings } from './settings';
 import { DEFAULT_SETTINGS, toPageSettings } from './settings-values';
 import { installFakeIntersectionObserver, intersect, currentObserver } from './testing/fake-intersection-observer';
 import type { TranslateRequest } from './translation-service';
@@ -43,6 +47,194 @@ beforeEach(() => {
 afterEach(() => {
   for (const ctx of contexts) ctx.notifyInvalidated();
   contexts.length = 0;
+  Reflect.deleteProperty(document, 'prerendering');
+});
+
+function setPrerendering(value: boolean) {
+  Object.defineProperty(document, 'prerendering', { value, configurable: true });
+}
+
+// Drive the content and background entrypoints over the browser message boundary. The fake
+// runtime has no per-document sender, so supply Chrome's sender metadata for page requests.
+async function startBrowser() {
+  const siteRules = { 'other.example': 'always' } as const;
+  await saveSettings({ apiKey: 'test-key', siteRules });
+  await fakeBrowser.windows.create({ focused: true });
+  vi.spyOn(browser.storage.local, 'setAccessLevel').mockResolvedValue();
+  vi.spyOn(browser.commands.onCommand, 'addListener').mockImplementation(() => {});
+  background.main();
+
+  const sendMessage = vi.mocked(browser.runtime.sendMessage);
+  const previousSend = sendMessage.getMockImplementation() as (message: unknown) => Promise<unknown>;
+  let sender: Parameters<typeof fakeBrowser.runtime.onMessage.trigger>[1];
+  let previousPage: ContentScriptContext | undefined;
+  vi.spyOn(browser.tabs, 'sendMessage').mockImplementation(async (tabId, message) => {
+    if (tabId !== sender?.tab?.id || !previousPage) throw new Error('No receiver');
+    return previousSend(message);
+  });
+  vi.spyOn(browser.scripting, 'executeScript').mockImplementation(async () => {
+    previousPage = start();
+    return [];
+  });
+  sendMessage.mockImplementation(async (message: unknown) => {
+    const { type } = message as { type: string };
+    if (['togglePage', 'getPageStatus', 'translateBatch'].includes(type)) return previousSend(message);
+    let respond!: (value: unknown) => void;
+    const response = new Promise(resolve => { respond = resolve; });
+    const results = await fakeBrowser.runtime.onMessage.trigger(message, sender, respond);
+    return results.some((result: unknown) => result === true) ? response : undefined;
+  });
+
+  return {
+    siteRules,
+    async open(url: string, tabId?: number, runAtLoad = true) {
+      const tab = tabId === undefined
+        ? await fakeBrowser.tabs.create({ url, active: true })
+        : await fakeBrowser.tabs.update(tabId, { url, active: true });
+      previousPage?.notifyInvalidated();
+      vi.stubGlobal('location', new URL(url));
+      sender = { tab, url, frameId: 0, documentLifecycle: 'active' };
+      previousPage = runAtLoad ? start() : undefined;
+      return tab!.id!;
+    },
+  };
+}
+
+describe('tab translation', () => {
+  it.each(['/next', '/first'])('resumes on same-host load of %s with the translated status and badge', async (path) => {
+    const { open, siteRules } = await startBrowser();
+    const tabId = await open('https://example.com/first');
+    expect(await send('togglePage')).toMatchObject({ state: 'translated' });
+
+    const attachShadow = vi.spyOn(Element.prototype, 'attachShadow');
+    await open(`https://example.com${path}`, tabId);
+    expect(await send('getPageStatus')).toEqual({ state: 'translated', hostname: 'example.com', siteRule: 'default' });
+    const shadow = attachShadow.mock.results.find(({ value }) => value.host.isConnected)?.value;
+    expect(shadow.querySelector('button')).toHaveAttribute('aria-pressed', 'true');
+    expect(shadow.querySelector('[data-badge]')).not.toBeNull();
+    intersect(...document.querySelectorAll('p'));
+    await vi.waitFor(() => expect(document.body.textContent).toContain('[zh] Second paragraph.'));
+    expect((await getSettings()).siteRules).toEqual(siteRules);
+  });
+
+  it('marks an unstarted tab on toggle after injection and does not restore a resumed page on injection', async () => {
+    const { open } = await startBrowser();
+    const tabId = await open('https://example.com/first', undefined, false);
+    expect(await toggleActiveTab()).toBe('translated');
+
+    await open('https://example.com/next', tabId, false);
+    expect(await toggleActiveTab()).toBe('translated');
+    expect(await send('getPageStatus')).toMatchObject({ state: 'translated', siteRule: 'default' });
+  });
+
+  it('does not resume in a different tab on the same hostname', async () => {
+    const { open, siteRules } = await startBrowser();
+    const markedTab = await open('https://example.com/first');
+    await send('togglePage');
+
+    const otherTab = await open('https://example.com/other-tab');
+    expect(otherTab).not.toBe(markedTab);
+    expect(await send('getPageStatus')).toMatchObject({ state: 'original' });
+    expect((await getSettings()).siteRules).toEqual(siteRules);
+  });
+
+  it.each(['never', 'no API key'] as const)('blocks a marked page and a manual toggle with %s', async (gate) => {
+    const { open, siteRules } = await startBrowser();
+    const markedTab = await open('https://example.com/first');
+    await send('togglePage');
+    const blockedRules = gate === 'never' ? { ...siteRules, 'example.com': 'never' as const } : siteRules;
+    await saveSettings({ siteRules: blockedRules, apiKey: gate === 'no API key' ? '' : 'test-key' });
+    const runtime = vi.mocked(browser.runtime.sendMessage);
+    runtime.mockClear();
+
+    await open('https://example.com/blocked', markedTab);
+    expect(await send('getPageStatus')).toMatchObject({ state: 'original' });
+    const unmarkedTab = await open('https://example.com/blocked');
+    expect(await send('togglePage')).toMatchObject({ state: 'original' });
+    intersect(...document.querySelectorAll('p'));
+    expect(currentObserver()).toBeUndefined();
+    expect(runtime).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'translateBatch' }));
+    expect((await getSettings()).siteRules).toEqual(blockedRules);
+
+    await saveSettings({ apiKey: 'test-key', siteRules });
+    await open('https://example.com/unblocked', unmarkedTab);
+    expect(await send('getPageStatus')).toMatchObject({ state: 'original' });
+    await open('https://example.com/unblocked', markedTab);
+    expect(await send('getPageStatus')).toMatchObject({ state: 'translated' });
+  });
+
+  it('does not mark the tab when only a paragraph is translated on hover', async () => {
+    const { open, siteRules } = await startBrowser();
+    const tabId = await open('https://example.com/first');
+    await send('getPageStatus');
+    document.querySelector('p')!.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, shiftKey: true }));
+    await vi.waitFor(() => expect(document.body.textContent).toContain('[zh] Hello'));
+
+    await open('https://example.com/next', tabId);
+    expect(await send('getPageStatus')).toMatchObject({ state: 'original' });
+    expect((await getSettings()).siteRules).toEqual(siteRules);
+  });
+
+  it('does not mark the tab when an always rule starts translation', async () => {
+    const { open } = await startBrowser();
+    const tabId = await open('https://other.example/first');
+    expect(await send('getPageStatus')).toMatchObject({ state: 'translated', siteRule: 'always' });
+
+    await saveSettings({ siteRules: {} });
+    await open('https://other.example/next', tabId);
+    expect(await send('getPageStatus')).toMatchObject({ state: 'original', siteRule: 'default' });
+  });
+
+  it('resumes after one unanswered read, but follows the site rule after two', async () => {
+    const { open } = await startBrowser();
+    const tabId = await open('https://example.com/first');
+    await send('togglePage');
+    const read = vi.spyOn(browser.storage.session, 'get');
+    const error = new Error('Storage unavailable');
+    read.mockRejectedValueOnce(error);
+
+    await open('https://example.com/next', tabId);
+    expect(await send('getPageStatus')).toMatchObject({ state: 'translated' });
+    expect(read).toHaveBeenCalledTimes(2);
+
+    read.mockClear().mockRejectedValue(error);
+    await open('https://example.com/third', tabId);
+    expect(await send('getPageStatus')).toMatchObject({ state: 'original', siteRule: 'default' });
+    expect(read).toHaveBeenCalledTimes(2);
+    await open('https://other.example/always');
+    expect(await send('getPageStatus')).toMatchObject({ state: 'translated', siteRule: 'always' });
+  });
+
+  it('leaves the current page translated when saving its mark fails twice', async () => {
+    const { open } = await startBrowser();
+    const tabId = await open('https://example.com/first');
+    const save = vi.spyOn(browser.storage.session, 'set').mockRejectedValue(new Error('Storage unavailable'));
+    expect(await send('togglePage')).toMatchObject({ state: 'translated' });
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(await send('getPageStatus')).toMatchObject({ state: 'translated' });
+
+    await open('https://example.com/next', tabId);
+    expect(await send('getPageStatus')).toMatchObject({ state: 'original' });
+  });
+
+  it('does not read or resume a same-host tab mark until the prerendered page is shown', async () => {
+    const { open } = await startBrowser();
+    const tabId = await open('https://example.com/first');
+    await send('togglePage');
+    const runtime = vi.mocked(browser.runtime.sendMessage);
+    runtime.mockClear();
+
+    setPrerendering(true);
+    await open('https://example.com/next', tabId);
+    const status = send('getPageStatus');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(runtime).not.toHaveBeenCalledWith({ type: 'getTabTranslationMark' });
+    expect(currentObserver()).toBeUndefined();
+
+    setPrerendering(false);
+    document.dispatchEvent(new Event('prerenderingchange'));
+    expect(await status).toMatchObject({ state: 'translated' });
+  });
 });
 
 describe('content script lifetime', () => {

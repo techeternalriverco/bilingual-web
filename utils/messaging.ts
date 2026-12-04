@@ -17,6 +17,9 @@ interface TranslateMessage {
 /** Background or popup → content script. */
 type PageMessage = { type: 'togglePage' } | { type: 'getPageStatus' };
 
+/** Content script → background: read or set the sending page's tab mark. */
+export type TabTranslationMarkMessage = { type: 'getTabTranslationMark' } | { type: 'setTabTranslationMark' };
+
 type TranslateReply =
   | { ok: true; translations: TranslateResponse }
   | { ok: false; failure: Failure };
@@ -114,17 +117,38 @@ function isPageSettings(value: unknown): value is PageSettings {
     && Object.values(settings.siteRules).every((rule) => rule === 'always' || rule === 'never');
 }
 
-/** Content script: retries an unanswered read once, then fails closed. */
-export async function requestPageSettings(): Promise<PageSettings> {
-  for (let attempt = 0; attempt < 2; attempt++) {
+async function requestWithRetry<T>(
+  message: { type: string },
+  isValid: (reply: unknown) => reply is T,
+  signal?: AbortSignal,
+): Promise<T | undefined> {
+  for (let attempt = 0; attempt < 2 && !signal?.aborted; attempt++) {
     try {
-      const reply: unknown = await browser.runtime.sendMessage({ type: 'getPageSettings' });
-      if (isPageSettings(reply)) return reply;
+      const reply: unknown = await browser.runtime.sendMessage(message);
+      if (isValid(reply)) return reply;
     } catch {
       // A sleeping or unavailable worker may leave the first request unanswered.
     }
   }
+}
+
+/** Content script: retries an unanswered read once, then fails closed. */
+export async function requestPageSettings(): Promise<PageSettings> {
+  const settings = await requestWithRetry({ type: 'getPageSettings' }, isPageSettings);
+  if (settings) return settings;
   throw new Error('Page settings unavailable');
+}
+
+/** Content script: resumes only when the background confirms a matching mark. */
+export async function requestTabTranslationMark(signal: AbortSignal): Promise<boolean> {
+  const message: TabTranslationMarkMessage = { type: 'getTabTranslationMark' };
+  return (await requestWithRetry(message, (reply): reply is boolean => typeof reply === 'boolean', signal)) === true;
+}
+
+/** Content script: leaves the current page translated even if the mark cannot be saved. */
+export async function setTabTranslationMark(signal: AbortSignal): Promise<void> {
+  const message: TabTranslationMarkMessage = { type: 'setTabTranslationMark' };
+  await requestWithRetry(message, (reply): reply is true => reply === true, signal);
 }
 
 /** Content script: follows validated settings pushes from the background. */
@@ -254,7 +278,7 @@ async function sendToActiveTab(message: PageMessage): Promise<PageStatus | undef
     await injectContentScript(tab.id);
     reply = await browser.tabs.sendMessage(tab.id, { type: 'getPageStatus' });
     if (!isPageStatus(reply)) return undefined;
-    // An always site already translated during startup; never toggle it back after injection.
+    // Never toggle back a page that already translated during startup.
     if (message.type === 'togglePage' && reply.state === 'original') {
       reply = await browser.tabs.sendMessage(tab.id, message);
     }
