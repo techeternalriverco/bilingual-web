@@ -17,8 +17,10 @@ interface TranslateMessage {
 /** Background or popup → content script. */
 type PageMessage = { type: 'togglePage' } | { type: 'getPageStatus' };
 
-/** Content script → background: read or set the sending page's tab mark. */
-export type TabTranslationMarkMessage = { type: 'getTabTranslationMark' } | { type: 'setTabTranslationMark' };
+/** Content script → background: read, set, or clear the sending page's tab mark. */
+export type TabTranslationMarkMessage =
+  | { type: 'getTabTranslationMark' }
+  | { type: 'setTabTranslationMark'; marked: boolean };
 
 type TranslateReply =
   | { ok: true; translations: TranslateResponse }
@@ -145,9 +147,9 @@ export async function requestTabTranslationMark(signal: AbortSignal): Promise<bo
   return (await requestWithRetry(message, (reply): reply is boolean => typeof reply === 'boolean', signal)) === true;
 }
 
-/** Content script: leaves the current page translated even if the mark cannot be saved. */
-export async function setTabTranslationMark(signal: AbortSignal): Promise<void> {
-  const message: TabTranslationMarkMessage = { type: 'setTabTranslationMark' };
+/** Content script: leaves the current page state unchanged even if updating the mark fails. */
+export async function setTabTranslationMark(marked: boolean, signal: AbortSignal): Promise<void> {
+  const message: TabTranslationMarkMessage = { type: 'setTabTranslationMark', marked };
   await requestWithRetry(message, (reply): reply is true => reply === true, signal);
 }
 

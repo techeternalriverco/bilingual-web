@@ -41,7 +41,7 @@ export interface PageTranslatorDeps {
   /** Only supplied in the top frame. */
   tabTranslationMark?: {
     read: () => Promise<boolean>;
-    set: () => Promise<void>;
+    set: (marked: boolean) => Promise<void>;
   };
   /** Aborting it restores the page, detaches listeners, and makes pending work inert. */
   signal?: AbortSignal;
@@ -621,12 +621,17 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
   });
 
   // Toggles run one at a time, so a second press during the key check sees the first one's state.
-  // The first waits for the settings, and on an `always` site is the page's own start.
+  // The first waits for settings and any automatic start, without updating the tab mark.
   let pendingToggle: Promise<PageState> = loaded
     .then(async () => {
       if (deps.signal?.aborted) return state;
-      const resume = await deps.tabTranslationMark?.read();
-      return siteRule === 'always' || resume ? toggleNow() : state;
+      const mark = deps.tabTranslationMark?.read();
+      if (siteRule === 'always') {
+        // Start as usual even if the mark check is delayed; the check still clears a stale host.
+        await Promise.all([toggleNow(), mark]);
+        return state;
+      }
+      return (await mark) ? toggleNow() : state;
     })
     .catch(() => state);
   const ready = pendingToggle.then(() => {});
@@ -635,8 +640,8 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     toggle() {
       const next = pendingToggle.then(async (before) => {
         const after = await toggleNow();
-        if (!deps.signal?.aborted && before === 'original' && after === 'translated') {
-          await deps.tabTranslationMark?.set();
+        if (!deps.signal?.aborted && before !== after) {
+          await deps.tabTranslationMark?.set(after === 'translated');
         }
         return after;
       });

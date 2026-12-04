@@ -37,7 +37,7 @@ export default defineContentScript({
           await waitForPrerenderActivation(document, ctx.signal);
           return requestTabTranslationMark(ctx.signal);
         },
-        set: () => setTabTranslationMark(ctx.signal),
+        set: (marked) => setTabTranslationMark(marked, ctx.signal),
       } : undefined,
       signal: ctx.signal,
     });

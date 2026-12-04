@@ -127,6 +127,41 @@ describe('tab translation', () => {
     expect(await send('getPageStatus')).toMatchObject({ state: 'translated', siteRule: 'default' });
   });
 
+  it('does not resume on the next same-host page after the reader shows the original', async () => {
+    const { open, siteRules } = await startBrowser();
+    const tabId = await open('https://example.com/first');
+    expect(await send('togglePage')).toMatchObject({ state: 'translated' });
+    await open('https://example.com/second', tabId);
+    expect(await send('getPageStatus')).toMatchObject({ state: 'translated' });
+
+    expect(await send('togglePage')).toMatchObject({ state: 'original' });
+    await open('https://example.com/third', tabId);
+    expect(await send('getPageStatus')).toMatchObject({ state: 'original' });
+    expect((await getSettings()).siteRules).toEqual(siteRules);
+  });
+
+  it('forgets the mark after a different hostname loads, even for a subdomain', async () => {
+    const { open, siteRules } = await startBrowser();
+    const tabId = await open('https://example.com/first');
+    await send('togglePage');
+
+    await open('https://www.example.com/other', tabId);
+    expect(await send('getPageStatus')).toMatchObject({ state: 'original' });
+    await open('https://example.com/return', tabId);
+    expect(await send('getPageStatus')).toMatchObject({ state: 'original' });
+    expect((await getSettings()).siteRules).toEqual(siteRules);
+  });
+
+  it('removes the tab mark from session storage when the tab closes', async () => {
+    const { open, siteRules } = await startBrowser();
+    const tabId = await open('https://example.com/first');
+    expect(await send('togglePage')).toMatchObject({ state: 'translated' });
+
+    await fakeBrowser.tabs.remove(tabId);
+    await vi.waitFor(async () => expect(await fakeBrowser.storage.session.get()).toEqual({}));
+    expect((await getSettings()).siteRules).toEqual(siteRules);
+  });
+
   it('does not resume in a different tab on the same hostname', async () => {
     const { open, siteRules } = await startBrowser();
     const markedTab = await open('https://example.com/first');
@@ -215,6 +250,41 @@ describe('tab translation', () => {
 
     await open('https://example.com/next', tabId);
     expect(await send('getPageStatus')).toMatchObject({ state: 'original' });
+  });
+
+  it('leaves the original showing when clearing its mark fails twice', async () => {
+    const { open } = await startBrowser();
+    const tabId = await open('https://example.com/first');
+    await send('togglePage');
+    const clear = vi.spyOn(browser.storage.session, 'remove').mockRejectedValue(new Error('Storage unavailable'));
+
+    expect(await send('togglePage')).toMatchObject({ state: 'original' });
+    expect(clear).toHaveBeenCalledTimes(2);
+    expect(await send('getPageStatus')).toMatchObject({ state: 'original' });
+    await open('https://example.com/next', tabId);
+    expect(await send('getPageStatus')).toMatchObject({ state: 'translated' });
+  });
+
+  it.each([true, false])('clears a foreign prerender’s mark only when shown (%s)', async (activate) => {
+    const { open, siteRules } = await startBrowser();
+    const tabId = await open('https://example.com/first');
+    await send('togglePage');
+    const runtime = vi.mocked(browser.runtime.sendMessage);
+    runtime.mockClear();
+
+    setPrerendering(true);
+    await open('https://foreign.example/prerender', tabId);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(runtime).not.toHaveBeenCalledWith({ type: 'getTabTranslationMark' });
+
+    setPrerendering(false);
+    if (activate) {
+      document.dispatchEvent(new Event('prerenderingchange'));
+      expect(await send('getPageStatus')).toMatchObject({ state: 'original' });
+    }
+    await open('https://example.com/return', tabId);
+    expect(await send('getPageStatus')).toMatchObject({ state: activate ? 'original' : 'translated' });
+    expect((await getSettings()).siteRules).toEqual(siteRules);
   });
 
   it('does not read or resume a same-host tab mark until the prerendered page is shown', async () => {
