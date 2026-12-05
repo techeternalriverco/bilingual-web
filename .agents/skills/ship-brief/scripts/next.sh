@@ -14,7 +14,7 @@
 # from the vault's "Report templates", records the main checkout's commit as
 # the report's base property, then sets its status to doing and links the two
 # both ways. The next Brief is the oldest todo by createdAt whose every
-# dependency is done or partial.
+# dependency is done.
 # Exits 1 with the reason when the main checkout is not on the ship branch, a
 # Brief note cannot be read, or a Brief cannot start because the checkout has
 # uncommitted changes. Exits 3 when the vault is not on disk.
@@ -130,7 +130,7 @@ note="$(jq -r --arg p "$project" '
   | [.[] | select(.project == $p and .status == "todo")
       | select(all((.dependency // [])[];
           (sub("^\\[\\["; "") | sub("(\\|.*)?\\]\\]$"; "") | sub("\\.md$"; "")) as $d
-          | ($state[$d] == "done" or $state[$d] == "partial")))]
+          | $state[$d] == "done"))]
   | sort_by(.createdAt // "") | .[0].path // empty' <<<"$all")"
 if [ -z "$note" ]; then
   held="$(jq -r --arg p "$project" '[.[] | select(.project == $p and .status == "todo")] | length' <<<"$all")"

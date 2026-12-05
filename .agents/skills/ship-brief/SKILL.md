@@ -22,12 +22,12 @@ A message Orca wakes you with from one of the run's workers (a `worker_done`, a 
 
 ## The vault
 
-A Brief's `status` is its state: empty is a draft, `todo` is released with its body final, and `doing`, `blocked`, `partial`, and `done` are set by the scripts, which sign every change with `owner=` from `SETTINGS.conf`. Reach the vault only through them. They read and write its files directly, so the Obsidian app need not be running; never use the `obsidian` CLI:
+A Brief's `status` is its state: empty is a draft, `todo` is released with its body final, and `doing`, `blocked`, and `done` are set by the scripts, which sign every change with `owner=` from `SETTINGS.conf`. Reach the vault only through them. They read and write its files directly, so the Obsidian app need not be running; never use the `obsidian` CLI:
 
-- `next.sh`: when no Brief is `doing` or `blocked`, it starts the oldest `todo` Brief whose every `dependency` is `done` or `partial`, creating its report note and setting it to `doing`.
+- `next.sh`: when no Brief is `doing` or `blocked`, it starts the oldest `todo` Brief whose every `dependency` is `done`, creating its report note and setting it to `doing`.
 - `report-note.sh <read|write|set> <brief> ...` reads the report note, replaces its body with a file's contents (`write <brief> <body-file>`, frontmatter kept), or sets its version (`set <brief> version "<value>"`).
 - `escalate.sh <ask|answer> <brief> "<text>"` records an escalation or its answer in the report note and sets the Brief `blocked` or back to `doing`.
-- `close.sh <brief> <done|partial>` pushes the ship branch and sets the Brief's final status with the pushed sha.
+- `close.sh <brief>` pushes the ship branch and sets the Brief `done` with the pushed sha.
 
 A script that exits non-zero printed why: reply with what it printed and stop. In the middle of a run, add the step you were on, and continue from that step on the next invocation.
 
@@ -39,12 +39,13 @@ Update it after every step, Spec state change, and decision: write the whole bod
 
 ## Deciding
 
-You decide every question yourself, from Specs and the pipeline alike, except the two cases below. Pick the option that best serves the Brief's Goal and Why, stays inside Scope, and follows the repo's docs; then log it under Decisions with the Brief section or evidence it rests on.
+You decide every question yourself, from Specs and the pipeline alike, except the three cases below. Pick the option that best serves the Brief's Goal and Why, stays inside Scope, and follows the repo's docs; then log it under Decisions with the Brief section or evidence it rests on.
 
 **Escalate** only when:
 
 1. **Stuck**: the same failure survives two attempts, or the way forward needs something the pipeline's hard rules forbid. Examples: a rebase conflict with work that is not yours, validation that keeps failing, a launch failure outside your own Specs, a rejected push.
 2. **Outside the Brief**: the only way forward changes the Brief's Goal or an Acceptance criterion, does what Out of scope excludes, or needs credentials or an action outside the repo.
+3. **Unmet**: an Acceptance criterion still fails after the second gap round (step 5). Ask whether to close with it left out or what to do instead.
 
 To escalate: run `escalate.sh ask <brief> "<the question and its options>"`, which records it under Escalations and sets the Brief `blocked`, then ask for exactly what you need from Lester and end your turn. As an Orca worker, which you are when your prompt has a preamble with Task and Dispatch IDs, ask your coordinator with `ask`: its answer is Lester's decision. Otherwise ask in this conversation. Keep every worktree, branch, and worker. When the answer comes, run `escalate.sh answer <brief> "<the decision>"`, which records it and sets the Brief `doing`, and continue from where you stopped.
 
@@ -62,10 +63,10 @@ To escalate: run `escalate.sh ask <brief> "<the question and its options>"`, whi
 
 5. **Verify.** Dispatch one fresh sub-agent with the repo path, the Brief path, `Base`, and the instructions in [acceptance-check.md](references/acceptance-check.md). Record every verdict under Acceptance, numbered as in the Brief: `pass` or `fail` with its evidence, and every `manual` criterion as a task, `- [ ] (manual) <number>: what Lester should check on the preview, and where`.
    - Any `fail` or Out of scope finding: start a gap round. Cut Specs that close exactly those gaps through step 2, then repeat steps 3 to 5 for them, marked `gap round N`. At most two gap rounds.
-   - Done when no criterion is `fail`, or after the second gap round.
+   - Done when no criterion is `fail`. A criterion still `fail` after the second gap round is an unmet run: [escalate](#deciding), naming each failing criterion and its evidence. Lester either accepts closing with those criteria left out, which you log under Decisions, or says what to do instead.
 
-6. **Release.** Read `.agents/skills/bump-version/SKILL.md` and follow it with `Base` as the start, the Brief's title (its file name without `.md`), and every acceptance criterion still `fail` as left out. Every delivered Brief, `done` or `partial`, is one release. Log each bump and its reason, or the "No version bump" line, under Decisions, and run `report-note.sh set <brief> version "<component> X.Y.Z, ..."`, or `"none"`.
+6. **Release.** Read `.agents/skills/bump-version/SKILL.md` and follow it with `Base` as the start, the Brief's title (its file name without `.md`), and every acceptance criterion Lester accepted as left out. Every delivered Brief is one release. Log each bump and its reason, or the "No version bump" line, under Decisions, and run `report-note.sh set <brief> version "<component> X.Y.Z, ..."`, or `"none"`.
 
 7. **Report.** Bring the report note up to date: every step, Spec, decision, Acceptance verdict, and escalation. Nothing is committed for it; the report lives only in the vault.
 
-8. **Close.** Mark this step done in the report note, then run `close.sh <brief> <done|partial>`: `done` when no criterion is `fail`, otherwise `partial`. It is the only push in the run; never push any other way, and never touch `main`. A rejected push is a stuck run: escalate. Then run `next.sh` again and act on its line: the next Brief may be waiting.
+8. **Close.** Mark this step done in the report note, then run `close.sh <brief>`, which sets it `done`. Close only when no criterion is `fail`, or Lester accepted leaving the failing ones out. It is the only push in the run; never push any other way, and never touch `main`. A rejected push is a stuck run: escalate. Then run `next.sh` again and act on its line: the next Brief may be waiting.
