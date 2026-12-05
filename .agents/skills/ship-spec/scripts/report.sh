@@ -14,6 +14,11 @@
 #     findings <file>              the file exists under $MAIN/.pipeline/
 #     fixes <file>                 the same, and the worktree is clean
 #     respec-implemented           every Ticket completed, worktree clean
+#     narrow <file>                the file exists under $MAIN/.pipeline/: the
+#                                  findings left after the last fix round
+#                                  (review-file.sh exit 5); advance.sh refuses
+#                                  it: the Firstmate narrows the Spec.
+#     narrowed-implemented         every Ticket completed, worktree clean
 #     decision-applied <summary>   worktree clean
 #     merged [<detail>]            $BRANCH is merged into $TARGET; the text
 #                                  names the merge commit, then the detail
@@ -71,14 +76,14 @@ case "$level" in
   report)
     code="${1:-}"
     case "$code" in
-      tickets-implemented | respec-implemented)
+      tickets-implemented | respec-implemented | narrowed-implemented)
         need_tickets_completed
         need_clean
         text="$(report_text "$code")"
         ;;
-      findings)
+      findings | narrow)
         f="$(pipeline_file "${2:-}")"
-        text="$(report_text findings "$f")"
+        text="$(report_text "$code" "$f")"
         ;;
       fixes)
         f="$(pipeline_file "${2:-}")"

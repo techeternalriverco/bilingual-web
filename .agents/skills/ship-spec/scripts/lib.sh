@@ -55,6 +55,8 @@ report_text() {
     findings) printf 'Findings in %s' "$2" ;;
     fixes) printf 'Fixes committed for %s' "$2" ;;
     respec-implemented) printf 'Spec revised and implemented: review in full' ;;
+    narrow) printf 'Fix rounds used up: narrow the scope for %s' "$2" ;;
+    narrowed-implemented) printf 'Spec narrowed and implemented: check what was dropped' ;;
     decision-applied) printf 'Decision applied: %s' "$2" ;;
     merged) printf 'Merged into %s at %s' "$2" "$3"; [ -z "${4:-}" ] || printf '; %s' "$4" ;;
     failed) printf 'Failed in %s: %s' "$2" "$3" ;;
@@ -70,6 +72,8 @@ report_code() {
     'Findings in '?*) printf 'findings\t%s\n' "${1#Findings in }" ;;
     'Fixes committed for '?*) printf 'fixes\t%s\n' "${1#Fixes committed for }" ;;
     'Spec revised and implemented: review in full') printf 'respec-implemented\t\n' ;;
+    'Fix rounds used up: narrow the scope for '?*) printf 'narrow\t%s\n' "${1#Fix rounds used up: narrow the scope for }" ;;
+    'Spec narrowed and implemented: check what was dropped') printf 'narrowed-implemented\t\n' ;;
     'Decision applied: '?*) printf 'decision-applied\t%s\n' "${1#Decision applied: }" ;;
     'Merged into '?*) printf 'merged\t%s\n' "${1#Merged into }" ;;
     'Failed in implement: '* | 'Failed in review: '*) printf 'failed\t%s\n' "${1#Failed in }" ;;
@@ -77,10 +81,14 @@ report_code() {
   esac
 }
 
-# The handoff that sends a report back to the Review worker, and the one
-# that restarts its review in full (review-file.sh counts fix rounds from it).
+# The handoff that sends a report back to the Review worker.
 review_again() { printf '%s: review again' "$1"; }
-FULL_REVIEW_HANDOFF="$(review_again "$(report_text respec-implemented)")"
+
+# Fix rounds per Spec: FIX_ROUNDS before the one ask, FIX_ROUNDS more after it
+# (review-file.sh). The ask's question starts with LIMIT_ASK and names the
+# remaining findings' file; it is logged as "[ask] review: <question>".
+FIX_ROUNDS=3
+LIMIT_ASK='Fix round limit reached: decide the remaining findings in'
 
 # --- Specs and Tickets
 

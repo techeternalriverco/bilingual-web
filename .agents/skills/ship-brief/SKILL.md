@@ -1,6 +1,6 @@
 ---
 name: ship-brief
-description: "Deliver this project's released Briefs from the laboratory vault one at a time, oldest first: cut each into Specs, ship them with ship-spec, verify the Brief's Acceptance list, bump the version and CHANGELOG, push the ship branch, and keep its report note. Invoke as `/ship-brief` from the main checkout, as often as you like: it picks the run up where it stands."
+description: "Deliver this project's released Briefs from the laboratory vault one at a time, oldest first: cut each into Specs, ship them with ship-spec, bump the version and CHANGELOG, push the ship branch, and keep its report note. Invoke as `/ship-brief` from the main checkout, as often as you like: it picks the run up where it stands."
 disable-model-invocation: false
 ---
 
@@ -39,13 +39,14 @@ Update it after every step, Spec state change, and decision: write the whole bod
 
 ## Deciding
 
-You decide every question yourself, from Specs and the pipeline alike, except the three cases below. Pick the option that best serves the Brief's Goal and Why, stays inside Scope, and follows the repo's docs; then log it under Decisions with the Brief section or evidence it rests on.
+You decide every question yourself, from Specs and the pipeline alike, and finish the Brief without waiting for anyone, except in the case below. Pick the option that best serves the Brief's Goal and Why, stays inside Scope, and follows the repo's docs; then log it under Decisions: the problem you met, what you decided, and the Brief section or evidence it rests on.
 
-**Escalate** only when:
+- **A failure in your own work** is yours to fix: try another approach, split the Spec, or cut the change down, and log each attempt under Decisions. Review fix rounds are capped per Spec: when `ship-spec` says the rounds are used up, narrow the scope as "Narrow the scope" in `.agents/skills/ship-spec/SKILL.md` says, logging the cut starting with `**Outside the Brief:**`, and carry on.
+- **A decision outside the Brief** is yours too: one that changes what the Goal promises, departs from an Acceptance criterion, or does what Out of scope excludes, when it is the only way forward. Log it under Decisions starting with `**Outside the Brief:**`, naming the section it departs from and why no option inside the Brief worked, so Lester can find it.
 
-1. **Stuck**: the same failure survives two attempts, or the way forward needs something the pipeline's hard rules forbid. Examples: a rebase conflict with work that is not yours, validation that keeps failing, a launch failure outside your own Specs, a rejected push.
-2. **Outside the Brief**: the only way forward changes the Brief's Goal or an Acceptance criterion, does what Out of scope excludes, or needs credentials or an action outside the repo.
-3. **Unmet**: an Acceptance criterion still fails after the second gap round (step 5). Ask whether to close with it left out or what to do instead.
+**Escalate** only when you cannot do it:
+
+- **Stuck**: the way forward is out of your reach. It needs credentials, an action outside the repo, or something the pipeline's hard rules forbid, or it fails outside your own work and survives two attempts. Examples: missing credentials, a rejected push, a rebase conflict with work that is not yours, a launch failure outside your own Specs, a worker Orca proves has exited.
 
 To escalate: run `escalate.sh ask <brief> "<the question and its options>"`, which records it under Escalations and sets the Brief `blocked`, then ask for exactly what you need from Lester and end your turn. As an Orca worker, which you are when your prompt has a preamble with Task and Dispatch IDs, ask your coordinator with `ask`: its answer is Lester's decision. Otherwise ask in this conversation. Keep every worktree, branch, and worker. When the answer comes, run `escalate.sh answer <brief> "<the decision>"`, which records it and sets the Brief `doing`, and continue from where you stopped.
 
@@ -61,12 +62,8 @@ To escalate: run `escalate.sh ask <brief> "<the question and its options>"`, whi
    - **Tickets.** Read `.agents/skills/to-tickets/SKILL.md` and follow it for the Spec, here in the main checkout on the ship branch, just before you launch that Spec, so the Tickets describe the code as it is now. Questions to-tickets would ask are yours to decide; log each decision under Decisions. A Spec that needs more than 5 Tickets is a Spec to split: revise it and add the new Specs through step 2, commit them as in step 3, and record the new order. A Spec that is already `planned` with its Tickets committed, from an earlier session, needs no new Tickets.
    - **Launch.** Invoke the `ship-spec` skill with the Skill tool on `<spec-path> <brief-path>`, then end your turn. Orca wakes you with what the Spec's workers send; handle each as that skill's launch stage says. Launch the next Spec only after the current one is cleaned up, with `done` as its status file's last entry. Done when every Spec is `merged`.
 
-5. **Verify.** Dispatch one fresh sub-agent with the repo path, the Brief path, `Base`, and the instructions in [acceptance-check.md](references/acceptance-check.md). Record every verdict under Acceptance, numbered as in the Brief: `pass` or `fail` with its evidence, and every `manual` criterion as a task, `- [ ] (manual) <number>: what Lester should check on the preview, and where`.
-   - Any `fail` or Out of scope finding: start a gap round. Cut Specs that close exactly those gaps through step 2, then repeat steps 3 to 5 for them, marked `gap round N`. At most two gap rounds.
-   - Done when no criterion is `fail`. A criterion still `fail` after the second gap round is an unmet run: [escalate](#deciding), naming each failing criterion and its evidence. Lester either accepts closing with those criteria left out, which you log under Decisions, or says what to do instead.
+5. **Release.** Read `.agents/skills/bump-version/SKILL.md` and follow it with `Base` as the start and the Brief's title (its file name without `.md`). Every delivered Brief is one release. Log each bump and its reason, or the "No version bump" line, under Decisions, and run `report-note.sh set <brief> version "<component> X.Y.Z, ..."`, or `"none"`.
 
-6. **Release.** Read `.agents/skills/bump-version/SKILL.md` and follow it with `Base` as the start, the Brief's title (its file name without `.md`), and every acceptance criterion Lester accepted as left out. Every delivered Brief is one release. Log each bump and its reason, or the "No version bump" line, under Decisions, and run `report-note.sh set <brief> version "<component> X.Y.Z, ..."`, or `"none"`.
+6. **Report.** Bring the report note up to date: every step, Spec, decision, and escalation. Under Acceptance, write each Brief Acceptance criterion marked `(manual)` as a task, numbered as in the Brief: `- [ ] (manual) <number>: what Lester should check after the push, and where`. Write nothing there for the other criteria. Nothing is committed for the report; it lives only in the vault.
 
-7. **Report.** Bring the report note up to date: every step, Spec, decision, Acceptance verdict, and escalation. Nothing is committed for it; the report lives only in the vault.
-
-8. **Close.** Mark this step done in the report note, then run `close.sh <brief>`, which sets it `done`. Close only when no criterion is `fail`, or Lester accepted leaving the failing ones out. It is the only push in the run; never push any other way, and never touch `main`. A rejected push is a stuck run: escalate. Then run `next.sh` again and act on its line: the next Brief may be waiting.
+7. **Close.** Mark this step done in the report note, then run `close.sh <brief>`, which sets it `done`. It is the only push in the run; never push any other way, and never touch `main`. A rejected push is a stuck run: escalate. Then run `next.sh` again and act on its line: the next Brief may be waiting.

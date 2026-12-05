@@ -28,7 +28,7 @@ Before writing the Spec, read [Spec status](references/spec-status.md). Choose t
 
 5. Check and lint the Specs.
 
-   First run `bash scripts/check-spec.sh <spec-path>...` in this skill's folder, with every Spec of this run in dependency order. It checks the structure: status line, path, title, `Brief` and `Depends on` lines, sections, and User Story numbering, and that a Spec with a `New end-to-end test:` line serves a Brief that names a `New end-to-end user flow:`. Fix every problem it prints and run it again until it prints `OK`.
+   First run `bash scripts/check-spec.sh <spec-path>...` in this skill's folder, with every Spec of this run in dependency order. It checks the structure: status line, path, title, `Brief` and `Depends on` lines, sections, and User Story numbering, and that a Spec with a `New end-to-end test:` line serves a Brief that names a `New end-to-end user flow:`. Fix every problem it prints and run it again until it prints `OK`. Check a Spec revised after it was planned with `check-spec.sh --revision <spec-path>`.
 
    Then dispatch one fresh sub-agent with the repo path, the Spec paths, the docs the Specs rely on, the Brief path and the docs its References name when the Specs serve a Brief, and the instructions in [spec-lint.md](references/spec-lint.md). Apply every **fix** finding. Ask the user about every **decide** finding; when another skill delegated this run to you, that skill's decision rule answers instead. Run `check-spec.sh` again after every edit, and lint again after changes that touch the contract. This step is done when `check-spec.sh` prints `OK` and the sub-agent returns "No findings" or every finding is applied or decided.
 

@@ -5,13 +5,15 @@
 #   Findings in <file>                            handoff.sh implement "Fix the findings in <file>"
 #   Fixes committed for <file>,
 #   Spec revised and implemented: review in full,
+#   Spec narrowed and implemented: check what was dropped,
 #   Decision applied: <summary>                   handoff.sh review "<report>: review again"
 #   Merged into <target> at <sha>[; <detail>]     cleanup.sh
 # Prints the report and what it ran. Any other last entry changes nothing.
 # Usage: advance.sh <env-file>
 # Exit codes: 0 advanced; 1 usage, or no entry in the status file;
 # 2 a worker has the move (info, answer, or handoff last): wait for Orca;
-# 3 the Firstmate must decide (an ask, a fail, or a Failed report);
+# 3 the Firstmate must decide (an ask, a fail, a Failed report, or a
+# Fix rounds used up report: narrow the scope);
 # 4 the run is done; 5 a report this script does not know; 6 the step it ran
 # failed (its reason above; nothing logged, so run advance.sh again once the
 # cause is fixed).
@@ -39,7 +41,8 @@ run() {
 case "$code" in
   tickets-implemented) run "$SCRIPTS_DIR/spawn.sh" "$ENV_FILE" review ;;
   findings) run "$SCRIPTS_DIR/handoff.sh" "$ENV_FILE" implement "Fix the findings in $arg" ;;
-  fixes | respec-implemented | decision-applied) run "$SCRIPTS_DIR/handoff.sh" "$ENV_FILE" review "$(review_again "$message")" ;;
+  fixes | respec-implemented | narrowed-implemented | decision-applied) run "$SCRIPTS_DIR/handoff.sh" "$ENV_FILE" review "$(review_again "$message")" ;;
   merged) run "$SCRIPTS_DIR/cleanup.sh" "$ENV_FILE" ;;
   failed) fail 3 "the Firstmate's move: decide the failure and pass the answer with handoff.sh: $message" ;;
+  narrow) fail 3 "the Firstmate's move: narrow the Spec to drop what the findings concern, then handoff.sh implement \"Spec narrowed: resume\": $message" ;;
 esac

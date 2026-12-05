@@ -4,10 +4,19 @@
 # template sections, User Story numbering, and leftover template text.
 # Prints every problem found, one per line, and exits 1; prints "OK" and
 # exits 0 when every Spec passes. The meaning of a Spec is spec-lint's job.
-# Usage: check-spec.sh <spec-path>...
+# With --revision, for a Spec revised after it was planned: the status line
+# may hold any Spec status, and a Depends on item need only name an existing
+# Spec, not an earlier one in this run.
+# Usage: check-spec.sh [--revision] <spec-path>...
 set -uo pipefail
 
-[ $# -gt 0 ] || { echo "usage: check-spec.sh <spec-path>..." >&2; exit 2; }
+usage() { echo "usage: check-spec.sh [--revision] <spec-path>..." >&2; exit 2; }
+revision=0
+if [ "${1:-}" = --revision ]; then revision=1; shift; fi
+[ $# -gt 0 ] || usage
+
+# Every Spec status, as references/spec-status.md lists them.
+statuses="ready_for_planning planned implementing completed merged blocked superseded cancelled"
 
 problems=()
 problem() { problems+=("$*"); }
@@ -33,7 +42,14 @@ for spec in "$@"; do
   root="$(git -C "$(dirname "$spec")" rev-parse --show-toplevel)"
   name="$rel"
 
-  [ "$(sed -n 1p "$spec")" = "Status: ready_for_planning" ] || problem "$name: first line must be exactly 'Status: ready_for_planning'"
+  first="$(sed -n 1p "$spec")"
+  if [ "$revision" -eq 1 ]; then
+    known=0
+    for st in $statuses; do [ "$first" = "Status: $st" ] && known=1; done
+    [ "$known" -eq 1 ] || problem "$name: first line must be exactly 'Status: <status>' with a status from references/spec-status.md"
+  else
+    [ "$first" = "Status: ready_for_planning" ] || problem "$name: first line must be exactly 'Status: ready_for_planning'"
+  fi
   sed -n 2p "$spec" | grep -qE '^# [^[:space:]<]' || problem "$name: second line must be '# <Spec title>'"
 
   if [[ "$rel" =~ (^|/)specs/[0-9]{4}-[0-9]{2}-[0-9]{2}/([^/]+)\.md$ ]]; then
@@ -60,7 +76,7 @@ for spec in "$@"; do
     if [[ "$dep" =~ ^-\ \`([^\`]+)\`:\ [^[:space:]] ]]; then
       d="${BASH_REMATCH[1]}"
       [ -f "$root/$d" ] || problem "$name: Depends on a missing Spec: $d"
-      printf '%s\n' "$earlier" | grep -qxF "$d" || problem "$name: Depends on $d, which is not an earlier Spec in this run"
+      [ "$revision" -eq 1 ] || printf '%s\n' "$earlier" | grep -qxF "$d" || problem "$name: Depends on $d, which is not an earlier Spec in this run"
     else
       problem "$name: Depends on item must be '- \`<repo path>\`: <what it provides>': $dep"
     fi
