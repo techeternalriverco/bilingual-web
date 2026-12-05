@@ -109,3 +109,76 @@ set_props() {
 now() {
   date '+%Y-%m-%d %H:%M:%S'
 }
+
+# --- The Brief folders under .pipeline/ and their index.
+
+# brief_dir_name <brief-vault-path>: the Brief's folder name under .pipeline/,
+# from its title: lower case, each run of other characters one hyphen, none at
+# either end. ship-spec's lib.sh run_dir names it the same way; keep the two in
+# step.
+brief_dir_name() {
+  basename "$1" .md | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+|-+$//g'
+}
+
+# The index of every Brief that started in this checkout, for tools that clean
+# .pipeline/ up: one JSON object per line, one line per Brief, in start order.
+#   dir         the Brief's folder name: .pipeline/<dir>/, or .pipeline/archive/<dir>/
+#               once archived
+#   brief       the Brief's vault path, briefs/<project>/<Title>.md
+#   done        true once set-status.sh set the Brief done
+#   archived    true once its folder moved to .pipeline/archive/<dir>/. The
+#               ship-brief scripts never set it: whatever archives the folder does,
+#               with archivedAt
+#   startedAt, doneAt, archivedAt
+#               ISO 8601 times with the UTC offset; null until it happens
+#               (startedAt is null for a Brief that started before the index)
+index="$repo/.pipeline/index.jsonl"
+
+iso_now() {
+  date '+%Y-%m-%dT%H:%M:%S%z' | sed -E 's/([0-9]{2})$/:\1/'
+}
+
+# index_update <jq-filter> [jq options...]: rewrite the index through a filter
+# over the array of its rows. The new index is written to a temp file and
+# renamed over the old one, so a reader never sees half of it.
+index_update() {
+  local filter="$1" tmp rows
+  shift
+  mkdir -p "$repo/.pipeline"
+  rows="$(cat "$index" 2>/dev/null || true)"
+  tmp="$index.$$.tmp"
+  if jq -c -s "$@" "$filter | .[]" <<<"$rows" >"$tmp"; then
+    mv -f "$tmp" "$index"
+  else
+    rm -f "$tmp"
+    die "could not update ${index#"$repo"/}"
+  fi
+}
+
+# index_start <brief-vault-path>: create the Brief's folder and its index row,
+# not done and not archived. A Brief already in the index keeps its row. Dies
+# when another Brief's title gives the same folder name.
+index_start() {
+  local dir
+  dir="$(brief_dir_name "$1")"
+  [ -n "$dir" ] || die "the Brief's title gives no folder name: $1"
+  index_update '
+    if any(.[]; .dir == $dir and .brief != $brief) then
+      error("folder .pipeline/\($dir)/ already belongs to another Brief")
+    elif any(.[]; .brief == $brief) then .
+    else . + [{dir: $dir, brief: $brief, done: false, archived: false,
+               startedAt: $now, doneAt: null, archivedAt: null}]
+    end' --arg dir "$dir" --arg brief "$1" --arg now "$(iso_now)"
+  mkdir -p "$repo/.pipeline/$dir"
+}
+
+# index_done <brief-vault-path>: mark the Brief's row done. A Brief with no row,
+# started before the index existed, gets one with no startedAt.
+index_done() {
+  index_update '
+    if any(.[]; .brief == $brief) then
+      map(if .brief == $brief then .done = true | .doneAt = $now else . end)
+    else . + [{dir: $dir, brief: $brief, done: true, archived: false,
+               startedAt: null, doneAt: $now, archivedAt: null}]
+    end' --arg dir "$(brief_dir_name "$1")" --arg brief "$1" --arg now "$(iso_now)"
+}

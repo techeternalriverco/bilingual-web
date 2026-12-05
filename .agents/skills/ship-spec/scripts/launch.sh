@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Stage launch: create the Spec's Orca worktree, env file, and status file,
-# then start the Implement worker.
+# Stage launch: create the Spec's Orca worktree and its run folder,
+# .pipeline/<Brief folder>/<Spec folder>/ with the env file run.env and the
+# status file status.md, then start the Implement worker.
 # Usage: launch.sh <spec-path> <brief-path>   (run from the main checkout)
 # Prints "env=<env-file>", "status=<status-file>", and "worktree=<path>".
 # Exit codes: 0 launched; 1 a precondition or the worktree's creation failed
@@ -22,12 +23,15 @@ cd "$main"
 checked="$("$SCRIPTS_DIR/check.sh" "$spec" "$brief")" || exit 1
 IFS=$'\t' read -r spec target brief implement_agent implement_model todo_dir <<<"$checked"
 
-slug="$(basename "$spec" .md | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+|-+$//g' | cut -c1-24 | sed -E 's/-+$//')"
+slug="$(slugify "$(basename "$spec" .md)" | cut -c1-24 | sed -E 's/-+$//')"
 [[ "$slug" =~ ^[a-z] ]] || slug="s-$slug"
 # The label names the worktree and the workers in Orca.
-label="$(basename "$main" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+|-+$//g')-$slug"
+label="$(slugify "$(basename "$main")")-$slug"
 branch="ship/$slug"
 git show-ref --verify --quiet "refs/heads/$branch" && die "branch already exists: $branch"
+# Every file of this run lives in its own folder, under its Brief's folder.
+run_dir="$(run_dir "$main" "$brief" "$spec")"
+[ ! -e "$run_dir/run.env" ] || die "run folder already in use: $run_dir"
 
 # Orca creates the worktree, as a child of the main checkout, on the exact
 # commit the Spec and its Tickets are committed at.
@@ -38,11 +42,12 @@ worktree="$(jq -r '.result.worktree.path // empty' <<<"$created" 2>/dev/null || 
 [ -n "$worktree" ] && [ -d "$worktree" ] || die "orca worktree create returned no worktree: $created"
 [ "$(git -C "$worktree" rev-parse HEAD)" = "$spec_sha" ] || die "worktree $worktree is not at $spec_sha"
 
-mkdir -p "$main/.pipeline"
-env_file="$main/.pipeline/$slug.env"
-status_file="$main/.pipeline/$slug.md"
+mkdir -p "$run_dir"
+env_file="$run_dir/run.env"
+status_file="$run_dir/status.md"
 cat >"$env_file" <<ENV
 SLUG=$(printf %q "$slug")
+RUN_DIR=$(printf %q "$run_dir")
 LABEL=$(printf %q "$label")
 MAIN=$(printf %q "$main")
 WORKTREE=$(printf %q "$worktree")

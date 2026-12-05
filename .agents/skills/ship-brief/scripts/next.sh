@@ -12,9 +12,9 @@
 #                                     <text> is the reply to give without one
 # <brief> is the note's absolute path. Starting a Brief creates its report note
 # from the vault's "Report templates", records the main checkout's commit as
-# the report's base property, then sets its status to doing and links the two
-# both ways. The next Brief is the oldest todo by createdAt whose every
-# dependency is done.
+# the report's base property, creates its folder and row in .pipeline/index.jsonl
+# (see lib.sh), then sets its status to doing and links the two both ways. The
+# next Brief is the oldest todo by createdAt whose every dependency is done.
 # Exits 1 with the reason when the main checkout is not on the ship branch, a
 # Brief note cannot be read, or a Brief cannot start because the checkout has
 # uncommitted changes. Exits 3 when the vault is not on disk.
@@ -82,6 +82,8 @@ active="$(jq -r --arg p "$project" '[.[] | select(.project == $p and (.status ==
   | sort_by(.createdAt // "") | .[0] // empty | "\(.status)\t\(.path)\t\(.report // "")"' <<<"$all")"
 if [ -n "$active" ]; then
   IFS=$'\t' read -r state note linked <<<"$active"
+  # A Brief that started before the index existed gets its row now.
+  index_start "$note"
   report="$(report_path "$note")"
   title="$(basename "$note" .md)"
   # A start that stopped halfway leaves a Brief without its report; finish it.
@@ -112,7 +114,7 @@ if [ -n "$active" ]; then
         printf 'reply\tbusy: %s (%s running)\n' "$title" "$e_slug"
       fi
       exit 0
-    done < <(/bin/ls -t "$repo"/.pipeline/*.env 2>/dev/null || true)
+    done < <(/bin/ls -t "$repo"/.pipeline/*/*/run.env 2>/dev/null || true)
   fi
   if [ "$state" = blocked ]; then
     printf 'blocked\t%s\tblocked: %s, waiting for an answer to its escalation\n' "$vault/$note" "$title"
@@ -156,6 +158,8 @@ dirty="$(git -C "$repo" status --porcelain | head -n5)"
 ensure_report "$note"
 # The commit the Brief's work starts from, kept from an earlier start.
 [ -n "$(props "$report" | jq -r '.base // empty')" ] || set_props "$report" base "$(git -C "$repo" rev-parse HEAD)"
+# Its folder and index row under .pipeline/, kept from an earlier start.
+index_start "$note"
 set_props "$note" status doing updatedAt "$(now)" updatedBy "$owner" report "[[${report%.md}]]"
 
 [ "$(props "$note" | jq -r '.status')" = doing ] || die "could not start $title"

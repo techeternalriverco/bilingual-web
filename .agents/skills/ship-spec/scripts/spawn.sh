@@ -27,7 +27,7 @@ if [ "$stage" = implement ]; then
   fi
 fi
 
-spec_file="$MAIN/.pipeline/$SLUG.$stage.spec.md"
+spec_file="$RUN_DIR/$stage.spec.md"
 cat >"$spec_file" <<SPEC
 ship-spec $stage stage for $SLUG.
 Read $MAIN/.agents/skills/ship-spec/SKILL.md and follow its "Stage: $stage" section with the env file $ENV_FILE. Your coordinator is the Firstmate.

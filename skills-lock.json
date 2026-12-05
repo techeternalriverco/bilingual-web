@@ -25,16 +25,16 @@
       "sourceType": "github"
     },
     "ship-brief": {
-      "commit": "578dbdd08d7eafbe9f3632e15021fe57593137e2",
-      "computedHash": "3511effa05e89b08dfa1d230a3faa0e57e164861b938a210490ababe43e1beb8",
+      "commit": "c2befcf90aa8654fdb12f1b29a8b0efbe77def4e",
+      "computedHash": "cd00bb9f14d28df6d3a88aadb8be9c3895429383d3be5184bbf552380f08800d",
       "ref": "orca",
       "skillPath": "skills/orchestration/ship-brief/SKILL.md",
       "source": "techeternalriverco/skills",
       "sourceType": "github"
     },
     "ship-spec": {
-      "commit": "578dbdd08d7eafbe9f3632e15021fe57593137e2",
-      "computedHash": "1f01380fb0fd9aa5cb887bc3295063c07803cb0b731800fce5346a7207f5d0eb",
+      "commit": "c2befcf90aa8654fdb12f1b29a8b0efbe77def4e",
+      "computedHash": "ce179d505db3a932fffcda640954bd417ed7b28b11d578d42b137d5658d6982f",
       "ref": "orca",
       "skillPath": "skills/orchestration/ship-spec/SKILL.md",
       "source": "techeternalriverco/skills",

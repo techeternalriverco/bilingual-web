@@ -30,6 +30,22 @@ load_env() {
   ENV_FILE="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
   # shellcheck disable=SC1090
   source "$ENV_FILE"
+  [ -n "${RUN_DIR:-}" ] && [ -d "$RUN_DIR" ] ||
+    die "$ENV_FILE names no run folder (RUN_DIR): it predates .pipeline/<brief>/<spec>/; finish that run with the skills it started on"
+}
+
+# slugify <text>: lower case, each run of other characters one hyphen, none at
+# either end.
+slugify() {
+  printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+|-+$//g'
+}
+
+# run_dir <main> <brief-path> <spec-path>: the folder that holds one Spec run's
+# files: .pipeline/<Brief folder>/<Spec folder>/ in the main checkout. The
+# Brief folder is named for the Brief's title, as ship-brief's brief-dir.sh
+# names it; keep the two in step. The Spec folder is named for the Spec's file.
+run_dir() {
+  printf '%s/.pipeline/%s/%s\n' "$1" "$(slugify "$(basename "$2" .md)")" "$(slugify "$(basename "$3" .md)")"
 }
 
 # Append one entry to the run's status file: log <level> <message>. Levels:

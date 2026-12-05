@@ -19,8 +19,8 @@
 #   Keeps the validation stamp when it matched the branch and the target gained
 #   only docs (see docs-only); removes it otherwise.
 # validate <command> [args...]: run the full suite in the worktree, with
-#   output also in $MAIN/.pipeline/$SLUG.suite-<N>.log, and on exit 0 record
-#   the branch's HEAD in $MAIN/.pipeline/$SLUG.validated, the stamp merge
+#   output also in $RUN_DIR/suite-<N>.log, and on exit 0 record
+#   the branch's HEAD in $RUN_DIR/validated, the stamp merge
 #   requires. On failure, removes the stamp, prints the log path, and exits
 #   with the command's status.
 # merge: merge the validated branch into the main checkout with --no-ff so the
@@ -53,7 +53,7 @@ load_env "${1:-}"
 cmd="${2:-}"
 [ $# -lt 2 ] || shift 2
 
-stamp="$MAIN/.pipeline/$SLUG.validated"
+stamp="$RUN_DIR/validated"
 
 check_main() {
   [ "$(git -C "$MAIN" branch --show-current)" = "$TARGET" ] || fail 3 "the main checkout is not on $TARGET"
@@ -126,8 +126,8 @@ do_validate() {
   rm -f "$stamp"
   [ $# -gt 0 ] || die "no full-suite command: pass the repository-wide checks as the command"
   n=1
-  while [ -e "$MAIN/.pipeline/$SLUG.suite-$n.log" ]; do n=$((n + 1)); done
-  log_file="$MAIN/.pipeline/$SLUG.suite-$n.log"
+  while [ -e "$RUN_DIR/suite-$n.log" ]; do n=$((n + 1)); done
+  log_file="$RUN_DIR/suite-$n.log"
   sha="$(git rev-parse HEAD)"
   # PIPESTATUS keeps the command's status, which tee would otherwise hide.
   set +e

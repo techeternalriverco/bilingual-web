@@ -33,7 +33,7 @@ The workers never talk to each other. Each one talks to the Firstmate, its coord
 - **A question**: `bash $S/report.sh <env-file> ask <implement|review> "<question>"` with your own stage, then end your turn. It logs the question and asks the Firstmate; Orca wakes you with the answer. Exit 3: the question is logged but Orca refused it; ask as your Orca preamble says.
 - **A report**: when a piece of work ends, run `bash $S/report.sh <env-file> report <code> [args]`. It checks the code's precondition, logs the report, and prints its text; send `worker_done` with exactly that text as your Orca preamble says, and end your turn. Exit 2 means the precondition is not met and nothing was logged: fix what it names, or `ask`. The codes are in each stage below; `report failed <implement|review> "<what failed>"` reports a failure you cannot resolve.
 
-`report.sh <env-file> info "<message>"` only logs progress. Every entry goes to the run's status file, `.pipeline/<slug>.md`, which is the run's memory: a run whose last entry is a `report` or an `ask` waits on the Firstmate. So does one whose last entry is a `fail`, which no worker writes: only `launch.sh` logs it, when the Implement worker did not start. Orca also wakes the Firstmate with an `escalation` when a worker stops without `worker_done`.
+`report.sh <env-file> info "<message>"` only logs progress. Every entry goes to the run's status file, `status.md` in the run folder (`$RUN_DIR` in the env file), which is the run's memory: a run whose last entry is a `report` or an `ask` waits on the Firstmate. So does one whose last entry is a `fail`, which no worker writes: only `launch.sh` logs it, when the Implement worker did not start. Orca also wakes the Firstmate with an `escalation` when a worker stops without `worker_done`.
 
 ## Hard rules (all stages)
 
@@ -50,7 +50,7 @@ The workers never talk to each other. Each one talks to the Firstmate, its coord
 
 Load the `orchestration` skill first: it tells you how Orca wakes a coordinator and how to read what a worker sent.
 
-1. Run `bash .agents/skills/ship-spec/scripts/launch.sh <spec-path> <brief-path>` from the main checkout. It runs `scripts/check.sh`, the one definition of the preconditions; has Orca create branch `ship/<slug>` and a worktree on the target branch's current commit; writes `.pipeline/<slug>.env` and the status file `.pipeline/<slug>.md`; and starts the Implement worker.
+1. Run `bash .agents/skills/ship-spec/scripts/launch.sh <spec-path> <brief-path>` from the main checkout. It runs `scripts/check.sh`, the one definition of the preconditions; has Orca create branch `ship/<slug>` and a worktree on the target branch's current commit; creates the run folder `.pipeline/<Brief folder>/<Spec folder>/`, which holds every file of the run, and writes the env file `run.env` and the status file `status.md` in it; and starts the Implement worker.
    - Exit 1: nothing was created. Fix a cause within your own Specs and launch again; otherwise it is a stuck run under `ship-brief`'s escalation rule.
    - Exit 2: the Implement worker did not start. The worktree, branch, and env file stay, and the status file's last entry is a `fail`. Fix the cause, then `bash .agents/skills/ship-spec/scripts/spawn.sh <env-file> implement`; never launch again: the branch exists. The same failure twice is a stuck run.
 2. Record the env file and status file paths in the Brief's report note. Then end your turn: Orca wakes you. Handle each wake by what it is; the status file's last entry says the same when you hold no memory of the run.
@@ -107,7 +107,7 @@ You write every line of code in this run. You may be pi or Claude; the steps are
 
 ## Stage: review (Review worker)
 
-You review and merge. You change no code: every code change goes to the Implement worker through the Firstmate. A message that hands you work names the env file; when you hold no memory of the run, the status file and the `.pipeline/<slug>.review-<N>.md` files say where it stands.
+You review and merge. You change no code: every code change goes to the Implement worker through the Firstmate. A message that hands you work names the env file; when you hold no memory of the run, the status file and the `review-<N>.md` files in the run folder say where it stands.
 
 An answer that ends with `wait for the handoff` means the Implement worker changes code or the Spec first: end your turn without a report. The Firstmate hands the result back to you as `<report>: review again`.
 

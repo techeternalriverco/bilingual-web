@@ -11,10 +11,10 @@
 #           and prints it. The worker then sends worker_done with exactly that
 #           text, as its Orca preamble says; this script sends nothing. Codes:
 #     tickets-implemented          every Ticket completed, worktree clean
-#     findings <file>              the file exists under $MAIN/.pipeline/
+#     findings <file>              the file is in the run folder, $RUN_DIR
 #     fixes <file>                 the same, and the worktree is clean
 #     respec-implemented           every Ticket completed, worktree clean
-#     narrow <file>                the file exists under $MAIN/.pipeline/: the
+#     narrow <file>                the file is in the run folder, $RUN_DIR: the
 #                                  findings left after the last fix round
 #                                  (review-file.sh exit 5); advance.sh refuses
 #                                  it: the Firstmate narrows the Spec.
@@ -47,14 +47,14 @@ need_tickets_completed() {
   left="$(unfinished_tickets completed)"
   [ -z "$left" ] || refuse "not every Ticket is completed:"$'\n'"$left"
 }
-# The findings file, as an absolute path under $MAIN/.pipeline/.
+# The findings file, as an absolute path in the run folder, $RUN_DIR.
 pipeline_file() {
   local f="${1:-}" dir
   [ -n "$f" ] || usage
-  case "$f" in /*) ;; *) f="$MAIN/.pipeline/$f" ;; esac
+  case "$f" in /*) ;; *) f="$RUN_DIR/$f" ;; esac
   dir="$(cd "$(dirname "$f")" 2>/dev/null && pwd -P)" || refuse "no such file: $f"
   f="$dir/$(basename "$f")"
-  [ "$dir" = "$(cd "$MAIN/.pipeline" && pwd -P)" ] || refuse "not under $MAIN/.pipeline/: $f"
+  [ "$dir" = "$(cd "$RUN_DIR" && pwd -P)" ] || refuse "not in the run folder $RUN_DIR: $f"
   [ -f "$f" ] || refuse "no such file: $f"
   printf '%s\n' "$f"
 }

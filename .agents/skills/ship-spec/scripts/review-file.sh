@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The Review worker's findings file. Copies the checked report to
-# $MAIN/.pipeline/$SLUG.review-<N>.md, <N> one more than the highest existing,
+# $RUN_DIR/review-<N>.md, <N> one more than the highest existing,
 # and prints that path. Then it counts the Spec's fix rounds, one per
 # "Findings in <file>" report, over the whole run: a Spec revision or a
 # Decision applied resets nothing. The first $FIX_ROUNDS rounds run freely;
@@ -34,13 +34,13 @@ while IFS=$'\t' read -r level message; do
 done < <(entries)
 
 n=0
-for f in "$MAIN/.pipeline/$SLUG".review-*.md; do
+for f in "$RUN_DIR"/review-*.md; do
   [ -e "$f" ] || continue
-  k="${f##*.review-}" k="${k%.md}"
+  k="${f##*/review-}" k="${k%.md}"
   case "$k" in '' | *[!0-9]*) continue ;; esac
   [ "$k" -le "$n" ] || n="$k"
 done
-dest="$MAIN/.pipeline/$SLUG.review-$((n + 1)).md"
+dest="$RUN_DIR/review-$((n + 1)).md"
 cp "$report" "$dest"
 printf '%s\n' "$dest"
 

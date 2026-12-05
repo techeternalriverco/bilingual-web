@@ -28,6 +28,7 @@ A Brief's `status` is its state: empty is a draft, `todo` is released with its b
 - `report-note.sh <read|write|set> <brief> ...` reads the report note, replaces its body with a file's contents (`write <brief> <body-file>`, frontmatter kept), or sets its version (`set <brief> version "<value>"`).
 - `escalate.sh <ask|answer> <brief> "<text>"` records an escalation or its answer in the report note and sets the Brief `blocked` or back to `doing`.
 - `close.sh <brief>` pushes the ship branch and sets the Brief `done` with the pushed sha.
+- `brief-dir.sh <brief>` prints the Brief's folder in the main checkout, `.pipeline/<Brief folder>/`, creating it when missing. Keep every working file you write for the Brief there, the report body and changelog drafts included, never loose in `.pipeline/`; each Spec run `ship-spec` launches gets its own folder inside it.
 
 A script that exits non-zero printed why: reply with what it printed and stop. In the middle of a run, add the step you were on, and continue from that step on the next invocation.
 
@@ -35,7 +36,7 @@ A script that exits non-zero printed why: reply with what it printed and stop. I
 
 `reports/<project>/<Title>.md` in the vault, created when the Brief started: the run's memory, and what Lester reads. Its sections are Steps, Specs, Decisions, Acceptance, and Escalations; each section's `%% ... %%` comment says what goes there. Orca wakes you between steps, your context may be compacted, and a new session may pick the run up, so on every turn read it first with `report-note.sh read`.
 
-Update it after every step, Spec state change, and decision: write the whole body to a file under `.pipeline/` and run `report-note.sh write <brief> <file>`. Replace each comment with content as its section fills in. Write Steps as a plain list, one line per step: number, name, and `done`, `in progress`, or `not started`, with a short note. In this vault only manual Acceptance checks are Markdown tasks, so never put `- [ ]` anywhere else. The `base` property in its frontmatter is the commit the Brief's work started from: `Base` in the steps below.
+Update it after every step, Spec state change, and decision: write the whole body to `report-body.md` in the Brief's folder (`brief-dir.sh <brief>`) and run `report-note.sh write <brief> <file>`. Replace each comment with content as its section fills in. Write Steps as a plain list, one line per step: number, name, and `done`, `in progress`, or `not started`, with a short note. In this vault only manual Acceptance checks are Markdown tasks, so never put `- [ ]` anywhere else. The `base` property in its frontmatter is the commit the Brief's work started from: `Base` in the steps below.
 
 ## Deciding
 
