@@ -17,3 +17,7 @@ node_modules/
 # WXT build output
 .output/
 .wxt/
+
+# pi agent run state
+/.pi/loops/
+/.pi/loops.json
