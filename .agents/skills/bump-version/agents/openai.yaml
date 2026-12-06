@@ -1,0 +1,5 @@
+interface:
+  display_name: "Bump Version"
+  short_description: "Release changed components: bump versions and write CHANGELOG entries"
+policy:
+  allow_implicit_invocation: true

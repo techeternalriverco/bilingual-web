@@ -1,0 +1,5 @@
+interface:
+  display_name: "Ship Spec"
+  short_description: "Ship a Brief's Spec via Orca workers, decided by the Firstmate"
+policy:
+  allow_implicit_invocation: false

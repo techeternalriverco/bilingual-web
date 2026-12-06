@@ -1,0 +1,3 @@
+interface:
+  display_name: "Backlog"
+  short_description: "Record, query, and close follow-up work in a component backlog"

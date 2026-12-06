@@ -13,3 +13,11 @@ node_modules/
 
 # Local agent logs, e.g. tool-failures.jsonl from ~/.claude/hooks/log-tool-failure.sh
 /.logs/
+
+# WXT build output
+.output/
+.wxt/
+
+# pi agent run state
+/.pi/loops/
+/.pi/loops.json

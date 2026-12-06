@@ -1,0 +1,5 @@
+interface:
+  display_name: "Ship Brief"
+  short_description: "Deliver the project's released Briefs one at a time: Specs, ship, push"
+policy:
+  allow_implicit_invocation: false

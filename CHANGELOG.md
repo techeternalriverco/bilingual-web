@@ -1,0 +1,124 @@
+# Changelog
+
+All notable changes to this component, newest first. One release per delivered change; versions are MAJOR.MINOR.PATCH, and each entry says what users can see.
+
+## [0.11.0] - 2026-12-04
+
+### Added
+
+- Once you translate a page, later pages you open in the same tab on the same site, including a reload, start translated on their own, with the translate button showing it. It stops when you show the original, go to another site in that tab, close the tab, or restart the browser. Other tabs and your site rules are not affected, and "Never translate" still wins.
+
+Brief: Keep a Tab Translating Across Pages on the Same Site
+
+## [0.10.1] - 2026-12-04
+
+### Fixed
+
+- Pages laid out as cards, with collapsible sections, figures, lists, or tables inside other content, no longer lose content in translation-only mode: each card heading, card body, figure, and caption is translated in place and stays visible, instead of collapsing into one line or disappearing.
+
+Brief: Keep Structural Containers Visible When Translating
+
+## [0.10.0] - 2026-12-04
+
+### Changed
+
+- Pages that mark their whole page as "do not translate", as many web apps and admin dashboards do, are now translated when you ask: Translate page and hover translation work there like on any other page. Parts of a page marked "do not translate" inside it still stay as they are.
+
+Brief: Translate Pages That Opt Out at the Root
+
+## [0.9.0] - 2026-12-02
+
+### Changed
+
+- On X, a post with several paragraphs is translated paragraph by paragraph: in bilingual mode each paragraph is followed by its own translation, and translation-only mode shows one translation per paragraph. Links and @mentions keep working, "Show more" still expands the post, and the view follows the expanded text. Single-paragraph posts and X Articles look as before.
+
+Brief: Translate X Posts Paragraph by Paragraph
+
+## [0.8.0] - 2026-12-02
+
+### Added
+
+- On X, if the page no longer matches what the extension knows about X, Translate page translates the page's text the way it does on any other site after a few seconds, instead of doing nothing.
+
+### Fixed
+
+- Translate page works on the redesigned X again: posts on the timeline, profiles, and single-post pages, quoted posts included, and the title and body of X Articles are translated, while names, handles, counts, buttons such as "Show more", and navigation stay as they are.
+
+Brief: Translate Posts and Articles on the New X
+
+## [0.7.0] - 2026-11-11
+
+### Added
+
+- X Articles are now translated: the title and each paragraph, heading, list item, and quote get their own translation under them, on both the post page and the article page, while images and videos stay as they are.
+
+Brief: `briefs/2026-11-11/15-translate-x-articles.md`
+
+## [0.6.1] - 2026-11-11
+
+### Fixed
+
+- Links in translations now show the same color as the original links, such as X's blue for @mentions and web addresses, including with the Grey text and Dashed underline styles.
+
+Brief: `briefs/2026-11-11/14-match-link-color-in-translations.md`
+
+## [0.6.0] - 2026-11-11
+
+### Changed
+
+- When the translation drops an @mention, #hashtag, $cashtag, or web address, it still shows up as a link: on its matching text if the translation kept it, otherwise at the end of the translation.
+
+### Fixed
+
+- On X, @mentions now appear as links in their place in the translated post instead of being cut out of it.
+- On X, a post is translated as one piece, so no separate translation appears under a mention.
+
+Brief: `briefs/2026-11-11/13-keep-mentions-and-urls-in-x-translations.md`
+
+## [0.5.0] - 2026-11-09
+
+### Changed
+
+- Links in the original stay links in the translation, at the place the translation puts them, and open the same page.
+- @mentions, #hashtags, $cashtags, and web addresses appear in the translation exactly as in the original.
+- Emoji shown as pictures, such as on X, appear in the translation as the same pictures.
+
+Brief: `briefs/2026-11-09/12-keep-links-and-emoji-in-translations.md`
+
+## [0.4.0] - 2026-11-09
+
+### Changed
+
+- Translations keep the line breaks and blank lines of the original text, such as the paragraphs of a multi-paragraph post on X.
+- In bilingual mode, a blank line separates a body paragraph from its translation; list items, table cells, and headings keep their tight spacing.
+- On X, the "Show more" link is no longer translated.
+
+### Fixed
+
+- On X, expanding a long post with "Show more" replaces the old translation with a translation of the whole post.
+
+Brief: `briefs/2026-11-09/11-keep-translation-layout-and-expanded-posts.md`
+
+## [0.3.0] - 2026-11-09
+
+### Added
+
+- Every web page shows a small translate button half tucked against the right edge; it slides into view when you point near it or Tab to it.
+- Clicking the button translates the page, and clicking again shows the original, just like `Alt+A`; a green check shows while the page is translated.
+- Drag the button up or down along the right edge; its position is kept for every site and after restarting Chrome.
+- Without an API key, the button opens the settings page.
+- A "Show floating translate button" switch in the popup and the settings page turns the button off or on for every open tab at once.
+
+### Changed
+
+- The button is hidden on sites set to "Never translate", inside embedded frames, and in fullscreen.
+
+Brief: `briefs/2026-11-09/10-floating-translate-button.md`
+
+## [0.2.0] - 2026-11-09
+
+### Added
+
+- The popup shows the loaded extension version (for example `v0.2.0`) next to the Settings link, in every popup state, matching the version at `chrome://extensions`.
+
+Brief: `briefs/2026-11-09/09-show-the-version-in-the-popup.md`
