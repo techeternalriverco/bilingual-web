@@ -18,10 +18,10 @@ main="$(git rev-parse --show-toplevel)"
 cd "$main"
 # check.sh is the one definition of the preconditions; it prints the Spec's
 # path from the repo root, the ship branch, the Brief's absolute path in the
-# laboratory vault, the implement agent and model, and the folder of the
-# Tickets the Firstmate already committed.
+# laboratory vault, the implement agent and model, the folder of the Tickets the
+# Firstmate already committed, and the review agent and model.
 checked="$("$SCRIPTS_DIR/check.sh" "$spec" "$brief")" || exit 1
-IFS=$'\t' read -r spec target brief implement_agent implement_model todo_dir <<<"$checked"
+IFS=$'\t' read -r spec target brief implement_agent implement_model todo_dir review_agent review_model <<<"$checked"
 
 slug="$(slugify "$(basename "$spec" .md)" | cut -c1-24 | sed -E 's/-+$//')"
 [[ "$slug" =~ ^[a-z] ]] || slug="s-$slug"
@@ -59,6 +59,8 @@ BRIEF=$(printf %q "$brief")
 TODO_DIR=$(printf %q "$todo_dir")
 IMPLEMENT_AGENT=$(printf %q "$implement_agent")
 IMPLEMENT_MODEL=$(printf %q "$implement_model")
+REVIEW_AGENT=$(printf %q "$review_agent")
+REVIEW_MODEL=$(printf %q "$review_model")
 STATUS_FILE=$(printf %q "$status_file")
 ENV
 printf '# ship-spec %s\n\nSpec: %s @ %s\nBrief: %s\n\n' "$slug" "$spec" "$spec_sha" "$brief" >"$status_file"

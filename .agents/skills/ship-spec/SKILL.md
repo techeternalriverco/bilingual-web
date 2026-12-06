@@ -6,13 +6,13 @@ disable-model-invocation: false
 
 # Ship Spec
 
-Delegate a committed Spec to two Orca workers in one worktree: the Implement worker (pi by default) writes the code, and the Review worker (Claude) reviews and merges it. The Firstmate has already written and committed the Spec's Tickets. The Spec belongs to a **Brief** the user already confirmed, and the Firstmate decides every question against that Brief instead of relaying it to the user. Only `ship-brief`'s escalation rule reaches the user.
+Delegate a committed Spec to two Orca workers in one worktree: the Implement worker (pi by default) writes the code, and the Review worker (Antigravity by default) reviews and merges it. The Firstmate has already written and committed the Spec's Tickets. The Spec belongs to a **Brief** the user already confirmed, and the Firstmate decides every question against that Brief instead of relaying it to the user. Only `ship-brief`'s escalation rule reaches the user.
 
 ```mermaid
 flowchart LR
     F["Firstmate: Tickets, then launch (main checkout on the target branch)"] -->|"worktree + worker"| I["Implement (pi): Tickets"]
     I -->|"worker_done"| F
-    F -->|"advance.sh: worker"| R["Review (Claude): review"]
+    F -->|"advance.sh: worker"| R["Review (Antigravity): review"]
     R -->|"worker_done: findings"| F
     F -->|"advance.sh: handoff"| I
     R --> M{"merge.sh land: rebase, validate, merge --no-ff"}
@@ -23,8 +23,8 @@ flowchart LR
 Three agents run the pipeline:
 
 - **Firstmate**: the session running `ship-brief` in the main checkout. It writes the Tickets, launches the pipeline, is the coordinator of both workers, passes work between them, and decides every question they raise.
-- **Implement worker**: an Orca worker on `implement_agent` from `SETTINGS.conf`: `pi` (default, with `implement_model`, default `openai-codex/gpt-6.1-sol:high`) or `claude`. It writes every line of code in the run.
-- **Review worker** (Claude): an Orca worker. It reviews, then merges. It never edits code: every code change, from review findings to a Spec revision, goes back to the Implement worker through the Firstmate.
+- **Implement worker**: an Orca worker on `implement_agent` from `SETTINGS.conf` (`pi`, `claude`, or `antigravity`; default `pi`) with `implement_model` (`<model>[:<effort>]`, default `openai-codex/gpt-6.1-sol:high`). It writes every line of code in the run.
+- **Review worker**: an Orca worker on `review_agent` from `SETTINGS.conf` (`antigravity`, `claude`, or `pi`; default `antigravity`) with required `review_model` (`<model>[:<effort>]`, e.g. `gemini-4-neon:medium`). It reviews, then merges. It never edits code: every code change, from review findings to a Spec revision, goes back to the Implement worker through the Firstmate.
 
 Scripts live at `$MAIN/.agents/skills/ship-spec/scripts/` (`$S` below), where `$MAIN` comes from the env file. Always call them from there, not from the worktree copy. Each prints its reason on stderr when it exits non-zero.
 
@@ -88,12 +88,12 @@ The Implement worker removes the dropped part's code and reports `narrowed-imple
 
 ## Stage: implement (Implement worker)
 
-You write every line of code in this run. You may be pi or Claude; the steps are the same. A message that hands you work names the env file; when you hold no memory of the run, the status file and the Tickets' statuses say where it stands.
+You write every line of code in this run. Regardless of which agent runs this stage, the steps are the same. A message that hands you work names the env file; when you hold no memory of the run, the status file and the Tickets' statuses say where it stands.
 
 1. `source <env-file>`. Work in `$WORKTREE`. Read the Brief at `$BRIEF` and the Spec at `$SPEC`. A new worktree has no installed dependencies: install them as the repo's docs say (for example `npm ci` in each package folder) before the first test run, without asking.
 2. Implement every Ticket in `$TODO_DIR`, in filename order. You run no full test suite and no review: the full suite runs once, in the Review worker's merge step, and review is the Review worker's.
    - Start each Ticket with `bash $S/ticket.sh <env-file> start <NN>`, its two-digit number. It sets the Ticket `in_progress`, and the Spec `implementing` with the first one.
-   - Before you write, change, or delete any test, load the `tdd` skill (Claude: the Skill tool; pi: read `$MAIN/.agents/skills/tdd/SKILL.md`) and follow it.
+   - Before you write, change, or delete any test, load the `tdd` skill (read `$MAIN/.agents/skills/tdd/SKILL.md`, or use your agent's skill loader) and follow it.
    - Use TDD wherever a Ticket has a testable seam: follow the skill's vertical slices (one failing test, run it red, minimal code to green, repeat). Do not write a whole test file before its implementation.
    - While you work, run the repo's typecheck and the test files you touch.
    - When a Ticket has no testable seam, record why in its validation results.
@@ -121,7 +121,7 @@ An answer that ends with `wait for the handoff` means the Implement worker chang
    6. When handed `Decision applied: <summary>: review again`, review the commits since your last review against the decision. Findings go through sub-step 2.3; with none, continue from step 3.
    7. When handed `Spec narrowed and implemented: check what was dropped: review again`, check only that the part the revision dropped is gone from the code and that the rest of the Spec still holds; the findings in the `narrow` report's file no longer apply, and no new fix round runs. When it holds, continue from step 3; otherwise `report.sh <env-file> report failed review "<what does not hold>"`.
 3. Land: `bash $S/merge.sh <env-file> land <command>`, where the command is the repository-wide checks, the full suite, as the repo's docs give them, for example `merge.sh <env-file> land bash -c 'cd web && npm test && npm run build && npm run test:browsers'`. It sets the Spec `completed`, rebases, runs the full suite once, merges with one `--no-ff` commit, rebases and merges again when `$TARGET` moved meanwhile, sets every Ticket and the Spec `merged`, and fast-forwards `$TARGET`. It prints the merge commit last. It is safe to run again after a failure is resolved: it skips what is done.
-   - The suite can run longer than 10 minutes. As Claude, run `land` in the background (Bash `run_in_background`) and wait for it to finish, not as a foreground command. Install the dependencies first only if the worktree lacks them, as implement step 1 says, without asking.
+   - The suite can run longer than 10 minutes. Run `land` so it will not hit a short foreground command timeout—in the background where your shell tool requires it, waiting for completion notifications rather than polling. Install the dependencies first only if the worktree lacks them, as implement step 1 says, without asking.
    - Exit 9: the full suite failed. `report.sh ask` and stop; the question names the log file it printed, the failing tests, and whether `git diff --name-only $SPEC_SHA...HEAD` touches them.
    - Exit 8: a Ticket is not `completed`, or the Spec is not `implementing` or `completed`; exit 2: rebase conflict (already aborted); exit 3: the main checkout has uncommitted changes to tracked files or is not on `$TARGET`; exit 4: `$TARGET` kept moving or the merge failed; exit 5: the Spec changed below its status line; exit 6: the branch's HEAD did not pass the suite; exit 7: the worktree has uncommitted changes. Each: `report.sh ask` and stop. Once the merge commit is on `$TARGET`, the code is merged whatever fails after it; `land` again finishes the rest.
    - For recovery, the steps also run alone: `merge.sh <env-file> rebase`, `validate <command>`, `merge`, and `ff`.

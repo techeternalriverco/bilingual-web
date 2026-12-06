@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Check that a Spec can ship, and print
-# "<spec>\t<target>\t<brief>\t<implement-agent>\t<implement-model>\t<todo-dir>":
+# "<spec>\t<target>\t<brief>\t<implement-agent>\t<implement-model>\t<todo-dir>\t<review-agent>\t<review-model>":
 # the Spec's path from the repo root, the ship branch, the Brief's absolute path
 # in the laboratory vault, the agent kind and model that implement the Tickets,
-# and the Spec's Ticket folder from the repo root.
+# the Spec's Ticket folder from the repo root, and the agent kind and model that
+# review and merge the branch.
 # Internal to ship-spec: launch.sh runs it before creating anything.
 # Exit codes: 0 printed; 1 a precondition fails (reason on stderr).
 # Usage: check.sh <spec-path> <brief-path>   (Spec relative to the repo root or
@@ -45,14 +46,20 @@ project="$(sed -nE 's/^project=([A-Za-z0-9._-]+)[[:space:]]*$/\1/p' "$conf" | he
 [ -n "$project" ] || die "no project= in $conf"
 case "$brief" in /*/briefs/"$project"/*.md) ;; *) die "brief must be an absolute path to briefs/$project/<Title>.md in the laboratory vault: $brief" ;; esac
 [ -f "$brief" ] || die "no such brief: $brief"
-# The implement stage runs on implement_agent (pi or claude, default pi).
-# implement_model is pi's model, "<provider>/<id>" with an optional
-# ":<thinking level>"; claude ignores it.
+# The implement stage runs on implement_agent (pi, claude, or antigravity; default pi).
+# implement_model is "<model>" with an optional ":<effort>" (for pi, "<provider>/<id>[:<thinking>]").
 implement_agent="$(sed -nE 's/^implement_agent=([a-z]+)[[:space:]]*$/\1/p' "$conf" | head -n1)"
 implement_agent="${implement_agent:-pi}"
-case "$implement_agent" in pi|claude) ;; *) die "implement_agent must be pi or claude in $conf" ;; esac
+case "$implement_agent" in pi|claude|antigravity) ;; *) die "implement_agent must be pi, claude, or antigravity in $conf" ;; esac
 implement_model="$(sed -nE 's/^implement_model=([A-Za-z0-9._:\/-]+)[[:space:]]*$/\1/p' "$conf" | head -n1)"
 implement_model="${implement_model:-openai-codex/gpt-6.1-sol:high}"
+# The review stage runs on review_agent (antigravity, claude, or pi; default antigravity).
+# review_model is required: "<model>" with an optional ":<effort>" (e.g. gemini-4-neon:medium).
+review_agent="$(sed -nE 's/^review_agent=([a-z]+)[[:space:]]*$/\1/p' "$conf" | head -n1)"
+review_agent="${review_agent:-antigravity}"
+case "$review_agent" in pi|claude|antigravity) ;; *) die "review_agent must be pi, claude, or antigravity in $conf" ;; esac
+review_model="$(sed -nE 's/^review_model=([A-Za-z0-9._:\/-]+)[[:space:]]*$/\1/p' "$conf" | head -n1)"
+[ -n "$review_model" ] || die "no review_model= in $conf"
 git -C "$repo" show-ref --verify --quiet "refs/heads/$target" || die "ship branch '$target' does not exist"
 [ "$(git -C "$repo" branch --show-current)" = "$target" ] || die "main checkout must be on '$target'"
 
@@ -75,4 +82,4 @@ compgen -G "$repo/$todo_dir/[0-9][0-9]-*.md" >/dev/null || die "no Tickets in $t
 status="$(awk 'NR == 1 && $0 == "---" { f = 1; next } f && $0 == "---" { exit } f && /^status:/ { sub(/^status:[[:space:]]*/, ""); print; exit }' "$brief")"
 [ "$status" = doing ] || die "brief status must be doing, not '${status:-empty}': $brief"
 
-printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$spec" "$target" "$brief" "$implement_agent" "$implement_model" "$todo_dir"
+printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$spec" "$target" "$brief" "$implement_agent" "$implement_model" "$todo_dir" "$review_agent" "$review_model"

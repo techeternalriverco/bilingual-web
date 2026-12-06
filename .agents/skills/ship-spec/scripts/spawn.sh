@@ -3,7 +3,8 @@
 # it: launch.sh for implement, and itself for review once the Implement worker
 # reports its Tickets done.
 # Usage: spawn.sh <env-file> <implement|review>
-# review runs on Claude; implement runs on $IMPLEMENT_AGENT (pi or claude).
+# review runs on $REVIEW_AGENT (default antigravity) with $REVIEW_MODEL;
+# implement runs on $IMPLEMENT_AGENT (default pi) with $IMPLEMENT_MODEL.
 # The worker's Dispatch ID is recorded in the env file as <STAGE>_DISPATCH, so
 # handoff.sh can message it, and the Run that owns it as RUN.
 # Exit codes: 0 started; 1 the stage already has a worker, or Orca failed
@@ -16,15 +17,18 @@ case "$stage" in implement|review) ;; *) die "stage must be implement or review"
 var="$(printf '%s' "$stage" | tr '[:lower:]' '[:upper:]')_DISPATCH"
 [ -z "${!var:-}" ] || die "the $stage worker already started: dispatch ${!var}; message it with handoff.sh"
 
-agent=claude
-model=()
 if [ "$stage" = implement ]; then
-  agent="${IMPLEMENT_AGENT:-claude}"
-  # implement_model is pi's: "<provider>/<id>" with an optional ":<thinking level>".
-  if [ "$agent" = pi ] && [ -n "${IMPLEMENT_MODEL:-}" ]; then
-    model=(--model "${IMPLEMENT_MODEL%%:*}")
-    [[ "$IMPLEMENT_MODEL" == *:* ]] && model+=(--effort "${IMPLEMENT_MODEL##*:}")
-  fi
+  agent="${IMPLEMENT_AGENT:-pi}"
+  stage_model="${IMPLEMENT_MODEL:-}"
+else
+  agent="${REVIEW_AGENT:-antigravity}"
+  stage_model="${REVIEW_MODEL:-}"
+fi
+model=()
+# Model format: "<model>" with an optional ":<effort>" (for pi, "<provider>/<id>[:<thinking>]").
+if [ -n "$stage_model" ]; then
+  model=(--model "${stage_model%%:*}")
+  [[ "$stage_model" == *:* ]] && model+=(--effort "${stage_model##*:}")
 fi
 
 spec_file="$RUN_DIR/$stage.spec.md"
