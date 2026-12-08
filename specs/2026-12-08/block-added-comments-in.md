@@ -1,4 +1,4 @@
-Status: implementing
+Status: completed
 # Block Added Comments in Pre-Commit
 
 Brief: `/Users/lesterlee/Alchemist/laboratory/briefs/bilingual-web/Block added comments in pre-commit.md`
