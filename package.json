@@ -13,7 +13,8 @@
     "compile": "tsc --noEmit",
     "test": "vitest run",
     "postinstall": "wxt prepare",
-    "check:zip": "rm -f .output/*-chrome.zip && wxt zip && node scripts/check-zip.mjs"
+    "check:zip": "rm -f .output/*-chrome.zip && wxt zip && node scripts/check-zip.mjs",
+    "verify": "pnpm lint && pnpm compile && pnpm test && pnpm check:zip"
   },
   "dependencies": {
     "react": "^19.3.1",

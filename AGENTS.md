@@ -10,6 +10,10 @@ Shared project rules, terminology, behavior, and decisions live in `docs/`. Crea
 
 When documentation is missing, ambiguous, or in conflict, surface the gap and ask instead of inventing a project rule. When a change introduces or modifies a rule, update the document that owns it in the same change.
 
+## Linting and Pre-Commit
+
+Every commit runs the repository's `.githooks/pre-commit` hook via `git config core.hooksPath .githooks`, checking lint and formatting for staged code files. Never bypass it with `git commit --no-verify`. Include the repository's full lint and formatting checks in the full verification suite before merging.
+
 ## Backlog
 
 When work turns up a code smell you leave in place, or a path, device, or browser you could not test, record it with the `backlog` skill before you finish, rather than only mentioning it in your reply or report.
