@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 02: Document no-added-comments policy in AGENTS.md
 
 **What to build:** Update the `Linting and Pre-Commit` section in `AGENTS.md` to document that `.githooks/pre-commit` checks lint, formatting, and disallowed comments on staged code files, and that newly added comments in JS/TS and Go code are disallowed (only shebangs and linter/compiler directives are allowed), matching `/Users/lesterlee/Developer/project-template/AGENTS.md`.
