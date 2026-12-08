@@ -26,7 +26,7 @@ const SITE_CONTENT = [
 
 /** Returns the site's content rules, matching exact hosts and their subdomains only. */
 export function siteContentRules(hostname: string) {
-  return SITE_CONTENT.find(({ hosts }) => hosts.some(
-    (host) => hostname === host || hostname.endsWith(`.${host}`),
-  ));
+  return SITE_CONTENT.find(({ hosts }) =>
+    hosts.some((host) => hostname === host || hostname.endsWith(`.${host}`)),
+  );
 }

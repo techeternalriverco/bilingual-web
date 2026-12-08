@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { messages } from '@/utils/messages';
 import type { PageStatus } from '@/utils/messaging';
-import type { PageState } from '@/utils/page-translator';
 import { toggleActiveTab } from '@/utils/messaging';
+import type { PageState } from '@/utils/page-translator';
 
 /** `unavailable`: no content script answers in the active tab. */
 type ButtonState = PageState | 'unavailable';

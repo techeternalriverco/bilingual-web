@@ -91,11 +91,14 @@ export function ModelPicker({ savedModel }: { savedModel: string }) {
         }}
       />
       {open && (
+        // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: This list is the combobox popup.
         <ul id="model-options" role="listbox" aria-labelledby="model-label">
           {options.map((model, index) => (
+            // biome-ignore lint/a11y/useFocusableInteractive lint/a11y/useKeyWithClickEvents: Keyboard events and focus stay on the combobox via aria-activedescendant.
             <li
               key={model.id}
               id={optionId(index)}
+              // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: The list item represents an option in the combobox popup.
               role="option"
               aria-selected={index === activeIndex}
               // Keep focus in the input so its blur does not close the list before the click.
@@ -109,7 +112,9 @@ export function ModelPicker({ savedModel }: { savedModel: string }) {
         </ul>
       )}
       <SavedStatus state={status.state} />
-      <p className="help-text" id="model-help">{messages.modelHelp}</p>
+      <p className="help-text" id="model-help">
+        {messages.modelHelp}
+      </p>
       {list.state === 'failed' && <p>{messages.modelListFailed}</p>}
     </div>
   );
@@ -124,7 +129,6 @@ function filterModels(models: ModelInfo[], query: string): ModelInfo[] {
   const needle = query.trim().toLowerCase();
   if (!needle) return models;
   return models.filter(
-    (model) =>
-      model.id.toLowerCase().includes(needle) || model.name.toLowerCase().includes(needle),
+    (model) => model.id.toLowerCase().includes(needle) || model.name.toLowerCase().includes(needle),
   );
 }

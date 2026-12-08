@@ -19,6 +19,7 @@ export function Switch({ id, label, help, checked, onChange }: SwitchProps) {
         <input
           id={controlId}
           type="checkbox"
+          // biome-ignore lint/a11y/useAriaPropsForRole: The native checkbox supplies the checked state.
           role="switch"
           aria-describedby={helpId}
           checked={checked}
@@ -26,7 +27,9 @@ export function Switch({ id, label, help, checked, onChange }: SwitchProps) {
         />
         <span>{label}</span>
       </label>
-      <p className="help-text" id={helpId}>{help}</p>
+      <p className="help-text" id={helpId}>
+        {help}
+      </p>
     </>
   );
 }

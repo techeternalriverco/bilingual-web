@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { browser } from 'wxt/browser';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { TOGGLE_COMMAND } from './commands';
 import background from '@/entrypoints/background';
 import { requestPageSettings, requestTranslation, saveFloatingButtonTop } from '@/utils/messaging';
 import { saveSettings } from '@/utils/settings';
+import { TOGGLE_COMMAND } from './commands';
 
 beforeEach(() => {
   vi.spyOn(browser.storage.local, 'setAccessLevel').mockResolvedValue();
@@ -21,11 +21,17 @@ describe('background startup', () => {
     background.main();
     await saveFloatingButtonTop(0.2);
     const settings = await requestPageSettings();
-    expect(settings).toMatchObject({ floatingButtonTop: 0.2, targetLanguage: 'de', hasApiKey: true });
+    expect(settings).toMatchObject({
+      floatingButtonTop: 0.2,
+      targetLanguage: 'de',
+      hasApiKey: true,
+    });
     await vi.waitFor(() => {
-      for (const tab of [first, second]) expect(send).toHaveBeenCalledWith(tab.id, {
-        type: 'pageSettingsChanged', settings,
-      });
+      for (const tab of [first, second])
+        expect(send).toHaveBeenCalledWith(tab.id, {
+          type: 'pageSettingsChanged',
+          settings,
+        });
     });
     expect(settings).not.toHaveProperty('apiKey');
   });
@@ -36,22 +42,39 @@ describe('background startup', () => {
     expect(open).toHaveBeenCalledTimes(1);
   });
   it.each(['original', 'translated'] as const)(
-    'Alt+A injects an unanswered tab and ends translated after ready reports %s', async (state) => {
+    'Alt+A injects an unanswered tab and ends translated after ready reports %s',
+    async (state) => {
       await fakeBrowser.windows.create({ focused: true });
       const tab = await fakeBrowser.tabs.create({ url: 'https://example.com', active: true });
-      const send = vi.spyOn(browser.tabs, 'sendMessage')
+      const send = vi
+        .spyOn(browser.tabs, 'sendMessage')
         .mockRejectedValueOnce(new Error('No receiver'))
-        .mockImplementationOnce(async () => ({ state, hostname: 'example.com', siteRule: state === 'translated' ? 'always' : 'default' }))
-        .mockImplementation(async () => ({ state: 'translated', hostname: 'example.com', siteRule: 'default' }));
-      const inject = vi.spyOn(browser.scripting, 'executeScript').mockImplementation(async () => []);
+        .mockImplementationOnce(async () => ({
+          state,
+          hostname: 'example.com',
+          siteRule: state === 'translated' ? 'always' : 'default',
+        }))
+        .mockImplementation(async () => ({
+          state: 'translated',
+          hostname: 'example.com',
+          siteRule: 'default',
+        }));
+      const inject = vi
+        .spyOn(browser.scripting, 'executeScript')
+        .mockImplementation(async () => []);
       background.main();
       const onCommand = vi.mocked(browser.commands.onCommand.addListener).mock.calls[0]![0];
       onCommand(TOGGLE_COMMAND);
 
       await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(state === 'original' ? 3 : 2));
-      expect(inject).toHaveBeenCalledExactlyOnceWith({ target: { tabId: tab.id }, files: ['content-scripts/content.js'] });
+      expect(inject).toHaveBeenCalledExactlyOnceWith({
+        target: { tabId: tab.id },
+        files: ['content-scripts/content.js'],
+      });
       expect(send).toHaveBeenNthCalledWith(2, tab.id, { type: 'getPageStatus' });
-      const toggles = send.mock.calls.filter(([, message]) => (message as { type: string }).type === 'togglePage');
+      const toggles = send.mock.calls.filter(
+        ([, message]) => (message as { type: string }).type === 'togglePage',
+      );
       expect(toggles).toHaveLength(state === 'original' ? 2 : 1);
     },
   );
@@ -64,7 +87,9 @@ describe('background startup', () => {
       accessLevel: 'TRUSTED_CONTEXTS',
     });
     expect(browser.storage.local.setAccessLevel).toHaveBeenCalledBefore(runtimeListener);
-    expect(browser.storage.local.setAccessLevel).toHaveBeenCalledBefore(vi.mocked(browser.commands.onCommand.addListener));
+    expect(browser.storage.local.setAccessLevel).toHaveBeenCalledBefore(
+      vi.mocked(browser.commands.onCommand.addListener),
+    );
   });
 
   it('logs a restriction failure but still serves settings, translation, and commands', async () => {
@@ -76,10 +101,13 @@ describe('background startup', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     background.main();
 
-    await vi.waitFor(() => expect(log).toHaveBeenCalledWith('Failed to restrict local storage access', error));
+    await vi.waitFor(() =>
+      expect(log).toHaveBeenCalledWith('Failed to restrict local storage access', error),
+    );
     expect((await requestPageSettings()).hasApiKey).toBe(false);
-    await expect(requestTranslation({ title: 'Title', paragraphs: [{ id: '0', text: 'Hello.' }] }))
-      .rejects.toMatchObject({ failure: { type: 'invalidKey' } });
+    await expect(
+      requestTranslation({ title: 'Title', paragraphs: [{ id: '0', text: 'Hello.' }] }),
+    ).rejects.toMatchObject({ failure: { type: 'invalidKey' } });
     expect(browser.commands.onCommand.addListener).toHaveBeenCalledOnce();
   });
 

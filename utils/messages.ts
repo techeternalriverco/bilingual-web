@@ -1,5 +1,11 @@
 import type { TargetLanguage } from './languages';
-import type { DisplayMode, HoverModifier, PageRegion, SiteRuleChoice, TranslationStyle } from './settings-values';
+import type {
+  DisplayMode,
+  HoverModifier,
+  PageRegion,
+  SiteRuleChoice,
+  TranslationStyle,
+} from './settings-values';
 import type { Failure } from './translation-failure';
 
 /** All extension UI text. Later Specs add their strings here. */
@@ -16,7 +22,8 @@ export const messages = {
   regionsCardTitle: 'Page regions',
   apiKeyLabel: 'OpenRouter API key',
   apiKeyHelp: 'Your key from openrouter.ai. Translation requests are billed to it.',
-  apiKeyStorageNote: "Your key is stored only in this browser on this computer. Set a credit limit on this key at OpenRouter so a leaked key can't spend much.",
+  apiKeyStorageNote:
+    "Your key is stored only in this browser on this computer. Set a credit limit on this key at OpenRouter so a leaked key can't spend much.",
   manageOpenRouterKeys: 'Manage your OpenRouter keys',
   saveApiKey: 'Save key',
   saved: 'Saved.',
@@ -72,7 +79,8 @@ export const messages = {
     navigation: 'Navigation',
     sidebar: 'Sidebar',
   } satisfies Record<PageRegion, string>,
-  translateRegionsHint: "Off by default: page translation skips the site's header, footer, menus, and sidebars. Hover translation always works.",
+  translateRegionsHint:
+    "Off by default: page translation skips the site's header, footer, menus, and sidebars. Hover translation always works.",
   thisSiteLabel: 'This site:',
   siteRuleNames: {
     default: 'Default',

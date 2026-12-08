@@ -1,8 +1,8 @@
 import newXArticleStatus from './x-new-article.html?raw';
 import newXParagraphs from './x-new-paragraphs.html?raw';
 
-export { default as newXTimeline } from './x-new-timeline.html?raw';
 export { default as newXStatus } from './x-new-status.html?raw';
+export { default as newXTimeline } from './x-new-timeline.html?raw';
 
 /** Loads the captured post, restoring the whitespace style stripped from the live fixture. */
 export function loadNewXParagraphs(): HTMLElement {

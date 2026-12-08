@@ -1,13 +1,23 @@
 // Plain TypeScript only: the content script must not add a UI framework to host pages.
-import { chromeLanguageDetector } from '@/utils/language-check';
-import { createPageTranslator } from '@/utils/page-translator';
-import { createFloatingButton, isTopFrame } from '@/utils/floating-button';
-import {
-  listenForPageMessages, requestTranslation, requestPageSettings, watchPageSettings, requestOpenOptionsPage,
-  requestTabTranslationMark, saveFloatingButtonTop, setTabTranslationMark,
-} from '@/utils/messaging';
 
-function waitForPrerenderActivation(document: Document, signal: AbortSignal): Promise<void> | undefined {
+import { createFloatingButton, isTopFrame } from '@/utils/floating-button';
+import { chromeLanguageDetector } from '@/utils/language-check';
+import {
+  listenForPageMessages,
+  requestOpenOptionsPage,
+  requestPageSettings,
+  requestTabTranslationMark,
+  requestTranslation,
+  saveFloatingButtonTop,
+  setTabTranslationMark,
+  watchPageSettings,
+} from '@/utils/messaging';
+import { createPageTranslator } from '@/utils/page-translator';
+
+function waitForPrerenderActivation(
+  document: Document,
+  signal: AbortSignal,
+): Promise<void> | undefined {
   if (signal.aborted || !('prerendering' in document) || !document.prerendering) return;
   return new Promise((resolve) => {
     function finish() {
@@ -32,18 +42,21 @@ export default defineContentScript({
       translate: requestTranslation,
       detector: chromeLanguageDetector,
       hostname: location.hostname,
-      tabTranslationMark: topFrame ? {
-        read: async () => {
-          await waitForPrerenderActivation(document, ctx.signal);
-          return requestTabTranslationMark(ctx.signal);
-        },
-        set: (marked) => setTabTranslationMark(marked, ctx.signal),
-      } : undefined,
+      tabTranslationMark: topFrame
+        ? {
+            read: async () => {
+              await waitForPrerenderActivation(document, ctx.signal);
+              return requestTabTranslationMark(ctx.signal);
+            },
+            set: (marked) => setTabTranslationMark(marked, ctx.signal),
+          }
+        : undefined,
       signal: ctx.signal,
     });
     if (topFrame) {
       createFloatingButton({
-        document, translator,
+        document,
+        translator,
         getSettings: requestPageSettings,
         watchSettings: watchPageSettings,
         openOptions: requestOpenOptionsPage,

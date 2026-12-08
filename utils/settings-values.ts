@@ -56,7 +56,10 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
 };
 
 /** The rule saved for `hostname`, or `default` when it has none. */
-export function siteRuleFor(settings: Pick<Settings, 'siteRules'>, hostname: string): SiteRuleChoice {
+export function siteRuleFor(
+  settings: Pick<Settings, 'siteRules'>,
+  hostname: string,
+): SiteRuleChoice {
   return settings.siteRules[hostname] ?? 'default';
 }
 

@@ -28,14 +28,18 @@ export function ApiKeyField({ savedKey }: { savedKey: string }) {
           status.clear();
         }}
       />
-      <p className="help-text" id="api-key-help">{messages.apiKeyHelp}</p>
+      <p className="help-text" id="api-key-help">
+        {messages.apiKeyHelp}
+      </p>
       <p className="help-text">
         {messages.apiKeyStorageNote}{' '}
         <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener noreferrer">
           {messages.manageOpenRouterKeys}
         </a>
       </p>
-      <button className="primary-button" type="submit">{messages.saveApiKey}</button>
+      <button className="primary-button" type="submit">
+        {messages.saveApiKey}
+      </button>
       <SavedStatus state={status.state} />
     </form>
   );

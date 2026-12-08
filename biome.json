@@ -9,7 +9,7 @@
   "linter": {
     "enabled": true,
     "rules": {
-      "recommended": true
+      "preset": "recommended"
     }
   },
   "javascript": {
@@ -35,12 +35,27 @@
       "!**/.wxt",
       "!**/build",
       "!**/dist",
+      "!**/*.md",
       "!**/node_modules",
       "!**/package-lock.json",
       "!**/playwright-report",
       "!**/pnpm-lock.yaml",
       "!**/skills-lock.json",
-      "!**/test-results"
+      "!**/test-results",
+      "!specs/**/*.fixture.html",
+      "!utils/testing/*.html"
     ]
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["**/*.test.*", "utils/testing/x-new.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noNonNullAssertion": "off"
+          }
+        }
+      }
+    }
+  ]
 }

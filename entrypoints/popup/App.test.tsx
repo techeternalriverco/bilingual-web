@@ -1,10 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { browser } from 'wxt/browser';
 import userEvent from '@testing-library/user-event';
-import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { browser } from 'wxt/browser';
+import { fakeBrowser } from 'wxt/testing/fake-browser';
 import type { PageState } from '@/utils/page-translator';
-import { getSettings, saveSettings, type SiteRuleChoice } from '@/utils/settings';
+import { getSettings, type SiteRuleChoice, saveSettings } from '@/utils/settings';
 import App from './App';
 
 const optionsUrl = browser.runtime.getURL('/options.html');
@@ -19,12 +19,13 @@ async function openPage(initial: PageState, siteRule: SiteRuleChoice = 'default'
   await fakeBrowser.windows.create({ focused: true });
   const tab = await fakeBrowser.tabs.create({ url: 'https://example.com/article', active: true });
   let state = initial;
-  const sendMessage = vi
-    .spyOn(fakeBrowser.tabs, 'sendMessage')
-    .mockImplementation((async (_tabId: number, message: { type: string }) => {
-      if (message.type === 'togglePage') state = state === 'original' ? 'translated' : 'original';
-      return { state, hostname: 'example.com', siteRule };
-    }) as never);
+  const sendMessage = vi.spyOn(fakeBrowser.tabs, 'sendMessage').mockImplementation((async (
+    _tabId: number,
+    message: { type: string },
+  ) => {
+    if (message.type === 'togglePage') state = state === 'original' ? 'translated' : 'original';
+    return { state, hostname: 'example.com', siteRule };
+  }) as never);
   return { tab, sendMessage };
 }
 
@@ -40,11 +41,15 @@ describe('popup', () => {
     expect((await getSettings()).floatingButtonEnabled).toBe(false);
     unmount();
     render(<App />);
-    expect(await screen.findByRole('switch', { name: 'Show floating translate button' })).not.toBeChecked();
+    expect(
+      await screen.findByRole('switch', { name: 'Show floating translate button' }),
+    ).not.toBeChecked();
   });
   it('shows the loaded manifest version next to Settings without an API key', async () => {
     vi.mocked(fakeBrowser.runtime.getManifest).mockReturnValue({
-      manifest_version: 3, name: 'bilingual-web', version: '9.8.7',
+      manifest_version: 3,
+      name: 'bilingual-web',
+      version: '9.8.7',
     });
     render(<App />);
 
@@ -68,18 +73,23 @@ describe('popup', () => {
   it('shows the version before settings load', async () => {
     let finishRead!: (value: Record<string, unknown>) => void;
     vi.spyOn(fakeBrowser.storage.local, 'get').mockImplementationOnce(
-      () => new Promise((resolve) => { finishRead = resolve; }),
+      () =>
+        new Promise((resolve) => {
+          finishRead = resolve;
+        }),
     );
     render(<App />);
 
     await waitFor(() => expect(finishRead).toBeTypeOf('function'));
-    expect(screen.queryByText('Set your OpenRouter API key to start translating.'))
-      .not.toBeInTheDocument();
+    expect(
+      screen.queryByText('Set your OpenRouter API key to start translating.'),
+    ).not.toBeInTheDocument();
     expect(screen.getByText('v0.0.0-test')).toBeVisible();
     expect(screen.getByRole('main').children).toHaveLength(1);
     await act(async () => finishRead({}));
-    expect(await screen.findByText('Set your OpenRouter API key to start translating.'))
-      .toBeInTheDocument();
+    expect(
+      await screen.findByText('Set your OpenRouter API key to start translating.'),
+    ).toBeInTheDocument();
     expect(screen.getByText('v0.0.0-test')).toBeVisible();
   });
 
@@ -95,11 +105,14 @@ describe('popup', () => {
       await screen.findByRole('combobox', { name: /This site:/ });
       const select = screen.getByRole('combobox', { name });
       const status = within(select.parentElement!).getByRole('status');
-      const set = vi.spyOn(fakeBrowser.storage.local, 'set')
+      const set = vi
+        .spyOn(fakeBrowser.storage.local, 'set')
         .mockRejectedValueOnce(new Error('storage unavailable'));
       vi.useFakeTimers();
 
-      await act(async () => { fireEvent.change(select, { target: { value } }); });
+      await act(async () => {
+        fireEvent.change(select, { target: { value } });
+      });
       expect(status).toHaveTextContent("Couldn't save. Try again.");
       expect(screen.getAllByText("Couldn't save. Try again.")).toHaveLength(1);
       await act(async () => vi.advanceTimersByTime(10000));
@@ -107,9 +120,14 @@ describe('popup', () => {
 
       let finishSave!: () => void;
       set.mockImplementationOnce(
-        () => new Promise<void>((resolve) => { finishSave = resolve; }),
+        () =>
+          new Promise<void>((resolve) => {
+            finishSave = resolve;
+          }),
       );
-      await act(async () => { fireEvent.change(select, { target: { value } }); });
+      await act(async () => {
+        fireEvent.change(select, { target: { value } });
+      });
       expect(status).toBeEmptyDOMElement();
       await act(async () => finishSave());
       expect(status).toHaveTextContent('Saved.');
@@ -130,10 +148,15 @@ describe('popup', () => {
 
       let finishSave!: () => void;
       vi.spyOn(fakeBrowser.storage.local, 'set').mockImplementationOnce(
-        () => new Promise<void>((resolve) => { finishSave = resolve; }),
+        () =>
+          new Promise<void>((resolve) => {
+            finishSave = resolve;
+          }),
       );
       vi.useFakeTimers();
-      await act(async () => { fireEvent.change(select, { target: { value } }); });
+      await act(async () => {
+        fireEvent.change(select, { target: { value } });
+      });
       expect(status).toBeEmptyDOMElement();
       await act(async () => finishSave());
       expect(status).toHaveTextContent('Saved.');
@@ -150,10 +173,15 @@ describe('popup', () => {
     await saveSettings({ apiKey: 'sk-or-123' });
     const { sendMessage } = await openPage('original');
     let finishStatus!: (status: {
-      state: PageState; hostname: string; siteRule: SiteRuleChoice;
+      state: PageState;
+      hostname: string;
+      siteRule: SiteRuleChoice;
     }) => void;
     sendMessage.mockImplementationOnce(
-      () => new Promise((resolve) => { finishStatus = resolve; }),
+      () =>
+        new Promise((resolve) => {
+          finishStatus = resolve;
+        }),
     );
     render(<App />);
 
@@ -165,17 +193,27 @@ describe('popup', () => {
     expect(pending).toBeDisabled();
     expect(pending).toHaveClass('primary-button');
     expect([...main.querySelectorAll('button, select, a')]).toEqual([
-      pending, displayMode, style, settings,
+      pending,
+      displayMode,
+      style,
+      settings,
     ]);
 
-    await act(async () => finishStatus({
-      state: 'original', hostname: 'example.com', siteRule: 'default',
-    }));
+    await act(async () =>
+      finishStatus({
+        state: 'original',
+        hostname: 'example.com',
+        siteRule: 'default',
+      }),
+    );
     const button = screen.getByRole('button', { name: 'Translate page' });
     expect(button).toBeEnabled();
     expect([...main.querySelectorAll('button, select, a')]).toEqual([
-      button, displayMode, style,
-      screen.getByRole('combobox', { name: /This site:/ }), settings,
+      button,
+      displayMode,
+      style,
+      screen.getByRole('combobox', { name: /This site:/ }),
+      settings,
     ]);
   });
 
@@ -278,7 +316,8 @@ describe('popup', () => {
     it('is disabled while a toggle is pending, so a second click sends nothing', async () => {
       await saveSettings({ apiKey: 'sk-or-123' });
       await openPage('original');
-      let reply: (value: { state: PageState; hostname: string; siteRule: SiteRuleChoice }) => void = () => {};
+      let reply: (value: { state: PageState; hostname: string; siteRule: SiteRuleChoice }) => void =
+        () => {};
       const sendMessage = vi
         .spyOn(fakeBrowser.tabs, 'sendMessage')
         .mockImplementation((async (_tabId: number, message: { type: string }) =>
@@ -305,7 +344,9 @@ describe('popup', () => {
       await saveSettings({ apiKey: 'sk-or-123' });
       const { tab, sendMessage } = await openPage('original');
       sendMessage.mockRejectedValueOnce(new Error('No receiver'));
-      const inject = vi.spyOn(browser.scripting, 'executeScript').mockImplementation(async () => []);
+      const inject = vi
+        .spyOn(browser.scripting, 'executeScript')
+        .mockImplementation(async () => []);
       render(<App />);
 
       expect(await screen.findByRole('combobox', { name: /This site:/ })).toHaveValue('default');
@@ -313,7 +354,8 @@ describe('popup', () => {
       expect(button).toBeEnabled();
       expect(screen.queryByText('Not available on this page.')).not.toBeInTheDocument();
       expect(inject).toHaveBeenCalledExactlyOnceWith({
-        target: { tabId: tab.id }, files: ['content-scripts/content.js'],
+        target: { tabId: tab.id },
+        files: ['content-scripts/content.js'],
       });
       await userEvent.click(button);
       expect(await screen.findByRole('button', { name: 'Show original' })).toBeEnabled();
@@ -324,10 +366,14 @@ describe('popup', () => {
       await saveSettings({ apiKey: 'sk-or-123' });
       await fakeBrowser.windows.create({ focused: true });
       await fakeBrowser.tabs.create({ url: 'chrome://extensions', active: true });
-      const send = vi.spyOn(fakeBrowser.tabs, 'sendMessage').mockRejectedValue(
-        new Error('Could not establish connection. Receiving end does not exist.'),
+      const send = vi
+        .spyOn(fakeBrowser.tabs, 'sendMessage')
+        .mockRejectedValue(
+          new Error('Could not establish connection. Receiving end does not exist.'),
+        );
+      vi.spyOn(browser.scripting, 'executeScript').mockRejectedValue(
+        new Error('Cannot access this page'),
       );
-      vi.spyOn(browser.scripting, 'executeScript').mockRejectedValue(new Error('Cannot access this page'));
       render(<App />);
 
       expect(await screen.findByText('Not available on this page.')).toHaveClass('notice');
@@ -335,7 +381,9 @@ describe('popup', () => {
       expect(send).toHaveBeenCalledTimes(1);
       const version = screen.getByText('v0.0.0-test');
       expect(version).toBeVisible();
-      expect(version.parentElement).toBe(screen.getByRole('link', { name: 'Settings' }).parentElement);
+      expect(version.parentElement).toBe(
+        screen.getByRole('link', { name: 'Settings' }).parentElement,
+      );
       expect(version.closest('button, a, .notice, [role="status"], [aria-live]')).toBeNull();
       const user = userEvent.setup();
       const controls = [
@@ -365,7 +413,9 @@ describe('popup', () => {
 
       await userEvent.selectOptions(select, 'Translation only');
 
-      await vi.waitFor(async () => expect((await getSettings()).displayMode).toBe('translationOnly'));
+      await vi.waitFor(async () =>
+        expect((await getSettings()).displayMode).toBe('translationOnly'),
+      );
       expect(select).toHaveValue('translationOnly');
     });
 
