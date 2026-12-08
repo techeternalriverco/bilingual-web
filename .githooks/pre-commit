@@ -56,9 +56,16 @@ check_biome_package() {
   fi
 
   # Biome reads files from disk, so give it the index contents, not unstaged edits.
+  # Include package.json so Biome auto-enables framework/test lint domains (e.g. react).
   snapshot="$(mktemp -d "${TMPDIR:-/tmp}/bilingual-web-biome.XXXXXX")"
   trap 'rm -rf -- "$snapshot"' EXIT
-  for rel in ./biome.json "${rel_files[@]}"; do
+  local snapshot_files=(./biome.json)
+  local manifest="package.json"
+  [ "$pkg_dir" = "." ] || manifest="$pkg_dir/package.json"
+  if git cat-file -e ":$manifest" 2>/dev/null; then
+    snapshot_files+=(./package.json)
+  fi
+  for rel in "${snapshot_files[@]}" "${rel_files[@]}"; do
     path="${rel#./}"
     [ "$pkg_dir" = "." ] || path="$pkg_dir/$path"
     mkdir -p -- "$snapshot/${rel%/*}"

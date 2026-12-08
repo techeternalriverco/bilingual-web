@@ -121,3 +121,21 @@ it.each(['sample.ts', 'sample.css', 'sample.jsonc'])(
     expect(result.stderr).toContain('pnpm install');
   },
 );
+
+it('enforces React-domain lint rules when package.json is in the index but unstaged', () => {
+  symlinkSync(join(project, 'node_modules'), join(worktree, 'node_modules'), 'dir');
+  copyFileSync(join(project, 'package.json'), join(worktree, 'package.json'));
+  git(worktree, 'add', 'package.json');
+  const setupCommit = commit();
+  expect(setupCommit.status, setupCommit.stderr).toBe(0);
+
+  stage(
+    'components/Sample.tsx',
+    "import { useEffect } from 'react';\n\nexport function Sample({ value }: { value: string }) {\n  useEffect(() => {\n    console.log(value);\n  }, []);\n  return <div>{value}</div>;\n}\n",
+  );
+
+  const rejected = commit();
+
+  expect(rejected.status).not.toBe(0);
+  expect(rejected.stderr).toContain('useExhaustiveDependencies');
+});
