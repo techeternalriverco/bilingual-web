@@ -9,7 +9,6 @@ function languageLabel(code: string): string {
   return name ? `${name} (${code})` : code;
 }
 
-/** The fixed system prompt and the numbered paragraph array for one batch. See docs/behavior.md. */
 export function buildTranslationPrompt(options: {
   targetLanguage: string;
   title: string;
@@ -42,7 +41,6 @@ export function buildTranslationPrompt(options: {
   ];
 }
 
-/** Parses the model's reply. Throws unless it is a JSON array of `expectedLength` strings. */
 export function parseTranslations(content: string, expectedLength: number): string[] {
   const unfenced = content
     .trim()

@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-// Read the source directly: jsdom's CSS import handling replaces even ?raw imports with an empty string.
 const css = readFileSync('assets/ui.css', 'utf8');
 
 function luminance(hex) {

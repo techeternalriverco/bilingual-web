@@ -8,7 +8,6 @@ import type {
 } from './settings-values';
 import type { Failure } from './translation-failure';
 
-/** All extension UI text. Later Specs add their strings here. */
 export const messages = {
   extensionName: 'bilingual-web',
   extensionDescription: 'Bilingual webpage translation, powered by your own OpenRouter key.',
@@ -100,7 +99,6 @@ export const messages = {
   } satisfies Record<TargetLanguage, string>,
 } as const;
 
-/** The inline error text for a failed batch. */
 export function failureMessage(failure: Failure): string {
   switch (failure.type) {
     case 'invalidKey':

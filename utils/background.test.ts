@@ -94,7 +94,6 @@ describe('background startup', () => {
 
   it('logs a restriction failure but still serves settings, translation, and commands', async () => {
     const error = new Error('Storage access restriction failed');
-    // Keep the rejected platform promise observed while checking the background's own handler.
     const failed = Promise.reject(error);
     void failed.catch(() => {});
     vi.mocked(browser.storage.local.setAccessLevel).mockImplementation(() => failed);

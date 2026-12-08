@@ -5,7 +5,6 @@ export interface ModelInfo {
   name: string;
 }
 
-/** Fetches OpenRouter's public model list. Rejects on a network error or a non-OK response. */
 export async function fetchModels(): Promise<ModelInfo[]> {
   const response = await fetch(MODELS_URL);
   if (!response.ok) throw new Error(`Model list request failed: ${response.status}`);

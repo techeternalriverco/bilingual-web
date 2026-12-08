@@ -2,7 +2,6 @@ import { failureForStatus, TranslationFailure } from './translation-failure';
 
 export const CHAT_COMPLETIONS_URL = 'https://openrouter.ai/api/v1/chat/completions';
 
-/** A request still pending after this long is aborted and fails as `network`. */
 export const CHAT_TIMEOUT_MS = 60_000;
 
 export interface ChatMessage {
@@ -10,10 +9,6 @@ export interface ChatMessage {
   content: string;
 }
 
-/**
- * Sends one chat completion request and returns the first choice's message content.
- * Rejects with a `TranslationFailure`.
- */
 export async function chatCompletion(options: {
   apiKey: string;
   model: string;
@@ -41,7 +36,6 @@ export async function chatCompletion(options: {
     try {
       body = (await response.json()) as typeof body;
     } catch {
-      // An aborted body read is a timeout; anything else is a body that is not JSON.
       throw new TranslationFailure({ type: controller.signal.aborted ? 'network' : 'badResponse' });
     }
     const content = body.choices?.[0]?.message?.content;

@@ -1,4 +1,3 @@
-/** Block tags that can be paragraphs. A fixed list, not computed `display`. See docs/behavior.md. */
 const BLOCK_TAGS = [
   'p',
   'li',
@@ -31,10 +30,8 @@ export interface LinkItem {
   kind: 'link';
   id: number;
   element: HTMLAnchorElement;
-  /** Unmarked, normalised original label, also used to match lost verbatim links. */
   text: string;
   verbatim: boolean;
-  /** Computed color captured from the live original at the first paragraph snapshot. */
   color?: string;
 }
 
@@ -57,9 +54,7 @@ function unmarkedText(text: string, items: InlineItem[]): string {
 
 export interface Paragraph {
   element: Element;
-  /** Own text with numbered inline markers and displayed line breaks kept as `\n`. */
   text: string;
-  /** Unmarked own text, used for language detection only. */
   plainText: string;
   items: InlineItem[];
 }
@@ -87,19 +82,14 @@ function isVerbatim(element: HTMLAnchorElement, text: string): boolean {
 
 export const BLOCK_SELECTOR = BLOCK_TAGS.join(',');
 
-/** Marks every translation the extension inserts into a page. */
 export const TRANSLATION_ATTRIBUTE = 'data-bilingual-web-translation';
 
-/** Marks every inline error the extension inserts into a page in place of a translation. */
 export const ERROR_ATTRIBUTE = 'data-bilingual-web-error';
 
-/** Marks the spinner shown while a paragraph waits for its translation. */
 export const PENDING_ATTRIBUTE = 'data-bilingual-web-pending';
 
-/** Marks the extension-owned rendering of a segmented X post. */
 export const POST_COPY_ATTRIBUTE = 'data-bilingual-web-post-copy';
 
-/** Nothing inside these is ever collected or sent. */
 export const EXCLUDED_SELECTOR = [
   'bilingual-web-floating-button',
   'code',
@@ -118,7 +108,6 @@ export const EXCLUDED_SELECTOR = [
   `[${POST_COPY_ATTRIBUTE}]`,
 ].join(',');
 
-/** Text of `element`'s text nodes and inline descendants, skipping nested block-tag children. */
 function ownText(
   element: Element,
   items: InlineItem[],
@@ -136,8 +125,6 @@ function ownText(
         );
       text += preservesNewlines ? value : value.replace(/\s+/g, ' ');
     } else if (child instanceof Element) {
-      // Unit descendants are inline; elsewhere nested blocks are separate paragraphs.
-      // A space keeps text on either side of skipped content apart.
       if (
         (!inlineBlocks && child.matches(BLOCK_SELECTOR)) ||
         child.matches(EXCLUDED_SELECTOR) ||
@@ -172,7 +159,6 @@ function ownText(
   return text;
 }
 
-/** Returns the translatable paragraphs under `root`, in document order. */
 export function collectParagraphs(
   root: Element,
   skip?: (element: Element) => boolean,
@@ -183,10 +169,6 @@ export function collectParagraphs(
   return toParagraphs(candidates, skip, unitSelector);
 }
 
-/**
- * Returns the translatable paragraphs in a subtree added to the page: `root` itself when it is a
- * paragraph, then those under it, by the same rules as `collectParagraphs`.
- */
 export function collectParagraphsIncludingRoot(
   root: Element,
   skip?: (element: Element) => boolean,
@@ -202,11 +184,6 @@ export function collectParagraphsIncludingRoot(
   return toParagraphs(candidates, skip, unitSelector);
 }
 
-/**
- * Returns the paragraph that contains `target` (the nearest block-tag ancestor, `target` included)
- * by the same rules as `collectParagraphs`, or undefined when `target` is in excluded content or
- * that block has no own text.
- */
 export function paragraphAt(
   target: Element,
   skip?: (element: Element) => boolean,

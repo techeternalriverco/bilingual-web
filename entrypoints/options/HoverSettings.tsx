@@ -3,7 +3,6 @@ import { Switch } from '@/components/Switch';
 import { messages } from '@/utils/messages';
 import { HOVER_MODIFIERS, type HoverModifier, saveSettings } from '@/utils/settings';
 
-/** Hover translation on/off and its modifier key; open pages follow the saved settings live. */
 export function HoverSettings({
   savedEnabled,
   savedModifier,

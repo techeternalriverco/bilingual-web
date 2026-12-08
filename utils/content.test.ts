@@ -40,7 +40,6 @@ beforeEach(() => {
     isReliable: true,
     languages: [{ language: 'en', percentage: 100 }],
   }));
-  // Only the extension boundary is faked; page messages use real registered listeners.
   const runtimeSend = browser.runtime.sendMessage.bind(browser.runtime);
   vi.spyOn(browser.runtime, 'sendMessage').mockImplementation(async (message: unknown) => {
     const incoming = message as { type: string; request: TranslateRequest };
@@ -66,8 +65,6 @@ function setPrerendering(value: boolean) {
   Object.defineProperty(document, 'prerendering', { value, configurable: true });
 }
 
-// Drive the content and background entrypoints over the browser message boundary. The fake
-// runtime has no per-document sender, so supply Chrome's sender metadata for page requests.
 async function startBrowser() {
   const siteRules = { 'other.example': 'always' } as const;
   await saveSettings({ apiKey: 'test-key', siteRules });
@@ -395,7 +392,6 @@ describe('content script lifetime', () => {
       expect(respond).toHaveBeenCalledExactlyOnceWith(undefined);
       expect(document.body.innerHTML).toBe(original);
       finish(settings);
-      // Flush the settings/ready/toggle continuations; none may reply or translate again.
       await vi.waitFor(() =>
         expect(document.querySelector('[data-bilingual-web-stylesheet]')).toBeNull(),
       );
@@ -460,7 +456,6 @@ describe('content script lifetime', () => {
     for (const paragraph of document.querySelectorAll('p')) {
       expect(paragraph.querySelectorAll('[data-bilingual-web-translation]')).toHaveLength(1);
     }
-    // One toggle must restore; a surviving old listener would also run and translate again.
     expect(await send('togglePage')).toMatchObject({ state: 'original' });
     expect(document.body.innerHTML).toBe(original);
   });

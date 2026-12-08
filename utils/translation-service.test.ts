@@ -11,7 +11,6 @@ const settings: Settings = {
   targetLanguage: 'zh-TW',
 };
 
-/** An OpenRouter chat completions response whose message content is `content`. */
 function completion(content: string): Response {
   return new Response(JSON.stringify({ choices: [{ message: { content } }] }), {
     status: 200,
@@ -25,7 +24,6 @@ function stubFetch(content: string) {
   return fetchMock;
 }
 
-// A fresh IndexedDB per test; services created in one test share it, like a reloaded worker.
 let indexedDB: IDBFactory;
 beforeEach(() => {
   indexedDB = new IDBFactory();
@@ -194,7 +192,6 @@ describe('translation service', () => {
           ),
         );
 
-        // An empty in-memory cache: fake-indexeddb does not run under fake timers.
         const result = createTranslationService({
           getSettings: async () => settings,
           cache: { getMany: async (keys) => keys.map(() => undefined), setMany: async () => {} },
@@ -230,7 +227,6 @@ describe('translation service', () => {
   });
 
   describe('concurrency limit', () => {
-    /** A fetch that stays pending until the test settles it. */
     function pendingFetch() {
       const settle: ((response: Response) => void)[] = [];
       const fetchMock = vi.fn(
@@ -263,7 +259,6 @@ describe('translation service', () => {
       const shared = service();
 
       const first = shared.translate(batch('a', 0));
-      // Cache lookups finish in any order, so let the first batch reach fetch before the rest.
       await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
       for (let n = 1; n < 6; n++) void shared.translate(batch('a', n));
       await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
@@ -278,7 +273,6 @@ describe('translation service', () => {
       const shared = service();
 
       const first = shared.translate(batch('a', 0));
-      // Cache lookups finish in any order, so let the first batch reach fetch before the rest.
       await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
       for (let n = 1; n < 5; n++) void shared.translate(batch('a', n));
       await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));

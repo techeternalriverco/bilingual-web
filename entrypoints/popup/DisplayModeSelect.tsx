@@ -2,7 +2,6 @@ import { SavedStatus, useSavedStatus } from '@/components/SavedStatus';
 import { messages } from '@/utils/messages';
 import { DISPLAY_MODES, type DisplayMode, saveSettings } from '@/utils/settings';
 
-/** Bilingual or translation-only; the open page restyles live from the saved setting. */
 export function DisplayModeSelect({ savedMode }: { savedMode: DisplayMode }) {
   const feedback = useSavedStatus();
   return (

@@ -101,7 +101,6 @@ export function ModelPicker({ savedModel }: { savedModel: string }) {
               // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: The list item represents an option in the combobox popup.
               role="option"
               aria-selected={index === activeIndex}
-              // Keep focus in the input so its blur does not close the list before the click.
               onMouseDown={(event) => event.preventDefault()}
               onMouseEnter={() => setActiveIndex(index)}
               onClick={() => void choose(model)}
@@ -120,7 +119,6 @@ export function ModelPicker({ savedModel }: { savedModel: string }) {
   );
 }
 
-/** While the list is loading or after it failed, the saved model is the only choice. */
 function availableModels(list: ModelList, savedModel: string): ModelInfo[] {
   return list.state === 'loaded' ? list.models : [{ id: savedModel, name: savedModel }];
 }

@@ -8,7 +8,6 @@ export const POST_SEGMENT_ORIGINAL_ATTRIBUTE = 'data-bilingual-web-segment-origi
 export function createPostCopy(paragraph: Paragraph, isExcluded: (element: Element) => boolean) {
   const post = paragraph.element;
   const document = post.ownerDocument;
-  // CSS cannot hide a bare text node without touching X's DOM.
   if (
     [...post.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.nodeValue?.trim())
   )
@@ -19,7 +18,6 @@ export function createPostCopy(paragraph: Paragraph, isExcluded: (element: Eleme
   const copy = document.createElement('span');
   copy.setAttribute(POST_COPY_ATTRIBUTE, '');
   const groups = segments.map(({ text, hasOwnText }) => {
-    // Pass only this segment's items: the inline renderer recovers missing verbatim links.
     const items = paragraph.items.filter(({ kind, id }) =>
       text.includes(kind === 'link' ? `<a${id}>` : `<e${id}/>`),
     );
@@ -44,7 +42,6 @@ export function createPostCopy(paragraph: Paragraph, isExcluded: (element: Eleme
     hasFeedback,
     show() {
       if (copy.parentElement === post) return;
-      // Insert before trailing excluded controls, without moving even whitespace nodes.
       let before: Element | null = null;
       for (let node = post.lastChild; node; node = node.previousSibling) {
         if (node instanceof Element) {
@@ -56,7 +53,6 @@ export function createPostCopy(paragraph: Paragraph, isExcluded: (element: Eleme
       post.setAttribute(SEGMENTED_POST_ATTRIBUTE, '');
     },
     removeIfNoFeedback() {
-      // Each group starts with just its original; any other child is visible feedback.
       if (!hasFeedback()) remove();
     },
     remove,

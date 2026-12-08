@@ -41,7 +41,6 @@ describe('language check', () => {
     expect(await isInTargetLanguage(failing, 'Text.', 'en')).toBe(false);
   });
 
-  // The fake browser types detectLanguage by its callback overload, hence `as never`.
   it('wraps chrome.i18n.detectLanguage, taking its top language', async () => {
     vi.spyOn(fakeBrowser.i18n, 'detectLanguage').mockResolvedValue({
       isReliable: true,

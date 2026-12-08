@@ -73,7 +73,6 @@ afterEach(() => {
 it('rejects a staged formatting violation without changing the file or index and accepts the re-staged fix', () => {
   symlinkSync(join(project, 'node_modules'), join(worktree, 'node_modules'), 'dir');
   stage(sourceFile, invalidSource);
-  // An unstaged edit is already formatted, but it is not what Git will commit.
   writeFileSync(join(worktree, sourceFile), validSource);
   const stagedDiff = git(worktree, 'diff', '--cached');
 

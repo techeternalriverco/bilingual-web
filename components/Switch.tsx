@@ -8,7 +8,6 @@ type SwitchProps = {
   onChange: (checked: boolean) => void;
 };
 
-/** A native keyboard-operable switch with an accessible label and description. */
 export function Switch({ id, label, help, checked, onChange }: SwitchProps) {
   const generatedId = useId();
   const controlId = id ?? generatedId;

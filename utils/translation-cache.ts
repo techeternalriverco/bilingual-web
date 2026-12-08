@@ -1,14 +1,8 @@
-/**
- * Translations stored by key. The background Translation service owns the only instance;
- * see docs/behavior.md (Translation cache).
- */
 export interface TranslationCache {
-  /** Returns the cached translation for each key, or `undefined` for a miss, in key order. */
   getMany(keys: string[]): Promise<(string | undefined)[]>;
   setMany(entries: [key: string, translation: string][]): Promise<void>;
 }
 
-/** Cache key: a SHA-256 hash of the source text, model, and target language. */
 export async function translationCacheKey(
   text: string,
   model: string,
@@ -37,10 +31,6 @@ function transactionDone(transaction: IDBTransaction): Promise<void> {
   });
 }
 
-/**
- * A cache in IndexedDB at the extension origin: it survives reloads and service worker restarts
- * and never touches a host page's storage. No eviction in v1.
- */
 export function createIndexedDbTranslationCache(
   options: { indexedDB?: IDBFactory } = {},
 ): TranslationCache {
@@ -52,7 +42,6 @@ export function createIndexedDbTranslationCache(
       request.onupgradeneeded = () => request.result.createObjectStore(STORE_NAME);
       return requestResult(request).then(
         (db) => {
-          // A closed connection is reopened on next use instead of failing every lookup.
           db.onclose = () => (database = undefined);
           db.onversionchange = () => {
             db.close();
@@ -61,7 +50,6 @@ export function createIndexedDbTranslationCache(
           return db;
         },
         (error: unknown) => {
-          // A failed open is retried on next use rather than disabling the cache for good.
           database = undefined;
           throw error;
         },

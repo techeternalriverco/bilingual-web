@@ -1,6 +1,5 @@
 import type { InlineItem, LinkItem } from './paragraph-collector';
 
-/** Comparison ignores inline markers and whitespace-only differences. */
 export function comparableText(text: string): string {
   return text
     .replace(/<\/?a\d+>|<e\d+\/>/g, '')
@@ -8,14 +7,10 @@ export function comparableText(text: string): string {
     .trim();
 }
 
-/** Drops marker-like syntax only; other model-supplied HTML remains literal text. */
 function withoutMarkers(text: string): string {
-  return (
-    text
-      .replace(/<\s*\/?\s*[aAeE](?:\d[^<>]*|[A-Z][^<>]*|\s+\d[^<>]*|\/?)>/g, '')
-      // Without a closing angle bracket, remove only the token, never the following words.
-      .replace(/<\s*\/?\s*[aAeE]\s*\d+\/?(?=\s|$)/g, '')
-  );
+  return text
+    .replace(/<\s*\/?\s*[aAeE](?:\d[^<>]*|[A-Z][^<>]*|\s+\d[^<>]*|\/?)>/g, '')
+    .replace(/<\s*\/?\s*[aAeE]\s*\d+\/?(?=\s|$)/g, '');
 }
 
 function isSafeLink(element: HTMLAnchorElement): boolean {
@@ -55,7 +50,6 @@ function copyLink(
   return link;
 }
 
-/** Builds translated inline content with DOM APIs; model output is never interpreted as HTML. */
 export function buildInlineTranslation(
   document: Document,
   text: string,
@@ -79,13 +73,10 @@ export function buildInlineTranslation(
   );
 
   function appendText(parent: DocumentFragment | Element, value: string) {
-    // A garbled copy must not leave a second label beside this item's intact marker,
-    // even when the garbled copy precedes it in the reply.
     value = value.replace(
       /<\s*[aA]\s*(\d+)[^<>]*>((?:(?!<\s*[aA]\s*\d+)[\s\S])*?)(?:<\s*\/\s*[aA]\s*(\d+)[^<>]*>|(?=<\s*[aA]\s*\d+)|$)/g,
       (marker, id: string, content: string, closingId: string | undefined) => {
         if (!intactVerbatim.has(Number(id))) return marker;
-        // Mismatched or absent closings do not establish ownership of the whole run.
         if (closingId !== undefined && Number(closingId) === Number(id)) return '';
         const item = items.find((item) => item.kind === 'link' && item.id === Number(id));
         return item?.kind === 'link' ? content.replaceAll(item.text, '') : marker;
@@ -108,8 +99,6 @@ export function buildInlineTranslation(
   }
 
   let cursor = 0;
-  // A nested opening cannot become nested anchors: leave the outer marker as plain text and
-  // recover the intact inner pair. Unpaired markers in any text run are stripped below.
   for (const match of intactMarkers) {
     appendText(result, text.slice(cursor, match.index));
     const id = Number(match[1]);
