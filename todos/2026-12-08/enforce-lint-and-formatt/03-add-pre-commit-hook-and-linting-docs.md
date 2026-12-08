@@ -1,4 +1,4 @@
-Status: in_progress
+Status: completed
 # 03: Add pre-commit hook and linting docs
 
 **What to build:** Add an executable `.githooks/pre-commit` hook based on `/Users/lesterlee/Developer/project-template/.githooks/pre-commit` registering the root package (`check_biome_package . "pnpm install"`), add the verbatim `Linting and Pre-Commit` section from `/Users/lesterlee/Developer/project-template/AGENTS.md` to `AGENTS.md`, document `pnpm lint` and `pnpm lint:fix` in `README.md`, and verify all pre-commit behaviors including staged-file filtering, check-only non-mutation, and clean worktree fail-fast behavior without `node_modules`.
