@@ -88,10 +88,12 @@ describe('translation service', () => {
     });
 
     const body = sentBody(fetchMock);
-    expect(body.messages.find((m) => m.role === 'system')?.content)
-      .toContain("Keep each paragraph's line breaks (\\n) and blank lines in the same places in its translation.");
-    expect(JSON.parse(body.messages.find((m) => m.role === 'user')!.content))
-      .toEqual([{ n: 1, text: 'Title\n\nFirst line.\nSecond line.' }]);
+    expect(body.messages.find((m) => m.role === 'system')?.content).toContain(
+      "Keep each paragraph's line breaks (\\n) and blank lines in the same places in its translation.",
+    );
+    expect(JSON.parse(body.messages.find((m) => m.role === 'user')!.content)).toEqual([
+      { n: 1, text: 'Title\n\nFirst line.\nSecond line.' },
+    ]);
     expect(translations).toEqual({ post: '標題\n合併的段落。' });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -99,7 +101,9 @@ describe('translation service', () => {
   it('asks to preserve every link and emoji marker and verbatim link text', async () => {
     const fetchMock = stubFetch('["譯文。", "譯文。"]');
     await service().translate(request);
-    const system = sentBody(fetchMock).messages.find((message) => message.role === 'system')!.content;
+    const system = sentBody(fetchMock).messages.find(
+      (message) => message.role === 'system',
+    )!.content;
     expect(system).toContain('<aN>…</aN>');
     expect(system).toContain('<eN/>');
     expect(system).toContain('every marker exactly once');
@@ -156,15 +160,23 @@ describe('translation service', () => {
       [500, { type: 'http', status: 500 }],
       [404, { type: 'http', status: 404 }],
     ])('rejects HTTP %i as %o', async (status, expected) => {
-      vi.stubGlobal('fetch', vi.fn(async () => new Response('error', { status })));
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => new Response('error', { status })),
+      );
 
       await expect(service().translate(request)).rejects.toMatchObject({ failure: expected });
     });
 
     it('rejects a failed fetch as network', async () => {
-      vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))));
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))),
+      );
 
-      await expect(service().translate(request)).rejects.toMatchObject({ failure: { type: 'network' } });
+      await expect(service().translate(request)).rejects.toMatchObject({
+        failure: { type: 'network' },
+      });
     });
 
     it('aborts a request still pending after 60 s and rejects it as network', async () => {
@@ -206,9 +218,14 @@ describe('translation service', () => {
       ['no message content', new Response(JSON.stringify({ choices: [] }), { status: 200 })],
       ['a body that is not JSON', new Response('<html>', { status: 200 })],
     ])('rejects a response with %s as badResponse', async (_, response) => {
-      vi.stubGlobal('fetch', vi.fn(async () => response));
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => response),
+      );
 
-      await expect(service().translate(request)).rejects.toMatchObject({ failure: { type: 'badResponse' } });
+      await expect(service().translate(request)).rejects.toMatchObject({
+        failure: { type: 'badResponse' },
+      });
     });
   });
 

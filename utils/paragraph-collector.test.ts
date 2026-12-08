@@ -1,9 +1,12 @@
-import { isInSkippedPageRegion } from './page-regions';
-import { DEFAULT_SETTINGS } from './settings-values';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { collectParagraphs, collectParagraphsIncludingRoot, paragraphAt } from './paragraph-collector';
-
+import { isInSkippedPageRegion } from './page-regions';
+import {
+  collectParagraphs,
+  collectParagraphsIncludingRoot,
+  paragraphAt,
+} from './paragraph-collector';
 import { segmentPostText } from './post-segments';
+import { DEFAULT_SETTINGS } from './settings-values';
 import { siteContentRules } from './site-content';
 import { loadNewXParagraphs } from './testing/x-new';
 
@@ -19,28 +22,41 @@ describe('paragraph collector', () => {
   it('collects all 11 paragraphs in the captured X post in order with their link markers', () => {
     const post = loadNewXParagraphs();
     const { unitSelector, excludedSelector } = siteContentRules('x.com')!;
-    const paragraphs = collectParagraphs(document.body, (element) => element.matches(excludedSelector), unitSelector);
+    const paragraphs = collectParagraphs(
+      document.body,
+      (element) => element.matches(excludedSelector),
+      unitSelector,
+    );
     expect(paragraphs.map(({ element }) => element)).toEqual([post]);
     expect(segmentPostText(paragraphs[0]!.text).map(({ text }) => text)).toEqual([
-      expect.stringContaining("TL;DR of my new article: like <a1>@btaylor</a1> with Truss, I spent Thanksgiving asking my agents in <a2>@t3dotcodes</a2>"),
-      expect.stringContaining("Every 6 months I run this test (last time it sparked <a3>@ppressdev</a3>"),
-      expect.stringContaining("🦀 Rust is not hard"),
-      expect.stringContaining("🪙 The zero-pretraining tax"),
-      expect.stringContaining("🕳️ Type-system soundness"),
-      expect.stringContaining("🔌 Real bugs live"),
-      expect.stringContaining("⚡ Synthetic speed wins"),
-      expect.stringContaining("🏗️ Meanwhile, <a6>@btaylor</a6>"),
-      expect.stringContaining("✅ The one thing Vow got right"),
-      expect.stringContaining("The honest inventory"),
-      expect.stringContaining("I cannot wait to try"),
+      expect.stringContaining(
+        'TL;DR of my new article: like <a1>@btaylor</a1> with Truss, I spent Thanksgiving asking my agents in <a2>@t3dotcodes</a2>',
+      ),
+      expect.stringContaining(
+        'Every 6 months I run this test (last time it sparked <a3>@ppressdev</a3>',
+      ),
+      expect.stringContaining('🦀 Rust is not hard'),
+      expect.stringContaining('🪙 The zero-pretraining tax'),
+      expect.stringContaining('🕳️ Type-system soundness'),
+      expect.stringContaining('🔌 Real bugs live'),
+      expect.stringContaining('⚡ Synthetic speed wins'),
+      expect.stringContaining('🏗️ Meanwhile, <a6>@btaylor</a6>'),
+      expect.stringContaining('✅ The one thing Vow got right'),
+      expect.stringContaining('The honest inventory'),
+      expect.stringContaining('I cannot wait to try'),
     ]);
     expect(paragraphs[0]!.items.map(({ id }) => id)).toEqual([1, 2, 3, 4, 5, 6]);
   });
 
   it('stores normalised unmarked link text including hidden URL spans and emoji', () => {
-    document.body.innerHTML = '<p>See <a href="/url"><span aria-hidden="true">https://</span>example.com</a> or <a href="/report"> the   report <img alt="😀" src="/smile.png"> </a>.</p>';
+    document.body.innerHTML =
+      '<p>See <a href="/url"><span aria-hidden="true">https://</span>example.com</a> or <a href="/report"> the   report <img alt="😀" src="/smile.png"> </a>.</p>';
     const [paragraph] = collectParagraphs(document.body);
-    expect(paragraph!.items.filter((item) => item.kind === 'link').map(({ text, verbatim }) => ({ text, verbatim }))).toEqual([
+    expect(
+      paragraph!.items
+        .filter((item) => item.kind === 'link')
+        .map(({ text, verbatim }) => ({ text, verbatim })),
+    ).toEqual([
       { text: 'https://example.com', verbatim: true },
       { text: 'the report 😀', verbatim: false },
     ]);
@@ -55,25 +71,46 @@ describe('paragraph collector', () => {
     expect(collectedTexts()).toEqual(['Outer tail', 'Inner']);
   });
   it('marks emoji images separately from links, including a bare heart and nested emoji', () => {
-    document.body.innerHTML = '<p>Hello <img src="/smile.png" alt="😀"> <a href="/hi">hi <img src="/heart.png" alt="❤"></a> <img alt="Avatar"><img alt="1"><img alt="#"><img alt="hello 😀"> end.</p><p><img alt="😀"></p><p><a href="/emoji"><img alt="😀"></a></p>';
+    document.body.innerHTML =
+      '<p>Hello <img src="/smile.png" alt="😀"> <a href="/hi">hi <img src="/heart.png" alt="❤"></a> <img alt="Avatar"><img alt="1"><img alt="#"><img alt="hello 😀"> end.</p><p><img alt="😀"></p><p><a href="/emoji"><img alt="😀"></a></p>';
     const paragraphs = collectParagraphs(document.body);
     expect(paragraphs).toHaveLength(1);
     expect(paragraphs[0]!.text).toBe('Hello <e1/> <a1>hi <e2/></a1> end.');
     expect(paragraphs[0]!.plainText).toBe('Hello 😀 hi ❤ end.');
-    expect(paragraphs[0]!.items.map(({ kind, id }) => [kind, id])).toEqual([['emoji', 1], ['link', 1], ['emoji', 2]]);
+    expect(paragraphs[0]!.items.map(({ kind, id }) => [kind, id])).toEqual([
+      ['emoji', 1],
+      ['link', 1],
+      ['emoji', 2],
+    ]);
   });
 
   it('marks links in own-text order while omitting excluded and skipped links', () => {
-    document.body.innerHTML = '<p>Read <a href="/report">the report</a> by <a href="https://x.com/AnushElangovan">@AnushElangovan</a><code><a href="/code">ignored</a></code><span class="skip"><a href="/skip">ignored</a></span>.</p><p>Plain text.</p>';
+    document.body.innerHTML =
+      '<p>Read <a href="/report">the report</a> by <a href="https://x.com/AnushElangovan">@AnushElangovan</a><code><a href="/code">ignored</a></code><span class="skip"><a href="/skip">ignored</a></span>.</p><p>Plain text.</p>';
     const paragraphs = collectParagraphs(document.body, (element) => !!element.closest('.skip'));
 
     expect(paragraphs.map(({ text, plainText }) => ({ text, plainText }))).toEqual([
-      { text: 'Read <a1>the report</a1> by <a2>@AnushElangovan</a2> .', plainText: 'Read the report by @AnushElangovan .' },
+      {
+        text: 'Read <a1>the report</a1> by <a2>@AnushElangovan</a2> .',
+        plainText: 'Read the report by @AnushElangovan .',
+      },
       { text: 'Plain text.', plainText: 'Plain text.' },
     ]);
     expect(paragraphs[0]!.items).toEqual([
-      { kind: 'link', id: 1, element: document.querySelector('a'), text: 'the report', verbatim: false },
-      { kind: 'link', id: 2, element: document.querySelectorAll('a')[1], text: '@AnushElangovan', verbatim: true },
+      {
+        kind: 'link',
+        id: 1,
+        element: document.querySelector('a'),
+        text: 'the report',
+        verbatim: false,
+      },
+      {
+        kind: 'link',
+        id: 2,
+        element: document.querySelectorAll('a')[1],
+        text: '@AnushElangovan',
+        verbatim: true,
+      },
     ]);
   });
 
@@ -89,31 +126,38 @@ describe('paragraph collector', () => {
       document.body.innerHTML = `<p style="white-space: ${whiteSpace}">\n  Headline  \n  \n A <em>quote\n  continues</em>. \n\n</p>`;
 
       expect(collectedTexts()).toEqual(['Headline\n\nA quote\ncontinues.']);
-      expect(paragraphAt(document.querySelector('em')!)?.text).toBe('Headline\n\nA quote\ncontinues.');
+      expect(paragraphAt(document.querySelector('em')!)?.text).toBe(
+        'Headline\n\nA quote\ncontinues.',
+      );
     },
   );
 
   it('collapses source-formatting newlines and separates nested blocks and excluded text', () => {
-    document.body.innerHTML = '<div> Intro\n text<span>\n continues.</span><p>Nested.</p>Tail<code>omitted</code>end.</div>';
+    document.body.innerHTML =
+      '<div> Intro\n text<span>\n continues.</span><p>Nested.</p>Tail<code>omitted</code>end.</div>';
 
     expect(collectedTexts()).toEqual(['Intro text continues. Tail end.', 'Nested.']);
   });
 
   it('uses each text node parent white-space rather than the paragraph alone', () => {
-    document.body.innerHTML = '<p style="white-space: pre-wrap">Title\n<span style="white-space: normal">wrapped\n source</span><span style="white-space: pre-line">\nLast\nline</span></p>';
+    document.body.innerHTML =
+      '<p style="white-space: pre-wrap">Title\n<span style="white-space: normal">wrapped\n source</span><span style="white-space: pre-line">\nLast\nline</span></p>';
 
     expect(collectedTexts()).toEqual(['Title\nwrapped source\nLast\nline']);
   });
 
   it('excludes the floating button and its descendants from collection and hover', () => {
-    document.body.innerHTML = '<div>Page <bilingual-web-floating-button>Translate<p>Button text</p></bilingual-web-floating-button> text</div>';
+    document.body.innerHTML =
+      '<div>Page <bilingual-web-floating-button>Translate<p>Button text</p></bilingual-web-floating-button> text</div>';
     expect(collectedTexts()).toEqual(['Page text']);
     expect(paragraphAt(document.querySelector('bilingual-web-floating-button')!)).toBeUndefined();
     expect(paragraphAt(document.querySelector('p')!)).toBeUndefined();
   });
   it('applies page-only region skips to own text and added roots without changing hover', () => {
-    document.body.innerHTML = '<div>Outer <header>Header <em>inline</em></header> tail <span role="navigation">Menu.</span><div role="navigation">Block menu.</div></div>';
-    const skip = (element: Element) => isInSkippedPageRegion(element, DEFAULT_SETTINGS.translateRegions);
+    document.body.innerHTML =
+      '<div>Outer <header>Header <em>inline</em></header> tail <span role="navigation">Menu.</span><div role="navigation">Block menu.</div></div>';
+    const skip = (element: Element) =>
+      isInSkippedPageRegion(element, DEFAULT_SETTINGS.translateRegions);
     expect(collectParagraphs(document.body, skip).map((p) => p.text)).toEqual(['Outer tail']);
     const menu = document.querySelector('div[role="navigation"]')!;
     expect(collectParagraphsIncludingRoot(menu, skip)).toEqual([]);
@@ -158,26 +202,41 @@ describe('paragraph collector', () => {
   });
 
   it('collects progress, the step summary, and the card body as separate paragraphs', () => {
-    document.body.innerHTML = '<div>Progress<details><summary>Step 1</summary><div>Body</div></details></div>';
+    document.body.innerHTML =
+      '<div>Progress<details><summary>Step 1</summary><div>Body</div></details></div>';
 
-    expect(collectParagraphs(document.body).map(({ element, text }) => [element.localName, text])).toEqual([
-      ['div', 'Progress'], ['summary', 'Step 1'], ['div', 'Body'],
+    expect(
+      collectParagraphs(document.body).map(({ element, text }) => [element.localName, text]),
+    ).toEqual([
+      ['div', 'Progress'],
+      ['summary', 'Step 1'],
+      ['div', 'Body'],
     ]);
   });
 
   it('keeps a list item, nested figure, and figure body as separate paragraphs', () => {
-    document.body.innerHTML = '<li>Click:<figure><span>dash.example.com</span><div>Mock</div></figure></li>';
+    document.body.innerHTML =
+      '<li>Click:<figure><span>dash.example.com</span><div>Mock</div></figure></li>';
 
-    expect(collectParagraphs(document.body).map(({ element, text }) => [element.localName, text])).toEqual([
-      ['li', 'Click:'], ['figure', 'dash.example.com'], ['div', 'Mock'],
+    expect(
+      collectParagraphs(document.body).map(({ element, text }) => [element.localName, text]),
+    ).toEqual([
+      ['li', 'Click:'],
+      ['figure', 'dash.example.com'],
+      ['div', 'Mock'],
     ]);
   });
 
   it('keeps a table caption out of the enclosing paragraph and translates it on its own', () => {
-    document.body.innerHTML = '<div>Report<table><caption>Results</caption><tr><td>Passed</td></tr></table></div>';
+    document.body.innerHTML =
+      '<div>Report<table><caption>Results</caption><tr><td>Passed</td></tr></table></div>';
 
-    expect(collectParagraphs(document.body).map(({ element, text }) => [element.localName, text])).toEqual([
-      ['div', 'Report'], ['caption', 'Results'], ['td', 'Passed'],
+    expect(
+      collectParagraphs(document.body).map(({ element, text }) => [element.localName, text]),
+    ).toEqual([
+      ['div', 'Report'],
+      ['caption', 'Results'],
+      ['td', 'Passed'],
     ]);
   });
 

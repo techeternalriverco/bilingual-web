@@ -20,9 +20,7 @@ export default function App() {
           </a>
         </p>
       )}
-      {settings && hasApiKey(settings) && (
-        <ActivePageControls settings={settings} />
-      )}
+      {settings && hasApiKey(settings) && <ActivePageControls settings={settings} />}
       <footer className="popup-footer">
         <a className="settings-link" href={optionsUrl} target="_blank" rel="noreferrer">
           {messages.settingsLink}

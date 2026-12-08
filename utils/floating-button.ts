@@ -2,7 +2,8 @@ import { messages } from './messages';
 import type { PageTranslator, PageTranslatorDeps } from './page-translator';
 import type { PageSettings } from './settings-values';
 
-interface FloatingButtonDeps extends Pick<PageTranslatorDeps, 'document' | 'getSettings' | 'watchSettings'> {
+interface FloatingButtonDeps
+  extends Pick<PageTranslatorDeps, 'document' | 'getSettings' | 'watchSettings'> {
   translator: PageTranslator;
   openOptions(): Promise<void>;
   saveFloatingButtonTop(top: number): Promise<void>;
@@ -108,7 +109,10 @@ button:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
 `;
 
 /** Owns one isolated control outside body; the handle exposes the native button for tests. */
-export function createFloatingButton(deps: FloatingButtonDeps): { button: HTMLButtonElement; wrapper: HTMLDivElement } {
+export function createFloatingButton(deps: FloatingButtonDeps): {
+  button: HTMLButtonElement;
+  wrapper: HTMLDivElement;
+} {
   const { document, translator, signal } = deps;
   const host = document.createElement(HOST_TAG);
   const shadow = host.attachShadow({ mode: 'closed' });
@@ -125,18 +129,26 @@ export function createFloatingButton(deps: FloatingButtonDeps): { button: HTMLBu
   const badge = document.createElement('span');
   badge.setAttribute('data-badge', '');
   badge.setAttribute('aria-hidden', 'true');
-  badge.innerHTML = '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m2 5 2 2 4-4"/></svg>';
+  badge.innerHTML =
+    '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m2 5 2 2 4-4"/></svg>';
 
   let settings: PageSettings | undefined;
   let translatorReady = false;
-  let gesture: { pointerId: number; startY: number; startTop: number; dragging: boolean } | undefined;
+  let gesture:
+    | { pointerId: number; startY: number; startTop: number; dragging: boolean }
+    | undefined;
   let deferredPosition = false;
   let suppressClick = false;
   function applyPosition() {
     if (gesture) return;
     const height = document.defaultView?.innerHeight ?? 0;
-    wrapper.style.top = `${Math.max(0, Math.min(height - BUTTON_SIZE,
-      (settings?.floatingButtonTop ?? 0.5) * height - BUTTON_SIZE / 2))}px`;
+    wrapper.style.top = `${Math.max(
+      0,
+      Math.min(
+        height - BUTTON_SIZE,
+        (settings?.floatingButtonTop ?? 0.5) * height - BUTTON_SIZE / 2,
+      ),
+    )}px`;
   }
   function cancelDrag() {
     const pointerId = gesture?.pointerId;
@@ -152,12 +164,20 @@ export function createFloatingButton(deps: FloatingButtonDeps): { button: HTMLBu
     applyPosition();
     const translated = translator.getState() === 'translated';
     button.setAttribute('aria-pressed', String(translated));
-    button.title = !settings?.hasApiKey ? messages.noApiKeyPrompt
-      : translated ? messages.showOriginal : messages.translatePage;
+    button.title = !settings?.hasApiKey
+      ? messages.noApiKeyPrompt
+      : translated
+        ? messages.showOriginal
+        : messages.translatePage;
     if (translated) button.append(badge);
     else badge.remove();
-    if (!signal.aborted && translatorReady && settings?.floatingButtonEnabled
-        && translator.getSiteRule() !== 'never' && !document.fullscreenElement) {
+    if (
+      !signal.aborted &&
+      translatorReady &&
+      settings?.floatingButtonEnabled &&
+      translator.getSiteRule() !== 'never' &&
+      !document.fullscreenElement
+    ) {
       if (!host.isConnected) document.documentElement.append(host);
     } else {
       cancelDrag();
@@ -176,19 +196,28 @@ export function createFloatingButton(deps: FloatingButtonDeps): { button: HTMLBu
   document.addEventListener('pointerout', onPointerOut, { capture: true, passive: true, signal });
   document.addEventListener('mouseout', onPointerOut, { capture: true, passive: true, signal });
   document.defaultView?.addEventListener('blur', clearNear, { signal });
-  document.addEventListener('pointermove', (event) => {
-    if (!host.isConnected) return;
-    // CSSOM exposes the scrollbar-free viewport on body in quirks mode, root otherwise.
-    const viewport = document.compatMode === 'BackCompat'
-      ? document.body ?? document.documentElement : document.documentElement;
-    const { clientWidth, clientHeight } = viewport;
-    const inViewport = event.clientX >= 0 && event.clientX <= clientWidth
-      && event.clientY >= 0 && event.clientY <= clientHeight;
-    const dx = Math.max(clientWidth - BUTTON_SIZE / 2 - event.clientX, 0);
-    const centreY = Number.parseFloat(wrapper.style.top) + BUTTON_SIZE / 2;
-    const dy = Math.max(Math.abs(event.clientY - centreY) - BUTTON_SIZE / 2, 0);
-    button.classList.toggle('near', inViewport && Math.hypot(dx, dy) <= NEAR_DISTANCE);
-  }, { capture: true, passive: true, signal });
+  document.addEventListener(
+    'pointermove',
+    (event) => {
+      if (!host.isConnected) return;
+      // CSSOM exposes the scrollbar-free viewport on body in quirks mode, root otherwise.
+      const viewport =
+        document.compatMode === 'BackCompat'
+          ? (document.body ?? document.documentElement)
+          : document.documentElement;
+      const { clientWidth, clientHeight } = viewport;
+      const inViewport =
+        event.clientX >= 0 &&
+        event.clientX <= clientWidth &&
+        event.clientY >= 0 &&
+        event.clientY <= clientHeight;
+      const dx = Math.max(clientWidth - BUTTON_SIZE / 2 - event.clientX, 0);
+      const centreY = Number.parseFloat(wrapper.style.top) + BUTTON_SIZE / 2;
+      const dy = Math.max(Math.abs(event.clientY - centreY) - BUTTON_SIZE / 2, 0);
+      button.classList.toggle('near', inViewport && Math.hypot(dx, dy) <= NEAR_DISTANCE);
+    },
+    { capture: true, passive: true, signal },
+  );
   void translator.ready.then(() => {
     translatorReady = true;
     renderState();
@@ -199,46 +228,70 @@ export function createFloatingButton(deps: FloatingButtonDeps): { button: HTMLBu
     if (gesture) deferredPosition = true;
     renderState();
   });
-  void deps.getSettings().then((read) => {
-    if (signal.aborted) return;
-    settings ??= read;
-    renderState();
-  }, () => {});
+  void deps.getSettings().then(
+    (read) => {
+      if (signal.aborted) return;
+      settings ??= read;
+      renderState();
+    },
+    () => {},
+  );
   let pending = false;
-  button.addEventListener('pointerdown', event => {
-    event.stopPropagation();
-    if (event.button !== 0 || gesture) return;
-    suppressClick = false;
-    deferredPosition = false;
-    gesture = { pointerId: event.pointerId, startY: event.clientY,
-      startTop: Number.parseFloat(wrapper.style.top), dragging: false };
-    button.setPointerCapture(event.pointerId);
-  }, { signal });
-  button.addEventListener('pointermove', event => {
-    event.stopPropagation();
-    if (!gesture || gesture.pointerId !== event.pointerId) return;
-    if (!gesture.dragging && Math.abs(event.clientY - gesture.startY) <= DRAG_THRESHOLD) return;
-    gesture.dragging = true;
-    button.classList.add('dragging');
-    const height = document.defaultView?.innerHeight ?? 0;
-    wrapper.style.top = `${Math.max(0, Math.min(height - BUTTON_SIZE,
-      gesture.startTop + event.clientY - gesture.startY))}px`;
-  }, { signal });
-  button.addEventListener('pointerup', event => {
-    event.stopPropagation();
-    if (!gesture || gesture.pointerId !== event.pointerId) return;
-    if (gesture.dragging) {
-      suppressClick = true;
+  button.addEventListener(
+    'pointerdown',
+    (event) => {
+      event.stopPropagation();
+      if (event.button !== 0 || gesture) return;
+      suppressClick = false;
+      deferredPosition = false;
+      gesture = {
+        pointerId: event.pointerId,
+        startY: event.clientY,
+        startTop: Number.parseFloat(wrapper.style.top),
+        dragging: false,
+      };
+      button.setPointerCapture(event.pointerId);
+    },
+    { signal },
+  );
+  button.addEventListener(
+    'pointermove',
+    (event) => {
+      event.stopPropagation();
+      if (!gesture || gesture.pointerId !== event.pointerId) return;
+      if (!gesture.dragging && Math.abs(event.clientY - gesture.startY) <= DRAG_THRESHOLD) return;
+      gesture.dragging = true;
+      button.classList.add('dragging');
       const height = document.defaultView?.innerHeight ?? 0;
-      const top = height > 0 ? Math.min(1, (Number.parseFloat(wrapper.style.top) + BUTTON_SIZE / 2) / height) : 0.5;
-      if (settings && !deferredPosition) settings = { ...settings, floatingButtonTop: top };
-      void deps.saveFloatingButtonTop(top).catch(() => {});
-    }
-    gesture = undefined;
-    button.classList.remove('dragging');
-    button.releasePointerCapture(event.pointerId);
-    applyPosition();
-  }, { signal });
+      wrapper.style.top = `${Math.max(
+        0,
+        Math.min(height - BUTTON_SIZE, gesture.startTop + event.clientY - gesture.startY),
+      )}px`;
+    },
+    { signal },
+  );
+  button.addEventListener(
+    'pointerup',
+    (event) => {
+      event.stopPropagation();
+      if (!gesture || gesture.pointerId !== event.pointerId) return;
+      if (gesture.dragging) {
+        suppressClick = true;
+        const height = document.defaultView?.innerHeight ?? 0;
+        const top =
+          height > 0
+            ? Math.min(1, (Number.parseFloat(wrapper.style.top) + BUTTON_SIZE / 2) / height)
+            : 0.5;
+        if (settings && !deferredPosition) settings = { ...settings, floatingButtonTop: top };
+        void deps.saveFloatingButtonTop(top).catch(() => {});
+      }
+      gesture = undefined;
+      button.classList.remove('dragging');
+      button.releasePointerCapture(event.pointerId);
+      applyPosition();
+    },
+    { signal },
+  );
   const cancelGesture = (event: PointerEvent) => {
     event.stopPropagation();
     if (!gesture || gesture.pointerId !== event.pointerId) return;
@@ -246,22 +299,34 @@ export function createFloatingButton(deps: FloatingButtonDeps): { button: HTMLBu
   };
   button.addEventListener('pointercancel', cancelGesture, { signal });
   button.addEventListener('lostpointercapture', cancelGesture, { signal });
-  button.addEventListener('click', (event) => {
-    event.stopPropagation();
-    if (suppressClick && event.detail !== 0) {
-      suppressClick = false;
-      return;
-    }
-    if (pending || !settings) return;
-    pending = true;
-    const action = settings.hasApiKey ? translator.toggle() : deps.openOptions();
-    void action.catch(() => {}).finally(() => { pending = false; });
-  }, { signal });
-  document.querySelectorAll(HOST_TAG).forEach(element => element.remove());
-  signal.addEventListener('abort', () => {
-    host.remove();
-    unlisten();
-    unwatch();
-  }, { once: true });
+  button.addEventListener(
+    'click',
+    (event) => {
+      event.stopPropagation();
+      if (suppressClick && event.detail !== 0) {
+        suppressClick = false;
+        return;
+      }
+      if (pending || !settings) return;
+      pending = true;
+      const action = settings.hasApiKey ? translator.toggle() : deps.openOptions();
+      void action
+        .catch(() => {})
+        .finally(() => {
+          pending = false;
+        });
+    },
+    { signal },
+  );
+  for (const element of document.querySelectorAll(HOST_TAG)) element.remove();
+  signal.addEventListener(
+    'abort',
+    () => {
+      host.remove();
+      unlisten();
+      unwatch();
+    },
+    { once: true },
+  );
   return { button, wrapper };
 }

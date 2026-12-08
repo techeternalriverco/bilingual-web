@@ -1,7 +1,7 @@
 import { createConcurrencyLimiter } from './concurrency-limiter';
 import { chatCompletion } from './openrouter-chat';
 import { hasApiKey, type Settings } from './settings';
-import { translationCacheKey, type TranslationCache } from './translation-cache';
+import { type TranslationCache, translationCacheKey } from './translation-cache';
 import { TranslationFailure } from './translation-failure';
 import { buildTranslationPrompt, parseTranslations } from './translation-prompt';
 
@@ -49,9 +49,7 @@ export function createTranslationService(deps: {
         ),
       );
       // A cache that cannot be read counts as all misses; translation still works without it.
-      const cached = await deps.cache
-        .getMany(keys)
-        .catch(() => keys.map(() => undefined));
+      const cached = await deps.cache.getMany(keys).catch(() => keys.map(() => undefined));
       const misses = request.paragraphs.flatMap((p, i) =>
         cached[i] === undefined ? [{ index: i, text: p.text }] : [],
       );
@@ -70,7 +68,9 @@ export function createTranslationService(deps: {
           }),
         );
         const translations = parseOrFail(content, texts.length);
-        misses.forEach((m, j) => (result[m.index] = translations[j]));
+        misses.forEach((m, j) => {
+          result[m.index] = translations[j];
+        });
         await deps.cache
           .setMany(misses.map((m, j) => [keys[m.index] as string, translations[j] as string]))
           .catch(() => {

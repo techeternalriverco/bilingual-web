@@ -1,29 +1,29 @@
 import { createDebouncedBatcher } from './batcher';
 import { buildInlineTranslation, comparableText } from './inline-translation';
 import { isInTargetLanguage, type LanguageDetector } from './language-check';
+import { failureMessage, messages } from './messages';
+import { createPageDisplay, type DisplayOptions } from './page-display';
+import { isInSkippedPageRegion } from './page-regions';
 import {
   collectParagraphs,
   collectParagraphsIncludingRoot,
   ERROR_ATTRIBUTE,
   EXCLUDED_SELECTOR,
+  type Paragraph,
   PENDING_ATTRIBUTE,
   POST_COPY_ATTRIBUTE,
   paragraphAt,
   TRANSLATION_ATTRIBUTE,
-  type Paragraph,
 } from './paragraph-collector';
-import { failureMessage, messages } from './messages';
-import { isInSkippedPageRegion } from './page-regions';
 import { createPostCopy, SEGMENTED_POST_ATTRIBUTE } from './post-copy';
-import { siteContentRules } from './site-content';
-import { createPageDisplay, type DisplayOptions } from './page-display';
 import {
-  siteRuleFor,
   type HoverModifier,
   type PageSettings,
   type SiteRuleChoice,
+  siteRuleFor,
 } from './settings-values';
-import { toFailure, type Failure } from './translation-failure';
+import { siteContentRules } from './site-content';
+import { type Failure, toFailure } from './translation-failure';
 import type { SourceParagraph, TranslateRequest, TranslateResponse } from './translation-service';
 
 export const PAGE_STATES = ['original', 'translated'] as const;
@@ -76,7 +76,8 @@ const MODIFIERS: Record<HoverModifier, { key: string; isHeld: (event: MouseEvent
 };
 
 /** A modifier pressed while typing in one of these is typing, not a hover request. */
-const EDITABLE_SELECTOR = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
+const EDITABLE_SELECTOR =
+  'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 
 /**
  * The translations on the page, from the page toggle and hover alike, from the first request until
@@ -115,19 +116,29 @@ function isInPostCopy(node: Node): boolean {
 function mayChangeUnit(record: MutationRecord): boolean {
   if (isInPostCopy(record.target)) return false;
   if (record.type === 'characterData') return true;
-  if ([...record.addedNodes, ...record.removedNodes].some((node) => !isInPostCopy(node))) return true;
+  if ([...record.addedNodes, ...record.removedNodes].some((node) => !isInPostCopy(node)))
+    return true;
   // A copy removed by X can leave its originals hidden. Our own removals clear the mark.
-  return record.removedNodes.length > 0 && record.target instanceof Element &&
-    record.target.hasAttribute(SEGMENTED_POST_ATTRIBUTE);
+  return (
+    record.removedNodes.length > 0 &&
+    record.target instanceof Element &&
+    record.target.hasAttribute(SEGMENTED_POST_ATTRIBUTE)
+  );
 }
 
 /** Keep source metadata aligned with text across viewport waits, replies, and Retry. */
 function snapshotParagraph(paragraph: Paragraph): Paragraph {
   return {
     ...paragraph,
-    items: paragraph.items.map((item) => item.kind === 'link'
-      ? { ...item, color: item.color ?? getComputedStyle(item.element).color, element: item.element.cloneNode(true) as HTMLAnchorElement }
-      : { ...item, element: item.element.cloneNode(false) as HTMLImageElement }),
+    items: paragraph.items.map((item) =>
+      item.kind === 'link'
+        ? {
+            ...item,
+            color: item.color ?? getComputedStyle(item.element).color,
+            element: item.element.cloneNode(true) as HTMLAnchorElement,
+          }
+        : { ...item, element: item.element.cloneNode(false) as HTMLImageElement },
+    ),
   };
 }
 
@@ -159,12 +170,16 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     settings = next;
     session?.updateDisplay(displayOptions(next));
   });
-  deps.signal?.addEventListener('abort', () => {
-    unwatch();
-    restore();
-    setState('original');
-    stateListeners.clear();
-  }, { once: true });
+  deps.signal?.addEventListener(
+    'abort',
+    () => {
+      unwatch();
+      restore();
+      setState('original');
+      stateListeners.clear();
+    },
+    { once: true },
+  );
 
   // Undefined until the settings are first read; a later rule change waits for the next page load.
   let siteRule: SiteRuleChoice | undefined;
@@ -198,7 +213,10 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     let nextId = 0;
     let displayStarted = false;
 
-    function insertTranslation({ element: paragraph, items, copy }: TranslationTarget, text: string) {
+    function insertTranslation(
+      { element: paragraph, items, copy }: TranslationTarget,
+      text: string,
+    ) {
       clearPending(paragraph);
       const element = document.createElement('span');
       element.setAttribute(TRANSLATION_ATTRIBUTE, '');
@@ -256,18 +274,21 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     }
 
     function startPending({ element: paragraph, copy }: TranslationTarget) {
-      pendingTimers.set(paragraph, setTimeout(() => {
-        pendingTimers.delete(paragraph);
-        clearError(paragraph);
-        const spinner = document.createElement('span');
-        spinner.setAttribute(PENDING_ATTRIBUTE, '');
-        spinner.setAttribute('aria-hidden', 'true');
-        spinner.style.display = 'block';
-        paragraph.append(spinner);
-        inserted.add(spinner);
-        shownPending.set(paragraph, spinner);
-        copy?.show();
-      }, 300));
+      pendingTimers.set(
+        paragraph,
+        setTimeout(() => {
+          pendingTimers.delete(paragraph);
+          clearError(paragraph);
+          const spinner = document.createElement('span');
+          spinner.setAttribute(PENDING_ATTRIBUTE, '');
+          spinner.setAttribute('aria-hidden', 'true');
+          spinner.style.display = 'block';
+          paragraph.append(spinner);
+          inserted.add(spinner);
+          shownPending.set(paragraph, spinner);
+          copy?.show();
+        }, 300),
+      );
     }
 
     function showError(target: TranslationTarget, failure: Failure) {
@@ -345,9 +366,13 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
         const unit = element.closest(contentRules.unitSelector);
         if (unit) {
           // Do not send a nested generic paragraph after the whole unit has been handled as one.
-          if (unit !== element && paragraphsByElement.has(unit) && !unitTextBaselines.has(unit)) return;
+          if (unit !== element && paragraphsByElement.has(unit) && !unitTextBaselines.has(unit))
+            return;
           // Our own insertions must not count as changes just because the two rules read text differently.
-          unitTextBaselines.set(element, paragraphAt(element, isSiteExcluded, contentRules.unitSelector)?.text ?? '');
+          unitTextBaselines.set(
+            element,
+            paragraphAt(element, isSiteExcluded, contentRules.unitSelector)?.text ?? '',
+          );
         }
       }
       const snapshot = snapshotParagraph(paragraph);
@@ -359,9 +384,13 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       if (ended || generations.get(element) !== generation) return;
       // A hover translation follows the mode and style current when it is first sent.
       if (settings) startDisplay(displayOptions(settings));
-      const copy = source !== 'fallback' && contentRules && element.matches(contentRules.postSelector)
-        ? createPostCopy(snapshot, (child) => child.matches(EXCLUDED_SELECTOR) || isSiteExcluded(child))
-        : undefined;
+      const copy =
+        source !== 'fallback' && contentRules && element.matches(contentRules.postSelector)
+          ? createPostCopy(
+              snapshot,
+              (child) => child.matches(EXCLUDED_SELECTOR) || isSiteExcluded(child),
+            )
+          : undefined;
       if (copy) {
         postCopies.set(element, copy);
         for (const group of copy.groups) {
@@ -404,32 +433,38 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     }
 
     // Session-scoped so hover-only translations follow expanded X posts too.
-    const changes = contentRules?.retranslateChangedText ? new MutationObserver((records) => {
-      if (ended) return;
-      const relevantChanges = records.filter(mayChangeUnit);
-      if (!relevantChanges.length) return;
-      for (const [element, previous] of paragraphsByElement) {
-        if (!element.closest(contentRules.selector) ||
-          !relevantChanges.some((record) => element.contains(record.target))) continue;
-        const paragraph = paragraphAt(element, isSiteExcluded, contentRules.unitSelector);
-        if ((paragraph?.text ?? '') === (unitTextBaselines.get(element) ?? previous.text)) {
-          const copy = postCopies.get(element);
-          if (copy?.hasFeedback()) copy.show();
-          continue;
-        }
-        if (!paragraph) {
-          discardParagraph(element);
-          continue;
-        }
-        const unit = paragraph.element;
-        const targetLanguage = targetLanguages.get(unit) ?? targetLanguages.get(element)!;
-        // A generic run may have sent the enclosing unit and its children separately.
-        for (const tracked of paragraphsByElement.keys()) {
-          if (unit.contains(tracked)) discardParagraph(tracked);
-        }
-        void request(paragraph, targetLanguage);
-      }
-    }) : undefined;
+    const changes = contentRules?.retranslateChangedText
+      ? new MutationObserver((records) => {
+          if (ended) return;
+          const relevantChanges = records.filter(mayChangeUnit);
+          if (!relevantChanges.length) return;
+          for (const [element, previous] of paragraphsByElement) {
+            if (
+              !element.closest(contentRules.selector) ||
+              !relevantChanges.some((record) => element.contains(record.target))
+            )
+              continue;
+            const paragraph = paragraphAt(element, isSiteExcluded, contentRules.unitSelector);
+            if ((paragraph?.text ?? '') === (unitTextBaselines.get(element) ?? previous.text)) {
+              const copy = postCopies.get(element);
+              if (copy?.hasFeedback()) copy.show();
+              continue;
+            }
+            if (!paragraph) {
+              discardParagraph(element);
+              continue;
+            }
+            const unit = paragraph.element;
+            // biome-ignore lint/style/noNonNullAssertion: Each tracked paragraph has a saved target language until it is discarded.
+            const targetLanguage = targetLanguages.get(unit) ?? targetLanguages.get(element)!;
+            // A generic run may have sent the enclosing unit and its children separately.
+            for (const tracked of paragraphsByElement.keys()) {
+              if (unit.contains(tracked)) discardParagraph(tracked);
+            }
+            void request(paragraph, targetLanguage);
+          }
+        })
+      : undefined;
     changes?.observe(document.body, { childList: true, characterData: true, subtree: true });
 
     return {
@@ -455,14 +490,19 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
   }
 
   /** Starts watching the page: paragraphs are requested only once they enter the viewport. */
-  function startPageRun(current: Session, targetLanguage: string, regions: PageSettings['translateRegions']): PageRun {
+  function startPageRun(
+    current: Session,
+    targetLanguage: string,
+    regions: PageSettings['translateRegions'],
+  ): PageRun {
     let stopped = false;
     const paragraphsByElement = new Map<Element, Paragraph>();
     let collectionRule = contentRules;
     let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
-    const skip = (element: Element) => collectionRule
-      ? !element.closest(collectionRule.selector) || isSiteExcluded(element)
-      : isInSkippedPageRegion(element, regions);
+    const skip = (element: Element) =>
+      collectionRule
+        ? !element.closest(collectionRule.selector) || isSiteExcluded(element)
+        : isInSkippedPageRegion(element, regions);
 
     const observer = new IntersectionObserver(
       (entries) => {
@@ -482,7 +522,11 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
             }
             if (latest.text !== registered.text) paragraph = latest;
           }
-          current.request(paragraph, targetLanguage, contentRules && !collectionRule ? 'fallback' : undefined);
+          current.request(
+            paragraph,
+            targetLanguage,
+            contentRules && !collectionRule ? 'fallback' : undefined,
+          );
         }
       },
       { rootMargin: VIEWPORT_ROOT_MARGIN },
@@ -501,7 +545,8 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     }
 
     // Check for a selector match, not a collected paragraph: even an empty unit keeps the X rule.
-    const hasSiteMatch = () => !!collectionRule && !!document.body.querySelector(collectionRule.selector);
+    const hasSiteMatch = () =>
+      !!collectionRule && !!document.body.querySelector(collectionRule.selector);
     const addedContent = { childList: true, subtree: true };
     const mutations = new MutationObserver((records) => {
       if (stopped) return;
@@ -653,7 +698,9 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     },
     onStateChange(listener) {
       if (!deps.signal?.aborted) stateListeners.add(listener);
-      return () => { stateListeners.delete(listener); };
+      return () => {
+        stateListeners.delete(listener);
+      };
     },
     hostname: deps.hostname,
     getSiteRule() {

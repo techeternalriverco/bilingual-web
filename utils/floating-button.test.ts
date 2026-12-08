@@ -1,10 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { browser } from 'wxt/browser';
-import { saveFloatingButtonTop } from './messaging';
 import { createFloatingButton, isTopFrame } from './floating-button';
+import { saveFloatingButtonTop } from './messaging';
 import { createPageTranslator } from './page-translator';
-import { DEFAULT_SETTINGS, toPageSettings, type PageSettings } from './settings-values';
+import { DEFAULT_SETTINGS, type PageSettings, toPageSettings } from './settings-values';
 import { installFakeIntersectionObserver, intersect } from './testing/fake-intersection-observer';
 import type { TranslateRequest } from './translation-service';
 
@@ -16,29 +16,52 @@ function setup(initial: Partial<PageSettings> = {}, read?: () => Promise<PageSet
   const listeners = new Set<(next: PageSettings) => void>();
   const watchSettings = (listener: (next: PageSettings) => void) => {
     listeners.add(listener);
-    return () => { listeners.delete(listener); };
+    return () => {
+      listeners.delete(listener);
+    };
   };
   const getSettings = vi.fn(read ?? (async () => settings));
   const controller = new AbortController();
   controllers.push(controller);
   const translate = vi.fn(async (request: TranslateRequest) =>
-    Object.fromEntries(request.paragraphs.map(p => [p.id, '[zh] ' + p.text])));
+    Object.fromEntries(request.paragraphs.map((p) => [p.id, `[zh] ${p.text}`])),
+  );
   const translator = createPageTranslator({
-    document, getSettings, watchSettings, translate, hostname: 'example.com',
+    document,
+    getSettings,
+    watchSettings,
+    translate,
+    hostname: 'example.com',
     detector: { detect: async () => ({ language: 'en', reliable: true }) },
     signal: controller.signal,
   });
   const openOptions = vi.fn(async () => {});
   const sendMessage = vi.spyOn(browser.runtime, 'sendMessage').mockResolvedValue(undefined);
   const handle = createFloatingButton({
-    document, translator, getSettings, watchSettings, openOptions, saveFloatingButtonTop, signal: controller.signal,
+    document,
+    translator,
+    getSettings,
+    watchSettings,
+    openOptions,
+    saveFloatingButtonTop,
+    signal: controller.signal,
   });
   let capturedPointer: number | undefined;
-  handle.button.setPointerCapture = vi.fn(id => { capturedPointer = id; });
-  handle.button.releasePointerCapture = vi.fn(() => { capturedPointer = undefined; });
-  handle.button.hasPointerCapture = vi.fn(id => capturedPointer === id);
+  handle.button.setPointerCapture = vi.fn((id) => {
+    capturedPointer = id;
+  });
+  handle.button.releasePointerCapture = vi.fn(() => {
+    capturedPointer = undefined;
+  });
+  handle.button.hasPointerCapture = vi.fn((id) => capturedPointer === id);
   return {
-    ...handle, translator, translate, controller, openOptions, getSettings, sendMessage,
+    ...handle,
+    translator,
+    translate,
+    controller,
+    openOptions,
+    getSettings,
+    sendMessage,
     changeSettings(changes: Partial<PageSettings>) {
       settings = { ...settings, ...changes };
       for (const listener of listeners) listener(settings);
@@ -55,62 +78,85 @@ beforeEach(() => {
   vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(window.innerHeight);
 });
 afterEach(() => {
-  controllers.forEach(controller => controller.abort());
+  for (const controller of controllers) controller.abort();
   controllers.length = 0;
   host()?.remove();
 });
 
-function pointer(button: HTMLButtonElement, type: string, clientY: number, clientX = 1010, pointerId = 1) {
-  button.dispatchEvent(new PointerEvent(type, {
-    bubbles: true, composed: true, pointerId, button: 0, clientX, clientY,
-  }));
+function pointer(
+  button: HTMLButtonElement,
+  type: string,
+  clientY: number,
+  clientX = 1010,
+  pointerId = 1,
+) {
+  button.dispatchEvent(
+    new PointerEvent(type, {
+      bubbles: true,
+      composed: true,
+      pointerId,
+      button: 0,
+      clientX,
+      clientY,
+    }),
+  );
 }
 function pointerClick(button: HTMLButtonElement) {
   button.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, detail: 1 }));
 }
 
 describe('floating button', () => {
-  it.each(['settings', 'fullscreen'] as const)('cancels without saving when %s hides the host mid-drag, then allows positioning and new drags', async (reason) => {
-    const { button, wrapper, translator, changeSettings, sendMessage } = setup();
-    await translator.ready;
-    let fullscreen: Element | null = null;
-    if (reason === 'fullscreen') {
-      Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => fullscreen });
-    }
-    pointer(button, 'pointerdown', 384);
-    pointer(button, 'pointermove', 484);
-    if (reason === 'settings') changeSettings({ floatingButtonEnabled: false, floatingButtonTop: 0.75 });
-    else {
-      changeSettings({ floatingButtonTop: 0.75 });
-      fullscreen = document.body;
-      document.dispatchEvent(new Event('fullscreenchange'));
-    }
-    expect(host()).toBeNull();
-    expect(button).not.toHaveClass('dragging');
-    expect(button.releasePointerCapture).toHaveBeenCalledWith(1);
-    expect(sendMessage).not.toHaveBeenCalled();
-    if (reason === 'settings') changeSettings({ floatingButtonEnabled: true });
-    else {
-      fullscreen = null;
-      document.dispatchEvent(new Event('fullscreenchange'));
-    }
-    expect(host()).not.toBeNull();
-    expect(wrapper.style.top).toBe('556px');
-    pointer(button, 'pointermove', 584);
-    expect(wrapper.style.top).toBe('556px');
-    vi.stubGlobal('innerHeight', 1000);
-    window.dispatchEvent(new Event('resize'));
-    expect(wrapper.style.top).toBe('730px');
-    changeSettings({ floatingButtonTop: 0.5 });
-    expect(wrapper.style.top).toBe('480px');
-    pointer(button, 'pointerdown', 500);
-    pointer(button, 'pointermove', 600);
-    expect(wrapper.style.top).toBe('580px');
-    expect(sendMessage).not.toHaveBeenCalled();
-    pointer(button, 'pointerup', 600);
-    pointerClick(button);
-    expect(sendMessage).toHaveBeenCalledExactlyOnceWith({ type: 'saveFloatingButtonTop', top: 0.6 });
-  });
+  it.each(['settings', 'fullscreen'] as const)(
+    'cancels without saving when %s hides the host mid-drag, then allows positioning and new drags',
+    async (reason) => {
+      const { button, wrapper, translator, changeSettings, sendMessage } = setup();
+      await translator.ready;
+      let fullscreen: Element | null = null;
+      if (reason === 'fullscreen') {
+        Object.defineProperty(document, 'fullscreenElement', {
+          configurable: true,
+          get: () => fullscreen,
+        });
+      }
+      pointer(button, 'pointerdown', 384);
+      pointer(button, 'pointermove', 484);
+      if (reason === 'settings')
+        changeSettings({ floatingButtonEnabled: false, floatingButtonTop: 0.75 });
+      else {
+        changeSettings({ floatingButtonTop: 0.75 });
+        fullscreen = document.body;
+        document.dispatchEvent(new Event('fullscreenchange'));
+      }
+      expect(host()).toBeNull();
+      expect(button).not.toHaveClass('dragging');
+      expect(button.releasePointerCapture).toHaveBeenCalledWith(1);
+      expect(sendMessage).not.toHaveBeenCalled();
+      if (reason === 'settings') changeSettings({ floatingButtonEnabled: true });
+      else {
+        fullscreen = null;
+        document.dispatchEvent(new Event('fullscreenchange'));
+      }
+      expect(host()).not.toBeNull();
+      expect(wrapper.style.top).toBe('556px');
+      pointer(button, 'pointermove', 584);
+      expect(wrapper.style.top).toBe('556px');
+      vi.stubGlobal('innerHeight', 1000);
+      window.dispatchEvent(new Event('resize'));
+      expect(wrapper.style.top).toBe('730px');
+      changeSettings({ floatingButtonTop: 0.5 });
+      expect(wrapper.style.top).toBe('480px');
+      pointer(button, 'pointerdown', 500);
+      pointer(button, 'pointermove', 600);
+      expect(wrapper.style.top).toBe('580px');
+      expect(sendMessage).not.toHaveBeenCalled();
+      pointer(button, 'pointerup', 600);
+      pointerClick(button);
+      expect(sendMessage).toHaveBeenCalledExactlyOnceWith({
+        type: 'saveFloatingButtonTop',
+        top: 0.6,
+      });
+    },
+  );
   it.each([3, 4])('treats %s px of vertical movement as a click without saving', async (delta) => {
     const { button, wrapper, translator, sendMessage } = setup();
     await translator.ready;
@@ -123,8 +169,12 @@ describe('floating button', () => {
     expect(toggle).toHaveBeenCalledTimes(1);
     expect(sendMessage).not.toHaveBeenCalled();
   });
-  it.each([[-1000, '0px', 20 / 768], [2000, '728px', 748 / 768]] as const)(
-    'clamps a drag to pointer Y %s and saves its reachable centre', async (endY, top, fraction) => {
+  it.each([
+    [-1000, '0px', 20 / 768],
+    [2000, '728px', 748 / 768],
+  ] as const)(
+    'clamps a drag to pointer Y %s and saves its reachable centre',
+    async (endY, top, fraction) => {
       const { button, wrapper, translator, sendMessage } = setup();
       await translator.ready;
       pointer(button, 'pointerdown', 384);
@@ -132,7 +182,10 @@ describe('floating button', () => {
       pointer(button, 'pointerup', endY);
       pointerClick(button);
       expect(wrapper.style.top).toBe(top);
-      expect(sendMessage).toHaveBeenCalledExactlyOnceWith({ type: 'saveFloatingButtonTop', top: fraction });
+      expect(sendMessage).toHaveBeenCalledExactlyOnceWith({
+        type: 'saveFloatingButtonTop',
+        top: fraction,
+      });
     },
   );
   it('cancels a drag without saving and allows the next plain click', async () => {
@@ -158,7 +211,10 @@ describe('floating button', () => {
     expect(wrapper.style.top).toBe('464px');
     pointer(button, 'pointerup', 484);
     expect(wrapper.style.top).toBe('133.6px');
-    expect(sendMessage).toHaveBeenCalledExactlyOnceWith({ type: 'saveFloatingButtonTop', top: 484 / 768 });
+    expect(sendMessage).toHaveBeenCalledExactlyOnceWith({
+      type: 'saveFloatingButtonTop',
+      top: 484 / 768,
+    });
   });
   it('stays fully slid in throughout a drag, even when the pointer leaves or the window blurs', async () => {
     const { button, translator } = setup();
@@ -277,7 +333,10 @@ describe('floating button', () => {
     pointer(button, 'pointerup', 384);
     pointerClick(button);
     expect(toggle).not.toHaveBeenCalled();
-    expect(sendMessage).toHaveBeenCalledExactlyOnceWith({ type: 'saveFloatingButtonTop', top: 0.5 });
+    expect(sendMessage).toHaveBeenCalledExactlyOnceWith({
+      type: 'saveFloatingButtonTop',
+      top: 0.5,
+    });
   });
   it('moves by the pointer delta, saves the new centre fraction, and does not toggle after a drag', async () => {
     const { button, wrapper, translator, sendMessage } = setup();
@@ -292,14 +351,23 @@ describe('floating button', () => {
     pointer(button, 'pointerup', 470);
     pointerClick(button);
     expect(toggle).not.toHaveBeenCalled();
-    expect(sendMessage).toHaveBeenCalledExactlyOnceWith({ type: 'saveFloatingButtonTop', top: 484 / 768 });
+    expect(sendMessage).toHaveBeenCalledExactlyOnceWith({
+      type: 'saveFloatingButtonTop',
+      top: 484 / 768,
+    });
     expect(button.releasePointerCapture).toHaveBeenCalledWith(1);
   });
-  it.each([[0, '0px'], [1, '728px']] as const)('clamps the position fraction %s inside the viewport', async (floatingButtonTop, top) => {
-    const { wrapper, translator } = setup({ floatingButtonTop });
-    await translator.ready;
-    expect(wrapper.style.top).toBe(top);
-  });
+  it.each([
+    [0, '0px'],
+    [1, '728px'],
+  ] as const)(
+    'clamps the position fraction %s inside the viewport',
+    async (floatingButtonTop, top) => {
+      const { wrapper, translator } = setup({ floatingButtonTop });
+      await translator.ready;
+      expect(wrapper.style.top).toBe(top);
+    },
+  );
   it('keeps the fraction and clamp across resize, and removes the resize listener on abort', async () => {
     const { wrapper, translator, controller } = setup({ floatingButtonTop: 0.2 });
     await translator.ready;
@@ -340,9 +408,12 @@ describe('floating button', () => {
     const body = document.body;
     body.remove();
     try {
-      document.dispatchEvent(new MouseEvent('pointermove', {
-        clientX: window.innerWidth - 60, clientY: window.innerHeight / 2,
-      }));
+      document.dispatchEvent(
+        new MouseEvent('pointermove', {
+          clientX: window.innerWidth - 60,
+          clientY: window.innerHeight / 2,
+        }),
+      );
       expect(button).toHaveClass('near');
     } finally {
       document.documentElement.insertBefore(body, host());
@@ -366,29 +437,37 @@ describe('floating button', () => {
     document.dispatchEvent(new MouseEvent('pointermove', { clientX: 1000, clientY: 369 }));
     expect(button).not.toHaveClass('near');
   });
-  it.each(['pointerout', 'mouseout', 'blur'] as const)('returns to idle on %s and detaches leave tracking on abort', async (type) => {
-    const { button, translator, controller } = setup();
-    await translator.ready;
-    const moveNear = () => document.dispatchEvent(new MouseEvent('pointermove', {
-      clientX: window.innerWidth - 10, clientY: window.innerHeight / 2,
-    }));
-    const leave = () => type === 'blur'
-      ? window.dispatchEvent(new Event('blur'))
-      : document.dispatchEvent(new MouseEvent(type, { relatedTarget: null }));
-    moveNear();
-    expect(button).toHaveClass('near');
-    if (type !== 'blur') {
-      document.dispatchEvent(new MouseEvent(type, { relatedTarget: document.body }));
+  it.each(['pointerout', 'mouseout', 'blur'] as const)(
+    'returns to idle on %s and detaches leave tracking on abort',
+    async (type) => {
+      const { button, translator, controller } = setup();
+      await translator.ready;
+      const moveNear = () =>
+        document.dispatchEvent(
+          new MouseEvent('pointermove', {
+            clientX: window.innerWidth - 10,
+            clientY: window.innerHeight / 2,
+          }),
+        );
+      const leave = () =>
+        type === 'blur'
+          ? window.dispatchEvent(new Event('blur'))
+          : document.dispatchEvent(new MouseEvent(type, { relatedTarget: null }));
+      moveNear();
       expect(button).toHaveClass('near');
-    }
-    leave();
-    expect(button).not.toHaveClass('near');
-    moveNear();
-    expect(button).toHaveClass('near');
-    controller.abort();
-    leave();
-    expect(button).toHaveClass('near');
-  });
+      if (type !== 'blur') {
+        document.dispatchEvent(new MouseEvent(type, { relatedTarget: document.body }));
+        expect(button).toHaveClass('near');
+      }
+      leave();
+      expect(button).not.toHaveClass('near');
+      moveNear();
+      expect(button).toHaveClass('near');
+      controller.abort();
+      leave();
+      expect(button).toHaveClass('near');
+    },
+  );
   it('measures the 48px proximity boundary from the viewport inside classic scrollbars', async () => {
     vi.stubGlobal('innerHeight', 600);
     vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1009);
@@ -437,35 +516,63 @@ describe('floating button', () => {
   it('slides in only near the visible area and detaches proximity tracking on abort', async () => {
     const { button, translator, controller } = setup();
     await translator.ready;
-    document.dispatchEvent(new MouseEvent('pointermove', { clientX: window.innerWidth - 60, clientY: window.innerHeight / 2 }));
+    document.dispatchEvent(
+      new MouseEvent('pointermove', {
+        clientX: window.innerWidth - 60,
+        clientY: window.innerHeight / 2,
+      }),
+    );
     expect(button).toHaveClass('near');
-    document.dispatchEvent(new MouseEvent('pointermove', { clientX: window.innerWidth - 100, clientY: window.innerHeight / 2 }));
+    document.dispatchEvent(
+      new MouseEvent('pointermove', {
+        clientX: window.innerWidth - 100,
+        clientY: window.innerHeight / 2,
+      }),
+    );
     expect(button).not.toHaveClass('near');
-    document.dispatchEvent(new MouseEvent('pointermove', { clientX: window.innerWidth, clientY: window.innerHeight / 2 + 100 }));
+    document.dispatchEvent(
+      new MouseEvent('pointermove', {
+        clientX: window.innerWidth,
+        clientY: window.innerHeight / 2 + 100,
+      }),
+    );
     expect(button).not.toHaveClass('near');
     controller.abort();
-    document.dispatchEvent(new MouseEvent('pointermove', { clientX: window.innerWidth, clientY: window.innerHeight / 2 }));
+    document.dispatchEvent(
+      new MouseEvent('pointermove', {
+        clientX: window.innerWidth,
+        clientY: window.innerHeight / 2,
+      }),
+    );
     expect(button).not.toHaveClass('near');
   });
-  it.each(['resolve', 'reject', 'abort'] as const)('stays hidden until a delayed settings read can %s', async (outcome) => {
-    let resolve!: (settings: PageSettings) => void;
-    let reject!: (error: Error) => void;
-    const pending = new Promise<PageSettings>((done, fail) => { resolve = done; reject = fail; });
-    const { translator, controller } = setup({}, () => pending);
-    expect(host()).toBeNull();
-    if (outcome === 'abort') controller.abort();
-    if (outcome === 'reject') reject(new Error('Settings unavailable'));
-    else resolve({ ...toPageSettings(DEFAULT_SETTINGS), hasApiKey: true });
-    await translator.ready;
-    await vi.waitFor(() => {
-      if (outcome === 'resolve') expect(host()).not.toBeNull();
-      else expect(host()).toBeNull();
-    });
-  });
+  it.each(['resolve', 'reject', 'abort'] as const)(
+    'stays hidden until a delayed settings read can %s',
+    async (outcome) => {
+      let resolve!: (settings: PageSettings) => void;
+      let reject!: (error: Error) => void;
+      const pending = new Promise<PageSettings>((done, fail) => {
+        resolve = done;
+        reject = fail;
+      });
+      const { translator, controller } = setup({}, () => pending);
+      expect(host()).toBeNull();
+      if (outcome === 'abort') controller.abort();
+      if (outcome === 'reject') reject(new Error('Settings unavailable'));
+      else resolve({ ...toPageSettings(DEFAULT_SETTINGS), hasApiKey: true });
+      await translator.ready;
+      await vi.waitFor(() => {
+        if (outcome === 'resolve') expect(host()).not.toBeNull();
+        else expect(host()).toBeNull();
+      });
+    },
+  );
 
   it('keeps a newer settings push instead of a stale initial read', async () => {
     let resolve!: (settings: PageSettings) => void;
-    const pending = new Promise<PageSettings>(done => { resolve = done; });
+    const pending = new Promise<PageSettings>((done) => {
+      resolve = done;
+    });
     const { translator, changeSettings } = setup({}, () => pending);
     changeSettings({ floatingButtonEnabled: false });
     resolve({ ...toPageSettings(DEFAULT_SETTINGS), hasApiKey: true });
@@ -476,7 +583,10 @@ describe('floating button', () => {
   });
   it('hides in fullscreen and restores on exit, but never remounts after abort', async () => {
     let fullscreen: Element | null = null;
-    Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => fullscreen });
+    Object.defineProperty(document, 'fullscreenElement', {
+      configurable: true,
+      get: () => fullscreen,
+    });
     const { translator, controller, changeSettings } = setup();
     await translator.ready;
     try {
@@ -513,7 +623,9 @@ describe('floating button', () => {
     expect(button.isConnected).toBe(true);
   });
   it('opens setup without translating when no key is set and follows live key changes', async () => {
-    const { button, translator, translate, openOptions, changeSettings } = setup({ hasApiKey: false });
+    const { button, translator, translate, openOptions, changeSettings } = setup({
+      hasApiKey: false,
+    });
     await translator.ready;
     expect(host()).not.toBeNull();
     expect(button.title).toBe('Set your OpenRouter API key to start translating.');
@@ -529,21 +641,26 @@ describe('floating button', () => {
     changeSettings({ hasApiKey: false });
     expect(button.title).toBe('Set your OpenRouter API key to start translating.');
   });
-  it.each(['bilingual', 'translationOnly'] as const)('preserves body and root after restore in %s mode', async (displayMode) => {
-    document.documentElement.setAttribute('data-host', 'unchanged');
-    const originalBody = document.body.innerHTML;
-    const rootAttributes = document.documentElement.outerHTML.match(/^<html[^>]*>/)![0];
-    const { button, translator } = setup({ displayMode });
-    await translator.ready;
-    await userEvent.click(button);
-    intersect(document.querySelector('p')!);
-    await vi.waitFor(() => expect(document.querySelector('[data-bilingual-web-translation]')).not.toBeNull());
-    await userEvent.click(button);
-    expect(document.body.innerHTML).toBe(originalBody);
-    expect(document.documentElement.outerHTML.match(/^<html[^>]*>/)![0]).toBe(rootAttributes);
-    expect(host()).not.toBeNull();
-    document.documentElement.removeAttribute('data-host');
-  });
+  it.each(['bilingual', 'translationOnly'] as const)(
+    'preserves body and root after restore in %s mode',
+    async (displayMode) => {
+      document.documentElement.setAttribute('data-host', 'unchanged');
+      const originalBody = document.body.innerHTML;
+      const rootAttributes = document.documentElement.outerHTML.match(/^<html[^>]*>/)![0];
+      const { button, translator } = setup({ displayMode });
+      await translator.ready;
+      await userEvent.click(button);
+      intersect(document.querySelector('p')!);
+      await vi.waitFor(() =>
+        expect(document.querySelector('[data-bilingual-web-translation]')).not.toBeNull(),
+      );
+      await userEvent.click(button);
+      expect(document.body.innerHTML).toBe(originalBody);
+      expect(document.documentElement.outerHTML.match(/^<html[^>]*>/)![0]).toBe(rootAttributes);
+      expect(host()).not.toBeNull();
+      document.documentElement.removeAttribute('data-host');
+    },
+  );
 
   it('follows external toggles and always startup, but not hover translations', async () => {
     const { button, translator, translate } = setup({ siteRules: { 'example.com': 'always' } });
@@ -551,7 +668,9 @@ describe('floating button', () => {
     expect(button).toHaveAttribute('aria-pressed', 'true');
     await translator.toggle();
     expect(button).toHaveAttribute('aria-pressed', 'false');
-    document.querySelector('p')!.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, shiftKey: true }));
+    document
+      .querySelector('p')!
+      .dispatchEvent(new MouseEvent('mousemove', { bubbles: true, shiftKey: true }));
     await vi.waitFor(() => expect(translate).toHaveBeenCalled());
     expect(button).toHaveAttribute('aria-pressed', 'false');
     expect(button.querySelector('[data-badge]')).toBeNull();
@@ -561,7 +680,12 @@ describe('floating button', () => {
     const { button, translator, getSettings } = setup();
     await translator.ready;
     let finish!: (settings: PageSettings) => void;
-    getSettings.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    getSettings.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
     const pageClick = vi.fn();
     const pageDown = vi.fn();
     document.addEventListener('click', pageClick);
@@ -584,7 +708,7 @@ describe('floating button', () => {
     const first = setup();
     await first.translator.ready;
     host()!.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, shiftKey: true }));
-    await new Promise(resolve => setTimeout(resolve, 150));
+    await new Promise((resolve) => setTimeout(resolve, 150));
     expect(first.translate).not.toHaveBeenCalled();
     const second = setup();
     await second.translator.ready;

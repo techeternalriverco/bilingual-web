@@ -1,4 +1,4 @@
-Status: planned
+Status: completed
 # Enforce Lint and Formatting with Pre-Commit Hook
 
 Brief: `/Users/lesterlee/Alchemist/laboratory/briefs/bilingual-web/Enforce Lint and Formatting with Pre-Commit Hook.md`

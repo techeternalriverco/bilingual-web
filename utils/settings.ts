@@ -1,5 +1,10 @@
 import { storage } from '#imports';
-import { DEFAULT_SETTINGS, type PageRegion, type Settings, type SiteRuleChoice } from './settings-values';
+import {
+  DEFAULT_SETTINGS,
+  type PageRegion,
+  type Settings,
+  type SiteRuleChoice,
+} from './settings-values';
 
 export * from './settings-values';
 
@@ -9,7 +14,8 @@ const settingsItem = storage.defineItem<Partial<Settings>>('local:settings', {
 
 function withDefaults(stored: Partial<Settings>): Settings {
   return {
-    ...DEFAULT_SETTINGS, ...stored,
+    ...DEFAULT_SETTINGS,
+    ...stored,
     translateRegions: { ...DEFAULT_SETTINGS.translateRegions, ...stored.translateRegions },
   };
 }
@@ -37,7 +43,11 @@ export function saveSettings(changes: Partial<Settings>): Promise<void> {
 export function saveTranslateRegion(region: PageRegion, include: boolean): Promise<void> {
   return updateStored((stored) => ({
     ...stored,
-    translateRegions: { ...DEFAULT_SETTINGS.translateRegions, ...stored.translateRegions, [region]: include },
+    translateRegions: {
+      ...DEFAULT_SETTINGS.translateRegions,
+      ...stored.translateRegions,
+      [region]: include,
+    },
   }));
 }
 
@@ -45,7 +55,10 @@ export function saveTranslateRegion(region: PageRegion, include: boolean): Promi
 export function saveSiteRule(hostname: string, choice: SiteRuleChoice): Promise<void> {
   return updateStored((stored) => {
     const { [hostname]: _previous, ...others } = stored.siteRules ?? {};
-    return { ...stored, siteRules: choice === 'default' ? others : { ...others, [hostname]: choice } };
+    return {
+      ...stored,
+      siteRules: choice === 'default' ? others : { ...others, [hostname]: choice },
+    };
   });
 }
 

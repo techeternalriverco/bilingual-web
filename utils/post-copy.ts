@@ -1,5 +1,5 @@
 import { buildInlineTranslation } from './inline-translation';
-import { POST_COPY_ATTRIBUTE, type Paragraph } from './paragraph-collector';
+import { type Paragraph, POST_COPY_ATTRIBUTE } from './paragraph-collector';
 import { segmentPostText } from './post-segments';
 
 export const SEGMENTED_POST_ATTRIBUTE = 'data-bilingual-web-segmented-post';
@@ -9,7 +9,10 @@ export function createPostCopy(paragraph: Paragraph, isExcluded: (element: Eleme
   const post = paragraph.element;
   const document = post.ownerDocument;
   // CSS cannot hide a bare text node without touching X's DOM.
-  if ([...post.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.nodeValue?.trim())) return;
+  if (
+    [...post.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.nodeValue?.trim())
+  )
+    return;
   const segments = segmentPostText(paragraph.text);
   if (segments.length < 2) return;
 
@@ -17,7 +20,9 @@ export function createPostCopy(paragraph: Paragraph, isExcluded: (element: Eleme
   copy.setAttribute(POST_COPY_ATTRIBUTE, '');
   const groups = segments.map(({ text, hasOwnText }) => {
     // Pass only this segment's items: the inline renderer recovers missing verbatim links.
-    const items = paragraph.items.filter(({ kind, id }) => text.includes(kind === 'link' ? `<a${id}>` : `<e${id}/>`));
+    const items = paragraph.items.filter(({ kind, id }) =>
+      text.includes(kind === 'link' ? `<a${id}>` : `<e${id}/>`),
+    );
     const element = document.createElement('span');
     const original = document.createElement('span');
     original.setAttribute(POST_SEGMENT_ORIGINAL_ATTRIBUTE, '');

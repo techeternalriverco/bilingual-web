@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react';
 import { FloatingButtonSetting } from '@/components/FloatingButtonSetting';
 import { messages } from '@/utils/messages';
 import { getActiveTabPage, type PageStatus } from '@/utils/messaging';
-import { siteRuleFor, type Settings } from '@/utils/settings';
+import { type Settings, siteRuleFor } from '@/utils/settings';
 import { DisplayModeSelect } from './DisplayModeSelect';
-import { TranslationStyleSelect } from './TranslationStyleSelect';
 import { SiteRuleSelect } from './SiteRuleSelect';
 import { TranslateButton } from './TranslateButton';
+import { TranslationStyleSelect } from './TranslationStyleSelect';
 
 /** The primary page action followed by the popup's saved settings. */
 export function ActivePageControls({ settings }: { settings: Settings }) {
@@ -18,7 +18,9 @@ export function ActivePageControls({ settings }: { settings: Settings }) {
 
   return (
     <>
-      {page ? <TranslateButton page={page} /> : (
+      {page ? (
+        <TranslateButton page={page} />
+      ) : (
         <button className="primary-button" type="button" disabled>
           {messages.translatePage}
         </button>
@@ -27,10 +29,7 @@ export function ActivePageControls({ settings }: { settings: Settings }) {
       <TranslationStyleSelect savedStyle={settings.translationStyle} />
       <FloatingButtonSetting savedEnabled={settings.floatingButtonEnabled} />
       {page && page !== 'unavailable' && (
-        <SiteRuleSelect
-          hostname={page.hostname}
-          savedRule={siteRuleFor(settings, page.hostname)}
-        />
+        <SiteRuleSelect hostname={page.hostname} savedRule={siteRuleFor(settings, page.hostname)} />
       )}
     </>
   );

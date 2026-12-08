@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { chromeLanguageDetector, isInTargetLanguage, matchesTargetLanguage } from './language-check';
+import {
+  chromeLanguageDetector,
+  isInTargetLanguage,
+  matchesTargetLanguage,
+} from './language-check';
 
 describe('language check', () => {
   it.each([

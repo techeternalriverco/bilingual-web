@@ -5,10 +5,13 @@ import { describe, expect, it } from 'vitest';
 const css = readFileSync('assets/ui.css', 'utf8');
 
 function luminance(hex) {
-  const channels = hex.slice(1).match(/../g).map((channel) => {
-    const value = parseInt(channel, 16) / 255;
-    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-  });
+  const channels = hex
+    .slice(1)
+    .match(/../g)
+    .map((channel) => {
+      const value = parseInt(channel, 16) / 255;
+      return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    });
   return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
 }
 
@@ -21,8 +24,9 @@ describe('shared UI stylesheet', () => {
   it('gives the popup a compact layout using its shared stylesheet entry point', () => {
     expect(css).toMatch(/\.popup\s*\{[^}]*width:\s*320px/);
     expect(css).toMatch(/\.popup \.primary-button\s*\{[^}]*width:\s*100%/);
-    expect(readFileSync('entrypoints/popup/main.tsx', 'utf8'))
-      .toContain("import '@/assets/ui.css'");
+    expect(readFileSync('entrypoints/popup/main.tsx', 'utf8')).toContain(
+      "import '@/assets/ui.css'",
+    );
   });
 
   it('keeps the popup version secondary in a full-width divided footer row', () => {
@@ -59,25 +63,42 @@ describe('shared UI stylesheet', () => {
   it.each(['light', 'dark'])('meets text and control contrast in %s mode', (scheme) => {
     const [light, dark] = css.split('@media (prefers-color-scheme: dark)');
     const tokens = Object.fromEntries(
-      [...(scheme === 'light' ? light : dark).matchAll(/--([\w-]+):\s*(#[\da-f]{6});/gi)]
-        .map((match) => [match[1], match[2]]),
+      [...(scheme === 'light' ? light : dark).matchAll(/--([\w-]+):\s*(#[\da-f]{6});/gi)].map(
+        (match) => [match[1], match[2]],
+      ),
     );
     const textPairs = [
-      ['text', 'page'], ['text', 'card'], ['help', 'card'], ['link', 'card'],
-      ['primary-text', 'accent'], ['secondary-text', 'secondary'],
-      ['saved', 'card'], ['error', 'card'], ['placeholder', 'input'],
-      ['option-text', 'option-highlight'], ['notice-text', 'notice-background'],
+      ['text', 'page'],
+      ['text', 'card'],
+      ['help', 'card'],
+      ['link', 'card'],
+      ['primary-text', 'accent'],
+      ['secondary-text', 'secondary'],
+      ['saved', 'card'],
+      ['error', 'card'],
+      ['placeholder', 'input'],
+      ['option-text', 'option-highlight'],
+      ['notice-text', 'notice-background'],
     ];
     const controlPairs = [
-      ['accent', 'card'], ['switch-off', 'card'], ['switch-on', 'card'],
-      ['switch-thumb', 'switch-off'], ['switch-thumb', 'switch-on'], ['border', 'card'],
+      ['accent', 'card'],
+      ['switch-off', 'card'],
+      ['switch-on', 'card'],
+      ['switch-thumb', 'switch-off'],
+      ['switch-thumb', 'switch-on'],
+      ['border', 'card'],
     ];
-    for (const [pairs, minimum] of [[textPairs, 4.5], [controlPairs, 3]]) {
+    for (const [pairs, minimum] of [
+      [textPairs, 4.5],
+      [controlPairs, 3],
+    ]) {
       for (const [foreground, background] of pairs) {
         expect(tokens, foreground).toHaveProperty(foreground);
         expect(tokens, background).toHaveProperty(background);
-        expect(contrast(tokens[foreground], tokens[background]), `${foreground} on ${background}`)
-          .toBeGreaterThanOrEqual(minimum);
+        expect(
+          contrast(tokens[foreground], tokens[background]),
+          `${foreground} on ${background}`,
+        ).toBeGreaterThanOrEqual(minimum);
       }
     }
   });

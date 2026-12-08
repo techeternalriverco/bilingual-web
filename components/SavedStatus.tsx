@@ -18,10 +18,13 @@ export function useSavedStatus() {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const revision = useRef(0);
 
-  useEffect(() => () => {
-    revision.current++;
-    clearTimeout(timer.current);
-  }, []);
+  useEffect(
+    () => () => {
+      revision.current++;
+      clearTimeout(timer.current);
+    },
+    [],
+  );
 
   function clear() {
     revision.current++;

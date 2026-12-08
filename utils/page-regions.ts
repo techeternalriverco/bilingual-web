@@ -11,10 +11,16 @@ export const REGION_SELECTORS = {
 const CONTENT_SELECTOR = 'main, [role="main"], article';
 
 /** Every enclosing page-level region must be enabled, including nested landmarks. */
-export function isInSkippedPageRegion(element: Element, regions: Settings['translateRegions']): boolean {
+export function isInSkippedPageRegion(
+  element: Element,
+  regions: Settings['translateRegions'],
+): boolean {
   for (let ancestor: Element | null = element; ancestor; ancestor = ancestor.parentElement) {
     if (ancestor.parentElement?.closest(CONTENT_SELECTOR)) continue;
-    if (PAGE_REGIONS.some((region) => !regions[region] && ancestor!.matches(REGION_SELECTORS[region]))) {
+    const current = ancestor;
+    if (
+      PAGE_REGIONS.some((region) => !regions[region] && current.matches(REGION_SELECTORS[region]))
+    ) {
       return true;
     }
   }
