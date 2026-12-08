@@ -10,7 +10,7 @@ Deliver this project's released Briefs one at a time. A Brief is a note in the `
 
 ## Every invocation
 
-This skill is invoked again and again: on a schedule, when a Brief is queued, and after each Brief. An invocation may find nothing to do, a Brief to start, or a run halfway through. So every invocation starts with `bash .agents/skills/ship-brief/scripts/next.sh`, never with step 1 and never from this conversation's memory alone. It prints one line, `<verb><TAB>...`, where `<brief>` is the note's absolute path, the Brief path everywhere below:
+This skill is invoked again and again: on a schedule or when a Brief is queued, delivering at most one Brief per invocation. An invocation may find nothing to do, a Brief to start, or a run halfway through. So every invocation starts with `bash .agents/skills/ship-brief/scripts/next.sh`, never with step 1 and never from this conversation's memory alone. It prints one line, `<verb><TAB>...`, where `<brief>` is the note's absolute path, the Brief path everywhere below:
 
 - `reply<TAB><text>`: reply with the text and stop, whatever this conversation remembers. Start and launch nothing.
 - `start<TAB><brief>`: this Brief was just started. Deliver it from step 1.
@@ -67,4 +67,4 @@ To escalate: run `escalate.sh ask <brief> "<the question and its options>"`, whi
 
 6. **Report.** Bring the report note up to date: every step, Spec, decision, and escalation. Under Acceptance, write each Brief Acceptance criterion marked `(manual)` as a task, numbered as in the Brief: `- [ ] (manual) <number>: what Lester should check after the push, and where`. Write nothing there for the other criteria. Nothing is committed for the report; it lives only in the vault.
 
-7. **Close.** Mark this step done in the report note, then run `close.sh <brief>`, which sets it `done`. It is the only push in the run; never push any other way, and never touch `main`. A rejected push is a stuck run: escalate. Then run `next.sh` again and act on its line: the next Brief may be waiting.
+7. **Close.** Mark this step done in the report note, then run `close.sh <brief>`, which sets it `done`. It is the only push in the run; never push any other way, and never touch `main`. A rejected push is a stuck run: escalate. Stop after `close.sh` succeeds and report the delivered Brief and its pushed sha, so the next Brief starts in a fresh session.
