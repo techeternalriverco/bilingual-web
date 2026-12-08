@@ -1,4 +1,4 @@
-Status: in_progress
+Status: completed
 # 01: Configure Biome and lint scripts
 
 **What to build:** Install `@biomejs/biome` as a single `devDependency` in the root package, add a root `biome.json` aligned with `/Users/lesterlee/Developer/project-template/docs/lint-baselines/biome.json`, and expose `lint` (`biome check .`) and `lint:fix` (`biome check --write .`) scripts in `package.json` so contributors and agents can run Biome checks and auto-fixes from the repository root.
