@@ -1,4 +1,4 @@
-Status: ready_for_planning
+Status: planned
 # Block Added Comments in Pre-Commit
 
 Brief: `/Users/lesterlee/Alchemist/laboratory/briefs/bilingual-web/Block added comments in pre-commit.md`
