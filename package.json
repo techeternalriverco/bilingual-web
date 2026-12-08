@@ -1,23 +1,27 @@
 {
   "name": "bilingual-web",
   "description": "Bilingual webpage translation in Chrome, powered by your own OpenRouter key.",
-  "version": "0.11.0",
+  "version": "0.11.1",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "wxt",
     "build": "wxt build",
     "zip": "wxt zip",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
     "compile": "tsc --noEmit",
     "test": "vitest run",
     "postinstall": "wxt prepare",
-    "check:zip": "rm -f .output/*-chrome.zip && wxt zip && node scripts/check-zip.mjs"
+    "check:zip": "rm -f .output/*-chrome.zip && wxt zip && node scripts/check-zip.mjs",
+    "verify": "pnpm lint && pnpm compile && pnpm test && pnpm check:zip"
   },
   "dependencies": {
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.10",
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.8",

@@ -53,9 +53,7 @@ export function parseTranslations(content: string, expectedLength: number): stri
     throw new Error('Translation reply is not a JSON array of strings');
   }
   if (parsed.length !== expectedLength) {
-    throw new Error(
-      `Translation reply has ${parsed.length} items, expected ${expectedLength}`,
-    );
+    throw new Error(`Translation reply has ${parsed.length} items, expected ${expectedLength}`);
   }
   return parsed;
 }

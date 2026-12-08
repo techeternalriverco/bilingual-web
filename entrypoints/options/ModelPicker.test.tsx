@@ -87,9 +87,7 @@ describe('options page model dropdown', () => {
   it('shows openai/gpt-6-luna when no model has been chosen', async () => {
     render(<App />);
 
-    expect(await screen.findByRole('combobox', { name: 'Model' })).toHaveValue(
-      'openai/gpt-6-luna',
-    );
+    expect(await screen.findByRole('combobox', { name: 'Model' })).toHaveValue('openai/gpt-6-luna');
   });
 
   it('persists a chosen model and shows it when the page is reopened', async () => {
@@ -118,9 +116,7 @@ describe('options page model dropdown', () => {
 
     await user.type(combobox, 'google{ArrowDown}{Enter}');
 
-    await vi.waitFor(async () =>
-      expect((await getSettings()).model).toBe('google/gemini-4-pro'),
-    );
+    await vi.waitFor(async () => expect((await getSettings()).model).toBe('google/gemini-4-pro'));
   });
 
   describe.each([

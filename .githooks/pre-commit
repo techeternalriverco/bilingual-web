@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Check staged code without changing the working tree. Bash 3.2 compatible.
+# Enabled via: git config core.hooksPath .githooks
+set -euo pipefail
+
+repo_root="$(git rev-parse --show-toplevel)"
+cd "$repo_root"
+
+is_ignored_tool_path() {
+  case "$1" in
+    .agents/* | .claude/* | .pipeline/* | .logs/* | .git/* | \
+    skills-lock.json | */skills-lock.json | \
+    package-lock.json | */package-lock.json | \
+    pnpm-lock.yaml | */pnpm-lock.yaml)
+      return 0
+      ;;
+  esac
+  return 1
+}
+
+is_biome_file() {
+  case "$1" in
+    *.ts | *.tsx | *.js | *.jsx | *.mjs | *.cjs | *.mts | *.cts | *.css | *.json | *.jsonc)
+      return 0
+      ;;
+  esac
+  return 1
+}
+
+# Read NUL-delimited staged paths on stdin and check a Biome-managed package.
+check_biome_package() {
+  local pkg_dir="$1" install_hint="$2"
+  local biome_bin="$repo_root/$pkg_dir/node_modules/.bin/biome"
+  local rel_files=() file rel path
+
+  while IFS= read -r -d '' file; do
+    is_ignored_tool_path "$file" && continue
+    if [ "$pkg_dir" = "." ]; then
+      rel="$file"
+    else
+      case "$file" in
+        "$pkg_dir"/*) rel="${file#"$pkg_dir"/}" ;;
+        *) continue ;;
+      esac
+    fi
+    is_biome_file "$rel" || continue
+    rel_files+=("./$rel")
+  done
+
+  [ "${#rel_files[@]}" -gt 0 ] || return 0
+
+  if [ ! -x "$biome_bin" ]; then
+    printf 'pre-commit: biome not found at %s/node_modules/.bin/biome\n' "$pkg_dir" >&2
+    printf 'pre-commit: install dependencies in %s first (%s)\n' "$pkg_dir" "$install_hint" >&2
+    return 1
+  fi
+
+  # Biome reads files from disk, so give it the index contents, not unstaged edits.
+  # Include package.json so Biome auto-enables framework/test lint domains (e.g. react).
+  snapshot="$(mktemp -d "${TMPDIR:-/tmp}/bilingual-web-biome.XXXXXX")"
+  trap 'rm -rf -- "$snapshot"' EXIT
+  local snapshot_files=(./biome.json)
+  local manifest="package.json"
+  [ "$pkg_dir" = "." ] || manifest="$pkg_dir/package.json"
+  if git cat-file -e ":$manifest" 2>/dev/null; then
+    snapshot_files+=(./package.json)
+  fi
+  for rel in "${snapshot_files[@]}" "${rel_files[@]}"; do
+    path="${rel#./}"
+    [ "$pkg_dir" = "." ] || path="$pkg_dir/$path"
+    mkdir -p -- "$snapshot/${rel%/*}"
+    git cat-file blob ":$path" > "$snapshot/$rel"
+  done
+
+  if ! (cd "$snapshot" && "$biome_bin" check --no-errors-on-unmatched "${rel_files[@]}"); then
+    printf '\npre-commit: Biome lint/format check failed in %s.\n' "$pkg_dir" >&2
+    printf 'pre-commit: run pnpm lint:fix in %s and re-stage the fixes.\n' "$pkg_dir" >&2
+    return 1
+  fi
+}
+
+git diff --cached --name-only -z --diff-filter=ACMR | check_biome_package . "pnpm install"

@@ -28,8 +28,14 @@ pnpm zip
 ## Develop
 
 - `pnpm dev` runs the extension with hot reload.
+- `pnpm lint` checks lint and formatting across the repository.
+- `pnpm lint:fix` formats files and applies safe lint fixes.
 - `pnpm compile` type-checks the project.
 - `pnpm test` runs the Vitest suite.
 - `pnpm check:zip` builds the zip and checks that it holds a valid Manifest V3 `manifest.json`.
+
+Run `pnpm verify` before merging. It runs lint, typechecking, tests, and the extension zip check.
+
+To enable the check-only pre-commit hook in a local clone, run `git config --local core.hooksPath .githooks`. The hook checks staged code without changing the working tree. If it reports lint or formatting issues, run `pnpm lint:fix` and re-stage the fixes. See [linting scope](docs/linting.md) for configuration exceptions.
 
 Product rules (settings, defaults) live in [`docs/behavior.md`](docs/behavior.md).

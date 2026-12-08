@@ -25,8 +25,8 @@
       "sourceType": "github"
     },
     "ship-brief": {
-      "commit": "c931955f503a7d306630aa888cafe95e70297e32",
-      "computedHash": "1dad6e4cb5687fda16d40ca790d384c22b65cdf276ed38fd21281d49d9a666ef",
+      "commit": "ba0dfaab68f92a76c1c7f93a8724f2fea152cece",
+      "computedHash": "84b3ecc7e4d40260e4825fafc0ebc2af7a2f2841964b2c11314a3b727a963b35",
       "ref": "orca",
       "skillPath": "skills/orchestration/ship-brief/SKILL.md",
       "source": "techeternalriverco/skills",

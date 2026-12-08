@@ -6,6 +6,7 @@ import '@/assets/ui.css';
 
 document.title = messages.optionsTitle;
 
+// biome-ignore lint/style/noNonNullAssertion: This entrypoint's index.html declares the root element.
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />

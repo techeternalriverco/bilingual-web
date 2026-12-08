@@ -2,10 +2,17 @@ import { browser } from 'wxt/browser';
 import type { ScriptPublicPath } from 'wxt/utils/inject-script';
 import { PAGE_STATES, type PageState, type PageTranslator } from './page-translator';
 import {
-  DISPLAY_MODES, HOVER_MODIFIERS, PAGE_REGIONS, SITE_RULE_CHOICES, TRANSLATION_STYLES,
-  toPageSettings, type PageSettings, type Settings, type SiteRuleChoice,
+  DISPLAY_MODES,
+  HOVER_MODIFIERS,
+  PAGE_REGIONS,
+  type PageSettings,
+  type Settings,
+  SITE_RULE_CHOICES,
+  type SiteRuleChoice,
+  TRANSLATION_STYLES,
+  toPageSettings,
 } from './settings-values';
-import { parseFailure, toFailure, TranslationFailure, type Failure } from './translation-failure';
+import { type Failure, parseFailure, TranslationFailure, toFailure } from './translation-failure';
 import type { TranslateRequest, TranslateResponse } from './translation-service';
 
 /** Content script → background: translate one batch. */
@@ -90,9 +97,13 @@ export function listenForPageSettings(deps: {
   return deps.watchSettings((settings) => {
     const message = { type: 'pageSettingsChanged', settings: toPageSettings(settings) };
     void browser.tabs.query({}).then(
-      (tabs) => Promise.allSettled(tabs
-        .filter((tab) => tab.id !== undefined)
-        .map((tab) => browser.tabs.sendMessage(tab.id!, message))),
+      (tabs) =>
+        Promise.allSettled(
+          tabs
+            .map((tab) => tab.id)
+            .filter((id) => id !== undefined)
+            .map((id) => browser.tabs.sendMessage(id, message)),
+        ),
       () => {},
     );
   });
@@ -101,22 +112,31 @@ export function listenForPageSettings(deps: {
 function isPageSettings(value: unknown): value is PageSettings {
   if (!value || typeof value !== 'object' || 'apiKey' in value) return false;
   const settings = value as Record<string, unknown>;
-  return typeof settings.hasApiKey === 'boolean'
-    && typeof settings.model === 'string'
-    && typeof settings.targetLanguage === 'string'
-    && DISPLAY_MODES.some((mode) => mode === settings.displayMode)
-    && TRANSLATION_STYLES.some((style) => style === settings.translationStyle)
-    && typeof settings.hoverEnabled === 'boolean'
-    && typeof settings.floatingButtonEnabled === 'boolean'
-    && typeof settings.floatingButtonTop === 'number' && Number.isFinite(settings.floatingButtonTop)
-    && settings.floatingButtonTop >= 0 && settings.floatingButtonTop <= 1
-    && HOVER_MODIFIERS.some((modifier) => modifier === settings.hoverModifier)
-    && !!settings.translateRegions && typeof settings.translateRegions === 'object'
-    && !Array.isArray(settings.translateRegions)
-    && PAGE_REGIONS.every((region) => typeof (settings.translateRegions as Record<string, unknown>)[region] === 'boolean')
-    && !!settings.siteRules && typeof settings.siteRules === 'object'
-    && !Array.isArray(settings.siteRules)
-    && Object.values(settings.siteRules).every((rule) => rule === 'always' || rule === 'never');
+  return (
+    typeof settings.hasApiKey === 'boolean' &&
+    typeof settings.model === 'string' &&
+    typeof settings.targetLanguage === 'string' &&
+    DISPLAY_MODES.some((mode) => mode === settings.displayMode) &&
+    TRANSLATION_STYLES.some((style) => style === settings.translationStyle) &&
+    typeof settings.hoverEnabled === 'boolean' &&
+    typeof settings.floatingButtonEnabled === 'boolean' &&
+    typeof settings.floatingButtonTop === 'number' &&
+    Number.isFinite(settings.floatingButtonTop) &&
+    settings.floatingButtonTop >= 0 &&
+    settings.floatingButtonTop <= 1 &&
+    HOVER_MODIFIERS.some((modifier) => modifier === settings.hoverModifier) &&
+    !!settings.translateRegions &&
+    typeof settings.translateRegions === 'object' &&
+    !Array.isArray(settings.translateRegions) &&
+    PAGE_REGIONS.every(
+      (region) =>
+        typeof (settings.translateRegions as Record<string, unknown>)[region] === 'boolean',
+    ) &&
+    !!settings.siteRules &&
+    typeof settings.siteRules === 'object' &&
+    !Array.isArray(settings.siteRules) &&
+    Object.values(settings.siteRules).every((rule) => rule === 'always' || rule === 'never')
+  );
 }
 
 async function requestWithRetry<T>(
@@ -144,7 +164,13 @@ export async function requestPageSettings(): Promise<PageSettings> {
 /** Content script: resumes only when the background confirms a matching mark. */
 export async function requestTabTranslationMark(signal: AbortSignal): Promise<boolean> {
   const message: TabTranslationMarkMessage = { type: 'getTabTranslationMark' };
-  return (await requestWithRetry(message, (reply): reply is boolean => typeof reply === 'boolean', signal)) === true;
+  return (
+    (await requestWithRetry(
+      message,
+      (reply): reply is boolean => typeof reply === 'boolean',
+      signal,
+    )) === true
+  );
 }
 
 /** Content script: leaves the current page state unchanged even if updating the mark fails. */
@@ -205,18 +231,26 @@ export async function requestTranslation(request: TranslateRequest): Promise<Tra
 /** Content script: answers toggle and state requests with `translator`. */
 export function listenForPageMessages(translator: PageTranslator, signal?: AbortSignal): void {
   if (signal?.aborted) return;
-  const onMessage: Parameters<typeof browser.runtime.onMessage.addListener>[0] = (message: PageMessage, _sender, sendResponse) => {
+  const onMessage: Parameters<typeof browser.runtime.onMessage.addListener>[0] = (
+    message: PageMessage,
+    _sender,
+    sendResponse,
+  ) => {
     if (message?.type !== 'getPageStatus' && message?.type !== 'togglePage') return;
     let answered = false;
     const answer = (state?: PageState) => {
       if (answered) return;
       answered = true;
       signal?.removeEventListener('abort', onAbort);
-      sendResponse(state === undefined || signal?.aborted ? undefined : {
-        state,
-        hostname: translator.hostname,
-        siteRule: translator.getSiteRule(),
-      } satisfies PageStatus);
+      sendResponse(
+        state === undefined || signal?.aborted
+          ? undefined
+          : ({
+              state,
+              hostname: translator.hostname,
+              siteRule: translator.getSiteRule(),
+            } satisfies PageStatus),
+      );
     };
     // Returning true keeps the channel open: close it even if pending settings never settle.
     const onAbort = () => answer();
@@ -226,22 +260,27 @@ export function listenForPageMessages(translator: PageTranslator, signal?: Abort
       return true;
     }
     // Status waits for the site rule, so the popup never sees a stale default.
-    const pending = message.type === 'getPageStatus'
-      ? translator.ready.then(() => translator.getState())
-      : translator.toggle();
+    const pending =
+      message.type === 'getPageStatus'
+        ? translator.ready.then(() => translator.getState())
+        : translator.toggle();
     void pending.then(answer, () => answer());
     return true;
   };
   browser.runtime.onMessage.addListener(onMessage);
-  signal?.addEventListener('abort', () => browser.runtime.onMessage.removeListener(onMessage), { once: true });
+  signal?.addEventListener('abort', () => browser.runtime.onMessage.removeListener(onMessage), {
+    once: true,
+  });
 }
 
 function isPageStatus(value: unknown): value is PageStatus {
   if (!value || typeof value !== 'object') return false;
   const status = value as Record<string, unknown>;
-  return PAGE_STATES.some((state) => state === status.state)
-    && typeof status.hostname === 'string'
-    && SITE_RULE_CHOICES.some((choice) => choice === status.siteRule);
+  return (
+    PAGE_STATES.some((state) => state === status.state) &&
+    typeof status.hostname === 'string' &&
+    SITE_RULE_CHOICES.some((choice) => choice === status.siteRule)
+  );
 }
 
 // Chrome accepts extension-relative paths; WXT types public paths with a leading slash.

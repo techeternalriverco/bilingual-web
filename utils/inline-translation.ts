@@ -2,15 +2,20 @@ import type { InlineItem, LinkItem } from './paragraph-collector';
 
 /** Comparison ignores inline markers and whitespace-only differences. */
 export function comparableText(text: string): string {
-  return text.replace(/<\/?a\d+>|<e\d+\/>/g, '').replace(/\s+/g, ' ').trim();
+  return text
+    .replace(/<\/?a\d+>|<e\d+\/>/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /** Drops marker-like syntax only; other model-supplied HTML remains literal text. */
 function withoutMarkers(text: string): string {
-  return text
-    .replace(/<\s*\/?\s*[aAeE](?:\d[^<>]*|[A-Z][^<>]*|\s+\d[^<>]*|\/?)>/g, '')
-    // Without a closing angle bracket, remove only the token, never the following words.
-    .replace(/<\s*\/?\s*[aAeE]\s*\d+\/?(?=\s|$)/g, '');
+  return (
+    text
+      .replace(/<\s*\/?\s*[aAeE](?:\d[^<>]*|[A-Z][^<>]*|\s+\d[^<>]*|\/?)>/g, '')
+      // Without a closing angle bracket, remove only the token, never the following words.
+      .replace(/<\s*\/?\s*[aAeE]\s*\d+\/?(?=\s|$)/g, '')
+  );
 }
 
 function isSafeLink(element: HTMLAnchorElement): boolean {
@@ -34,7 +39,11 @@ function verbatimContent(document: Document, element: HTMLAnchorElement): Docume
   return content;
 }
 
-function copyLink(document: Document, item: LinkItem, content: DocumentFragment): HTMLAnchorElement {
+function copyLink(
+  document: Document,
+  item: LinkItem,
+  content: DocumentFragment,
+): HTMLAnchorElement {
   const { element, color } = item;
   const link = document.createElement('a');
   for (const attribute of ['href', 'target', 'rel', 'class']) {
@@ -47,7 +56,11 @@ function copyLink(document: Document, item: LinkItem, content: DocumentFragment)
 }
 
 /** Builds translated inline content with DOM APIs; model output is never interpreted as HTML. */
-export function buildInlineTranslation(document: Document, text: string, items: InlineItem[]): DocumentFragment {
+export function buildInlineTranslation(
+  document: Document,
+  text: string,
+  items: InlineItem[],
+): DocumentFragment {
   const result = document.createDocumentFragment();
   if (!items.length) {
     result.append(text);
@@ -56,22 +69,28 @@ export function buildInlineTranslation(document: Document, text: string, items: 
   const used = new Set<number>();
   const usedEmoji = new Set<number>();
   const intactMarkers = [...text.matchAll(/<a(\d+)>((?:(?!<a\d+>)[\s\S])*?)<\/a\1>/g)];
-  const intactVerbatim = new Set(intactMarkers.flatMap((match) => {
-    const id = Number(match[1]);
-    return items.some((item) => item.kind === 'link' && item.id === id && item.verbatim) ? [id] : [];
-  }));
+  const intactVerbatim = new Set(
+    intactMarkers.flatMap((match) => {
+      const id = Number(match[1]);
+      return items.some((item) => item.kind === 'link' && item.id === id && item.verbatim)
+        ? [id]
+        : [];
+    }),
+  );
 
   function appendText(parent: DocumentFragment | Element, value: string) {
     // A garbled copy must not leave a second label beside this item's intact marker,
     // even when the garbled copy precedes it in the reply.
-    value = value.replace(/<\s*[aA]\s*(\d+)[^<>]*>((?:(?!<\s*[aA]\s*\d+)[\s\S])*?)(?:<\s*\/\s*[aA]\s*(\d+)[^<>]*>|(?=<\s*[aA]\s*\d+)|$)/g,
+    value = value.replace(
+      /<\s*[aA]\s*(\d+)[^<>]*>((?:(?!<\s*[aA]\s*\d+)[\s\S])*?)(?:<\s*\/\s*[aA]\s*(\d+)[^<>]*>|(?=<\s*[aA]\s*\d+)|$)/g,
       (marker, id: string, content: string, closingId: string | undefined) => {
         if (!intactVerbatim.has(Number(id))) return marker;
         // Mismatched or absent closings do not establish ownership of the whole run.
         if (closingId !== undefined && Number(closingId) === Number(id)) return '';
         const item = items.find((item) => item.kind === 'link' && item.id === Number(id));
         return item?.kind === 'link' ? content.replaceAll(item.text, '') : marker;
-      });
+      },
+    );
     let cursor = 0;
     for (const match of value.matchAll(/<e(\d+)\/>/g)) {
       parent.append(withoutMarkers(value.slice(cursor, match.index)));
@@ -83,7 +102,7 @@ export function buildInlineTranslation(document: Document, text: string, items: 
         image.removeAttribute('id');
         parent.append(image);
       }
-      cursor = match.index! + match[0].length;
+      cursor = (match.index ?? 0) + match[0].length;
     }
     parent.append(withoutMarkers(value.slice(cursor)));
   }
@@ -101,7 +120,7 @@ export function buildInlineTranslation(document: Document, text: string, items: 
       if (item.verbatim) {
         content.append(verbatimContent(document, item.element));
       } else {
-        appendText(content, match[2]!);
+        appendText(content, match[2] ?? '');
       }
       if (isSafeLink(item.element)) {
         result.append(copyLink(document, item, content));
@@ -109,13 +128,14 @@ export function buildInlineTranslation(document: Document, text: string, items: 
         result.append(content);
       }
     } else if (item?.kind !== 'link' || !item.verbatim) {
-      appendText(result, match[2]!);
+      appendText(result, match[2] ?? '');
     }
-    cursor = match.index! + match[0].length;
+    cursor = (match.index ?? 0) + match[0].length;
   }
   appendText(result, text.slice(cursor));
   for (const item of items) {
-    if (item.kind !== 'link' || !item.verbatim || used.has(item.id) || !isSafeLink(item.element)) continue;
+    if (item.kind !== 'link' || !item.verbatim || used.has(item.id) || !isSafeLink(item.element))
+      continue;
     const walker = document.createTreeWalker(result, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const textNode = node as Text;

@@ -1,7 +1,14 @@
-import { browser } from 'wxt/browser';
-import { toPageSettings } from './settings-values';
 import { describe, expect, it, vi } from 'vitest';
-import { getSettings, hasApiKey, saveSettings, saveSiteRule, saveTranslateRegion, watchSettings } from './settings';
+import { browser } from 'wxt/browser';
+import {
+  getSettings,
+  hasApiKey,
+  saveSettings,
+  saveSiteRule,
+  saveTranslateRegion,
+  watchSettings,
+} from './settings';
+import { toPageSettings } from './settings-values';
 
 describe('settings', () => {
   it('defaults a missing global button position to the centre, including page settings', async () => {
@@ -16,7 +23,8 @@ describe('settings', () => {
     expect(await getSettings()).toEqual({
       translateRegions: { header: false, footer: false, navigation: false, sidebar: false },
       apiKey: '',
-      floatingButtonEnabled: true, floatingButtonTop: 0.5,
+      floatingButtonEnabled: true,
+      floatingButtonTop: 0.5,
       model: 'openai/gpt-6-luna',
       targetLanguage: 'zh-TW',
       displayMode: 'bilingual',
@@ -35,9 +43,11 @@ describe('settings', () => {
       const expected = { header: false, footer: false, navigation: true, sidebar: false };
       expect((await getSettings()).translateRegions).toEqual(expected);
       expect(toPageSettings(await getSettings()).translateRegions).toEqual(expected);
-      await vi.waitFor(() => expect(listener).toHaveBeenCalledWith(
-        expect.objectContaining({ translateRegions: expected }),
-      ));
+      await vi.waitFor(() =>
+        expect(listener).toHaveBeenCalledWith(
+          expect.objectContaining({ translateRegions: expected }),
+        ),
+      );
     } finally {
       unwatch();
     }
@@ -49,7 +59,8 @@ describe('settings', () => {
     expect(await getSettings()).toEqual({
       translateRegions: { header: false, footer: false, navigation: false, sidebar: false },
       apiKey: 'sk-or-123',
-      floatingButtonEnabled: true, floatingButtonTop: 0.5,
+      floatingButtonEnabled: true,
+      floatingButtonTop: 0.5,
       model: 'openai/gpt-6-luna',
       targetLanguage: 'zh-TW',
       displayMode: 'bilingual',
@@ -91,13 +102,22 @@ describe('settings', () => {
   it('keeps both site rules when two saves overlap', async () => {
     await Promise.all([saveSiteRule('a.example', 'always'), saveSiteRule('b.example', 'never')]);
 
-    expect((await getSettings()).siteRules).toEqual({ 'a.example': 'always', 'b.example': 'never' });
+    expect((await getSettings()).siteRules).toEqual({
+      'a.example': 'always',
+      'b.example': 'never',
+    });
   });
 
   it('keeps both region choices when two saves overlap', async () => {
-    await Promise.all([saveTranslateRegion('header', true), saveTranslateRegion('navigation', true)]);
+    await Promise.all([
+      saveTranslateRegion('header', true),
+      saveTranslateRegion('navigation', true),
+    ]);
     expect((await getSettings()).translateRegions).toEqual({
-      header: true, footer: false, navigation: true, sidebar: false,
+      header: true,
+      footer: false,
+      navigation: true,
+      sidebar: false,
     });
     await saveTranslateRegion('header', false);
     expect((await getSettings()).translateRegions.header).toBe(false);
@@ -133,7 +153,8 @@ describe('settings', () => {
     await vi.waitFor(() =>
       expect(listener).toHaveBeenCalledWith({
         apiKey: '',
-        floatingButtonEnabled: true, floatingButtonTop: 0.5,
+        floatingButtonEnabled: true,
+        floatingButtonTop: 0.5,
         model: 'openai/gpt-6-luna',
         targetLanguage: 'ja',
         displayMode: 'bilingual',

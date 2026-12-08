@@ -21,7 +21,9 @@ export function HoverSettings({
           label={messages.hoverEnabledLabel}
           help={messages.hoverEnabledHelp}
           checked={savedEnabled}
-          onChange={(checked) => void enabledStatus.save(() => saveSettings({ hoverEnabled: checked }))}
+          onChange={(checked) =>
+            void enabledStatus.save(() => saveSettings({ hoverEnabled: checked }))
+          }
         />
         <SavedStatus state={enabledStatus.state} />
       </div>
@@ -43,7 +45,9 @@ export function HoverSettings({
           ))}
         </select>
         <SavedStatus state={modifierStatus.state} />
-        <p className="help-text" id="hover-modifier-help">{messages.hoverModifierHelp}</p>
+        <p className="help-text" id="hover-modifier-help">
+          {messages.hoverModifierHelp}
+        </p>
       </div>
     </div>
   );

@@ -3,8 +3,8 @@ import { messages } from '@/utils/messages';
 import { useSettings } from '@/utils/useSettings';
 import { ApiKeyField } from './ApiKeyField';
 import { HoverSettings } from './HoverSettings';
-import { RegionSettings } from './RegionSettings';
 import { ModelPicker } from './ModelPicker';
+import { RegionSettings } from './RegionSettings';
 import { TargetLanguageSelect } from './TargetLanguageSelect';
 
 export default function App() {
@@ -24,7 +24,11 @@ export default function App() {
             <h2 id="translation-title">{messages.translationCardTitle}</h2>
             <TargetLanguageSelect savedLanguage={settings.targetLanguage} />
           </section>
-          <section className="card" aria-labelledby="regions-title" aria-describedby="translate-regions-hint">
+          <section
+            className="card"
+            aria-labelledby="regions-title"
+            aria-describedby="translate-regions-hint"
+          >
             <h2 id="regions-title">{messages.regionsCardTitle}</h2>
             <RegionSettings savedRegions={settings.translateRegions} />
           </section>

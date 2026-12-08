@@ -1,12 +1,15 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { getSettings } from '@/utils/settings';
 import { describe, expect, it, vi } from 'vitest';
+import { getSettings } from '@/utils/settings';
 import App from './App';
 
 describe('options page regions', () => {
   it.each([
-    ['Header', 'header'], ['Footer', 'footer'], ['Navigation', 'navigation'], ['Sidebar', 'sidebar'],
+    ['Header', 'header'],
+    ['Footer', 'footer'],
+    ['Navigation', 'navigation'],
+    ['Sidebar', 'sidebar'],
   ] as const)('toggles %s using Tab and Space', async (name, region) => {
     const user = userEvent.setup();
     const page = render(<App />);
@@ -22,7 +25,10 @@ describe('options page regions', () => {
   });
 
   it.each([
-    ['Header', 'header'], ['Footer', 'footer'], ['Navigation', 'navigation'], ['Sidebar', 'sidebar'],
+    ['Header', 'header'],
+    ['Footer', 'footer'],
+    ['Navigation', 'navigation'],
+    ['Sidebar', 'sidebar'],
   ] as const)('saves %s immediately and shows it after reopening', async (name, region) => {
     const user = userEvent.setup();
     const page = render(<App />);
@@ -32,7 +38,9 @@ describe('options page regions', () => {
     render(<App />);
     expect(await screen.findByRole('switch', { name })).toBeChecked();
     await user.click(screen.getByRole('switch', { name }));
-    await vi.waitFor(async () => expect((await getSettings()).translateRegions[region]).toBe(false));
+    await vi.waitFor(async () =>
+      expect((await getSettings()).translateRegions[region]).toBe(false),
+    );
   });
   it('shows four off-by-default region switches with their explanation', async () => {
     render(<App />);
@@ -40,6 +48,10 @@ describe('options page regions', () => {
     for (const name of ['Header', 'Footer', 'Navigation', 'Sidebar']) {
       expect(screen.getByRole('switch', { name })).not.toBeChecked();
     }
-    expect(screen.getByText("Off by default: page translation skips the site's header, footer, menus, and sidebars. Hover translation always works.")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Off by default: page translation skips the site's header, footer, menus, and sidebars. Hover translation always works.",
+      ),
+    ).toBeInTheDocument();
   });
 });

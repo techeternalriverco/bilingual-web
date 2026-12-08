@@ -1,24 +1,24 @@
+import { describe, expect, it, vi } from 'vitest';
 import { browser } from 'wxt/browser';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { describe, expect, it, vi } from 'vitest';
 import {
   getActiveTabPage,
   listenForOpenOptionsPage,
-  listenForSaveFloatingButtonTop,
-  saveFloatingButtonTop,
-  requestOpenOptionsPage,
-  listenForPageSettings,
-  requestPageSettings,
-  watchPageSettings,
   listenForPageMessages,
+  listenForPageSettings,
+  listenForSaveFloatingButtonTop,
   listenForTranslateRequests,
+  requestOpenOptionsPage,
+  requestPageSettings,
   requestTranslation,
+  saveFloatingButtonTop,
   toggleActiveTab,
+  watchPageSettings,
 } from './messaging';
 import type { PageState, PageTranslator } from './page-translator';
-import { TranslationFailure } from './translation-failure';
 import { getSettings, saveSettings, watchSettings } from './settings';
 import { DEFAULT_SETTINGS, toPageSettings } from './settings-values';
+import { TranslationFailure } from './translation-failure';
 
 /** Opens `url` as the active tab of a focused window. */
 async function openTab(url: string) {
@@ -29,18 +29,29 @@ async function openTab(url: string) {
 const request = { title: 'Title', paragraphs: [{ id: '0', text: 'Hello.' }] };
 
 describe('runtime messages', () => {
-  it.each([[-0.3, 0], [1.7, 1]])('clamps a saved position %s to %s and ignores extra settings', async (top, expected) => {
+  it.each([
+    [-0.3, 0],
+    [1.7, 1],
+  ])('clamps a saved position %s to %s and ignores extra settings', async (top, expected) => {
     const save = vi.fn(async () => {});
     listenForSaveFloatingButtonTop({ saveSettings: save });
-    await browser.runtime.sendMessage({ type: 'saveFloatingButtonTop', top, apiKey: 'ignored', floatingButtonEnabled: false });
+    await browser.runtime.sendMessage({
+      type: 'saveFloatingButtonTop',
+      top,
+      apiKey: 'ignored',
+      floatingButtonEnabled: false,
+    });
     expect(save).toHaveBeenCalledExactlyOnceWith({ floatingButtonTop: expected });
   });
-  it.each(['0.2', null, undefined, NaN, Infinity, -Infinity])('ignores an invalid saved position %s', async (top) => {
-    const save = vi.fn(async () => {});
-    listenForSaveFloatingButtonTop({ saveSettings: save });
-    await browser.runtime.sendMessage({ type: 'saveFloatingButtonTop', top }).catch(() => {});
-    expect(save).not.toHaveBeenCalled();
-  });
+  it.each(['0.2', null, undefined, NaN, Infinity, -Infinity])(
+    'ignores an invalid saved position %s',
+    async (top) => {
+      const save = vi.fn(async () => {});
+      listenForSaveFloatingButtonTop({ saveSettings: save });
+      await browser.runtime.sendMessage({ type: 'saveFloatingButtonTop', top }).catch(() => {});
+      expect(save).not.toHaveBeenCalled();
+    },
+  );
   it('ignores unrelated position message types', async () => {
     const save = vi.fn(async () => {});
     listenForSaveFloatingButtonTop({ saveSettings: save });
@@ -81,9 +92,14 @@ describe('runtime messages', () => {
     const unwatch = listenForPageSettings({ getSettings, watchSettings });
     try {
       await saveSettings({
-        apiKey: 'sk-or-secret', model: 'some/model', targetLanguage: 'de',
-        displayMode: 'translationOnly', translationStyle: 'grey', hoverEnabled: false,
-        hoverModifier: 'ctrl', siteRules: { 'example.com': 'never' },
+        apiKey: 'sk-or-secret',
+        model: 'some/model',
+        targetLanguage: 'de',
+        displayMode: 'translationOnly',
+        translationStyle: 'grey',
+        hoverEnabled: false,
+        hoverModifier: 'ctrl',
+        siteRules: { 'example.com': 'never' },
         translateRegions: { header: true, footer: false, navigation: true, sidebar: false },
       });
       await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(tabs.length));
@@ -91,10 +107,16 @@ describe('runtime messages', () => {
         expect(send).toHaveBeenCalledWith(tab.id, {
           type: 'pageSettingsChanged',
           settings: {
-            floatingButtonEnabled: true, floatingButtonTop: 0.5,
-            hasApiKey: true, model: 'some/model', targetLanguage: 'de',
-            displayMode: 'translationOnly', translationStyle: 'grey', hoverEnabled: false,
-            hoverModifier: 'ctrl', siteRules: { 'example.com': 'never' },
+            floatingButtonEnabled: true,
+            floatingButtonTop: 0.5,
+            hasApiKey: true,
+            model: 'some/model',
+            targetLanguage: 'de',
+            displayMode: 'translationOnly',
+            translationStyle: 'grey',
+            hoverEnabled: false,
+            hoverModifier: 'ctrl',
+            siteRules: { 'example.com': 'never' },
             translateRegions: { header: true, footer: false, navigation: true, sidebar: false },
           },
         });
@@ -111,33 +133,42 @@ describe('runtime messages', () => {
     }
   });
 
-  it.each(['rejected', 'invalid'] as const)('retries a %s page settings read once, then rejects', async (kind) => {
-    const send = vi.spyOn(browser.runtime, 'sendMessage');
-    if (kind === 'rejected') send.mockRejectedValue(new Error('No receiver'));
-    else send.mockImplementation(async () => ({ hasApiKey: true }));
+  it.each(['rejected', 'invalid'] as const)(
+    'retries a %s page settings read once, then rejects',
+    async (kind) => {
+      const send = vi.spyOn(browser.runtime, 'sendMessage');
+      if (kind === 'rejected') send.mockRejectedValue(new Error('No receiver'));
+      else send.mockImplementation(async () => ({ hasApiKey: true }));
 
-    await expect(requestPageSettings()).rejects.toThrow('Page settings unavailable');
-    expect(send).toHaveBeenCalledTimes(2);
-  });
+      await expect(requestPageSettings()).rejects.toThrow('Page settings unavailable');
+      expect(send).toHaveBeenCalledTimes(2);
+    },
+  );
 
   it.each([
     undefined,
     { ...toPageSettings(DEFAULT_SETTINGS), floatingButtonEnabled: undefined },
-    ...[undefined, NaN, Infinity, -0.1, 1.1].map(floatingButtonTop => ({
-      ...toPageSettings(DEFAULT_SETTINGS), floatingButtonTop,
+    ...[undefined, NaN, Infinity, -0.1, 1.1].map((floatingButtonTop) => ({
+      ...toPageSettings(DEFAULT_SETTINGS),
+      floatingButtonTop,
     })),
     { ...toPageSettings(DEFAULT_SETTINGS), floatingButtonEnabled: 'yes' },
     { ...toPageSettings(DEFAULT_SETTINGS), translateRegions: undefined },
     { ...toPageSettings(DEFAULT_SETTINGS), translateRegions: { navigation: true } },
-    { ...toPageSettings(DEFAULT_SETTINGS), translateRegions: { header: false, footer: false, navigation: 'yes', sidebar: false } },
+    {
+      ...toPageSettings(DEFAULT_SETTINGS),
+      translateRegions: { header: false, footer: false, navigation: 'yes', sidebar: false },
+    },
     { ...toPageSettings(DEFAULT_SETTINGS), apiKey: 'sk-or-secret' },
     { ...toPageSettings(DEFAULT_SETTINGS), displayMode: 'unknown' },
     { ...toPageSettings(DEFAULT_SETTINGS), hoverEnabled: 'yes' },
     { ...toPageSettings(DEFAULT_SETTINGS), siteRules: { 'example.com': 'unknown' } },
   ])('retries an invalid settings reply and accepts the next valid reply (%j)', async (invalid) => {
     const valid = toPageSettings({ ...DEFAULT_SETTINGS, apiKey: 'sk-or-secret' });
-    const send = vi.spyOn(browser.runtime, 'sendMessage')
-      .mockImplementationOnce(async () => invalid).mockImplementationOnce(async () => valid);
+    const send = vi
+      .spyOn(browser.runtime, 'sendMessage')
+      .mockImplementationOnce(async () => invalid)
+      .mockImplementationOnce(async () => valid);
 
     expect(await requestPageSettings()).toEqual(valid);
     expect(send).toHaveBeenCalledTimes(2);
@@ -150,13 +181,18 @@ describe('runtime messages', () => {
     await browser.runtime.sendMessage({ type: 'pageSettingsChanged', settings: next });
     expect(listener).toHaveBeenCalledExactlyOnceWith(next);
 
-    await browser.runtime.sendMessage({ type: 'pageSettingsChanged', settings: { hasApiKey: true } });
+    await browser.runtime.sendMessage({
+      type: 'pageSettingsChanged',
+      settings: { hasApiKey: true },
+    });
     await browser.runtime.sendMessage({ type: 'unrelated', settings: next });
     expect(listener).toHaveBeenCalledTimes(1);
 
     unwatch();
     // With the last receiver gone, the browser rejects the message.
-    await expect(browser.runtime.sendMessage({ type: 'pageSettingsChanged', settings: next })).rejects.toThrow();
+    await expect(
+      browser.runtime.sendMessage({ type: 'pageSettingsChanged', settings: next }),
+    ).rejects.toThrow();
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
@@ -186,7 +222,9 @@ describe('runtime messages', () => {
   it('rejects as network when the background fails with an untyped error', async () => {
     listenForTranslateRequests({ translate: async () => Promise.reject(new Error('boom')) });
 
-    await expect(requestTranslation(request)).rejects.toMatchObject({ failure: { type: 'network' } });
+    await expect(requestTranslation(request)).rejects.toMatchObject({
+      failure: { type: 'network' },
+    });
   });
 
   it.each([
@@ -198,7 +236,9 @@ describe('runtime messages', () => {
       return true;
     });
 
-    await expect(requestTranslation(request)).rejects.toMatchObject({ failure: { type: 'network' } });
+    await expect(requestTranslation(request)).rejects.toMatchObject({
+      failure: { type: 'network' },
+    });
   });
 
   it('answers toggle and state requests from the page translator', async () => {
@@ -252,14 +292,18 @@ describe('runtime messages', () => {
     it('injects an unanswered active tab and retries its status once', async () => {
       const tab = await openTab('https://example.com/article');
       const reply = { state: 'original', hostname: 'example.com', siteRule: 'default' };
-      const send = vi.spyOn(browser.tabs, 'sendMessage')
+      const send = vi
+        .spyOn(browser.tabs, 'sendMessage')
         .mockRejectedValueOnce(new Error('No receiver'))
         .mockImplementationOnce(async () => reply);
-      const inject = vi.spyOn(browser.scripting, 'executeScript').mockImplementation(async () => []);
+      const inject = vi
+        .spyOn(browser.scripting, 'executeScript')
+        .mockImplementation(async () => []);
 
       expect(await getActiveTabPage()).toEqual(reply);
       expect(inject).toHaveBeenCalledExactlyOnceWith({
-        target: { tabId: tab.id }, files: ['content-scripts/content.js'],
+        target: { tabId: tab.id },
+        files: ['content-scripts/content.js'],
       });
       expect(send).toHaveBeenCalledTimes(2);
       expect(send).toHaveBeenNthCalledWith(2, tab.id, { type: 'getPageStatus' });
@@ -268,12 +312,15 @@ describe('runtime messages', () => {
     it('shares one in-flight injection between concurrent status requests for a tab', async () => {
       await openTab('https://example.com/article');
       const reply = { state: 'original', hostname: 'example.com', siteRule: 'default' };
-      const send = vi.spyOn(browser.tabs, 'sendMessage')
+      const send = vi
+        .spyOn(browser.tabs, 'sendMessage')
         .mockRejectedValueOnce(new Error('No receiver'))
         .mockRejectedValueOnce(new Error('No receiver'))
         .mockImplementation(async () => reply);
       let finish!: () => void;
-      const pending = new Promise<void>(resolve => { finish = resolve; });
+      const pending = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
       const inject = vi.spyOn(browser.scripting, 'executeScript').mockImplementation(async () => {
         await pending;
         return [];
@@ -288,15 +335,20 @@ describe('runtime messages', () => {
     });
 
     it.each([
-      undefined, { state: 'loading' }, { state: 'original' },
+      undefined,
+      { state: 'loading' },
+      { state: 'original' },
       { state: 'original', hostname: 'example.com', siteRule: 'sometimes' },
       { state: 'original', hostname: 123, siteRule: 'default' },
     ])('injects after an invalid first status reply (%j)', async (invalid) => {
       await openTab('https://example.com/article');
       const reply = { state: 'original', hostname: 'example.com', siteRule: 'default' };
-      vi.spyOn(browser.tabs, 'sendMessage').mockImplementationOnce(async () => invalid)
+      vi.spyOn(browser.tabs, 'sendMessage')
+        .mockImplementationOnce(async () => invalid)
         .mockImplementationOnce(async () => reply);
-      const inject = vi.spyOn(browser.scripting, 'executeScript').mockImplementation(async () => []);
+      const inject = vi
+        .spyOn(browser.scripting, 'executeScript')
+        .mockImplementation(async () => []);
       expect(await getActiveTabPage()).toEqual(reply);
       expect(inject).toHaveBeenCalledTimes(1);
     });
@@ -315,10 +367,15 @@ describe('runtime messages', () => {
     });
 
     it.each(['chrome://extensions', 'https://chromewebstore.google.com/detail/example'])(
-      'returns unavailable without a retry when Chrome rejects injection on %s', async (url) => {
+      'returns unavailable without a retry when Chrome rejects injection on %s',
+      async (url) => {
         await openTab(url);
-        const send = vi.spyOn(browser.tabs, 'sendMessage').mockRejectedValue(new Error('No receiver'));
-        const inject = vi.spyOn(browser.scripting, 'executeScript').mockRejectedValue(new Error('Cannot access this page'));
+        const send = vi
+          .spyOn(browser.tabs, 'sendMessage')
+          .mockRejectedValue(new Error('No receiver'));
+        const inject = vi
+          .spyOn(browser.scripting, 'executeScript')
+          .mockRejectedValue(new Error('Cannot access this page'));
 
         expect(await getActiveTabPage()).toBeUndefined();
         expect(inject).toHaveBeenCalledTimes(1);
@@ -326,16 +383,23 @@ describe('runtime messages', () => {
       },
     );
 
-    it.each(['rejected', 'invalid'] as const)('stops after an injected status retry is %s', async (kind) => {
-      await openTab('https://example.com/article');
-      const send = vi.spyOn(browser.tabs, 'sendMessage').mockRejectedValueOnce(new Error('No receiver'));
-      if (kind === 'rejected') send.mockRejectedValue(new Error('Still no receiver'));
-      else send.mockImplementation(async () => ({ state: 'unknown' }));
-      const inject = vi.spyOn(browser.scripting, 'executeScript').mockImplementation(async () => []);
-      expect(await getActiveTabPage()).toBeUndefined();
-      expect(send).toHaveBeenCalledTimes(2);
-      expect(inject).toHaveBeenCalledTimes(1);
-    });
+    it.each(['rejected', 'invalid'] as const)(
+      'stops after an injected status retry is %s',
+      async (kind) => {
+        await openTab('https://example.com/article');
+        const send = vi
+          .spyOn(browser.tabs, 'sendMessage')
+          .mockRejectedValueOnce(new Error('No receiver'));
+        if (kind === 'rejected') send.mockRejectedValue(new Error('Still no receiver'));
+        else send.mockImplementation(async () => ({ state: 'unknown' }));
+        const inject = vi
+          .spyOn(browser.scripting, 'executeScript')
+          .mockImplementation(async () => []);
+        expect(await getActiveTabPage()).toBeUndefined();
+        expect(send).toHaveBeenCalledTimes(2);
+        expect(inject).toHaveBeenCalledTimes(1);
+      },
+    );
 
     it('allows another injection after a failed one instead of retaining a failed promise', async () => {
       await openTab('https://example.com/article');
@@ -344,7 +408,8 @@ describe('runtime messages', () => {
         .mockRejectedValueOnce(new Error('No receiver'))
         .mockRejectedValueOnce(new Error('No receiver'))
         .mockImplementation(async () => reply);
-      const inject = vi.spyOn(browser.scripting, 'executeScript')
+      const inject = vi
+        .spyOn(browser.scripting, 'executeScript')
         .mockRejectedValueOnce(new Error('Injection failed'))
         .mockImplementation(async () => []);
       expect(await getActiveTabPage()).toBeUndefined();
@@ -358,20 +423,33 @@ describe('runtime messages', () => {
       'checks readiness after injection and only toggles an original page (%s)',
       async (state) => {
         const tab = await openTab('https://example.com');
-        const send = vi.spyOn(browser.tabs, 'sendMessage')
+        const send = vi
+          .spyOn(browser.tabs, 'sendMessage')
           .mockRejectedValueOnce(new Error('No receiver'))
-          .mockImplementationOnce(async () => ({ state, hostname: 'example.com', siteRule: state === 'translated' ? 'always' : 'default' }))
-          .mockImplementationOnce(async () => ({ state: 'translated', hostname: 'example.com', siteRule: 'default' }));
-        const inject = vi.spyOn(browser.scripting, 'executeScript').mockImplementation(async () => []);
+          .mockImplementationOnce(async () => ({
+            state,
+            hostname: 'example.com',
+            siteRule: state === 'translated' ? 'always' : 'default',
+          }))
+          .mockImplementationOnce(async () => ({
+            state: 'translated',
+            hostname: 'example.com',
+            siteRule: 'default',
+          }));
+        const inject = vi
+          .spyOn(browser.scripting, 'executeScript')
+          .mockImplementation(async () => []);
 
         expect(await toggleActiveTab()).toBe('translated');
         expect(inject).toHaveBeenCalledExactlyOnceWith({
-          target: { tabId: tab.id }, files: ['content-scripts/content.js'],
+          target: { tabId: tab.id },
+          files: ['content-scripts/content.js'],
         });
         expect(send).toHaveBeenNthCalledWith(1, tab.id, { type: 'togglePage' });
         expect(send).toHaveBeenNthCalledWith(2, tab.id, { type: 'getPageStatus' });
         expect(send).toHaveBeenCalledTimes(state === 'original' ? 3 : 2);
-        if (state === 'original') expect(send).toHaveBeenNthCalledWith(3, tab.id, { type: 'togglePage' });
+        if (state === 'original')
+          expect(send).toHaveBeenNthCalledWith(3, tab.id, { type: 'togglePage' });
       },
     );
 
@@ -379,7 +457,11 @@ describe('runtime messages', () => {
       const tab = await openTab('https://example.com');
       const sendMessage = vi
         .spyOn(fakeBrowser.tabs, 'sendMessage')
-        .mockImplementation(async () => ({ state: 'translated', hostname: 'example.com', siteRule: 'default' }));
+        .mockImplementation(async () => ({
+          state: 'translated',
+          hostname: 'example.com',
+          siteRule: 'default',
+        }));
 
       expect(await toggleActiveTab()).toBe('translated');
       expect(sendMessage).toHaveBeenCalledWith(tab.id, { type: 'togglePage' });

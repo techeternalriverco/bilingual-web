@@ -24,7 +24,9 @@ export function TargetLanguageSelect({ savedLanguage }: { savedLanguage: string 
         ))}
       </select>
       <SavedStatus state={status.state} />
-      <p className="help-text" id="target-language-help">{messages.targetLanguageHelp}</p>
+      <p className="help-text" id="target-language-help">
+        {messages.targetLanguageHelp}
+      </p>
     </div>
   );
 }

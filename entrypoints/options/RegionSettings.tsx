@@ -1,13 +1,20 @@
 import { SavedStatus, useSavedStatus } from '@/components/SavedStatus';
 import { Switch } from '@/components/Switch';
 import { messages } from '@/utils/messages';
-import { PAGE_REGIONS, type PageRegion, type Settings, saveTranslateRegion } from '@/utils/settings';
+import {
+  PAGE_REGIONS,
+  type PageRegion,
+  type Settings,
+  saveTranslateRegion,
+} from '@/utils/settings';
 
 /** Region choices apply at the start of the next page translation run. */
 export function RegionSettings({ savedRegions }: { savedRegions: Settings['translateRegions'] }) {
   return (
     <div>
-      <p className="help-text" id="translate-regions-hint">{messages.translateRegionsHint}</p>
+      <p className="help-text" id="translate-regions-hint">
+        {messages.translateRegionsHint}
+      </p>
       {PAGE_REGIONS.map((region) => (
         <RegionSetting key={region} region={region} checked={savedRegions[region]} />
       ))}

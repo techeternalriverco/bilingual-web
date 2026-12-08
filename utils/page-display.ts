@@ -114,7 +114,10 @@ export interface DisplayOptions {
  * Applies the display mode and translation style to the page through extension-owned attributes, wrappers, and one
  * scoped stylesheet. `clear` removes all of them, leaving the original markup unchanged.
  */
-export function createPageDisplay(document: Document, rules?: { unitSelector?: string; excludedSelector?: string }) {
+export function createPageDisplay(
+  document: Document,
+  rules?: { unitSelector?: string; excludedSelector?: string },
+) {
   let mode: DisplayMode = 'bilingual';
   let stylesheet: HTMLStyleElement | undefined;
   const translated = new Set<Element>();
@@ -132,9 +135,16 @@ export function createPageDisplay(document: Document, rules?: { unitSelector?: s
     for (const { target, addedNodes, removedNodes } of records) {
       if (!(target instanceof Element) || target.closest(resultSelector)) continue;
       const paragraph = target.closest(boundarySelector);
-      if (!paragraph || !translated.has(paragraph) || paragraph.hasAttribute(UNIT_ATTRIBUTE)) continue;
-      if ([...addedNodes, ...removedNodes].some((node) => node instanceof Element && !node.matches(resultSelector) &&
-        (node.matches(structuralSelector) || node.querySelector(structuralSelector)))) {
+      if (!paragraph || !translated.has(paragraph) || paragraph.hasAttribute(UNIT_ATTRIBUTE))
+        continue;
+      if (
+        [...addedNodes, ...removedNodes].some(
+          (node) =>
+            node instanceof Element &&
+            !node.matches(resultSelector) &&
+            (node.matches(structuralSelector) || node.querySelector(structuralSelector)),
+        )
+      ) {
         affected.add(paragraph);
       }
     }
@@ -155,8 +165,12 @@ export function createPageDisplay(document: Document, rules?: { unitSelector?: s
           child.replaceWith(wrapper);
           wrapper.append(child);
           wrappers.push(wrapper);
-        } else if (!isUnit && child instanceof Element &&
-          !child.matches(inlineBoundarySelector) && child.querySelector(BLOCK_SELECTOR)) {
+        } else if (
+          !isUnit &&
+          child instanceof Element &&
+          !child.matches(inlineBoundarySelector) &&
+          child.querySelector(BLOCK_SELECTOR)
+        ) {
           child.setAttribute(ORIGINAL_SCOPE_ATTRIBUTE, '');
           scopes.push(child);
           visit(child);
@@ -199,7 +213,8 @@ export function createPageDisplay(document: Document, rules?: { unitSelector?: s
       if (translated.has(paragraph)) return;
       translated.add(paragraph);
       paragraph.setAttribute(TRANSLATED_ATTRIBUTE, '');
-      if (rules?.unitSelector && paragraph.matches(rules.unitSelector)) paragraph.setAttribute(UNIT_ATTRIBUTE, '');
+      if (rules?.unitSelector && paragraph.matches(rules.unitSelector))
+        paragraph.setAttribute(UNIT_ATTRIBUTE, '');
       if (mode === 'translationOnly') hideOriginal(paragraph);
     },
 
