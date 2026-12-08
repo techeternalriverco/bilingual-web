@@ -12,7 +12,7 @@ When documentation is missing, ambiguous, or in conflict, surface the gap and as
 
 ## Linting and Pre-Commit
 
-Every commit runs the repository's `.githooks/pre-commit` hook via `git config core.hooksPath .githooks`, checking lint and formatting for staged code files. Never bypass it with `git commit --no-verify`. Include the repository's full lint and formatting checks in the full verification suite before merging.
+Every commit runs the repository's `.githooks/pre-commit` hook via `git config core.hooksPath .githooks`, checking lint, formatting, and disallowed comments on staged code files. In JS/TS and Go code, add only shebangs and linter/compiler directives as comments. The hook enforces this on newly added staged JS/TS lines; this repository has no Go code. Never bypass the hook with `git commit --no-verify`. Include the repository's full lint and formatting checks in the full verification suite before merging.
 
 ## Backlog
 
