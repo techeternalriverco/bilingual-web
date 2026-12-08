@@ -8,6 +8,8 @@
     "dev": "wxt",
     "build": "wxt build",
     "zip": "wxt zip",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
     "compile": "tsc --noEmit",
     "test": "vitest run",
     "postinstall": "wxt prepare",
@@ -18,6 +20,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.10",
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.8",
