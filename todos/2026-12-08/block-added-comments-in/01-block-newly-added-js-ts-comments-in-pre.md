@@ -1,4 +1,4 @@
-Status: in_progress
+Status: completed
 # 01: Block newly added JS/TS comments in pre-commit
 
 **What to build:** Install `oxc-parser` as a root `devDependency` (with `pnpm-lock.yaml` updated), add a self-contained AST-based JS/TS comment checker inside `.githooks/`, and wire it into `.githooks/pre-commit` while preserving Bash 3.2 compatibility and check-only behavior. On commit, every staged JS/TS file (`.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.mts`, `.cts`) outside ignored tool and lockfile paths is parsed from the Git index and checked only on newly added lines from the staged diff: newly added single-line, block, and JSDoc comments fail with `file:line` and a concise snippet without mutating the working tree; newly added URL strings, shebang lines, and the Spec's whitelisted linter/compiler directives pass; untouched legacy comments and unstaged working-tree comments pass; non-JS/TS commits do not require `oxc-parser`, while staged JS/TS files fail fast with clear install instructions (such as `pnpm install`) when `oxc-parser` or Node.js is missing.
