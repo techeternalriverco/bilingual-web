@@ -18,20 +18,29 @@ is_ignored_tool_path() {
   return 1
 }
 
-is_biome_file() {
+is_js_ts_file() {
   case "$1" in
-    *.ts | *.tsx | *.js | *.jsx | *.mjs | *.cjs | *.mts | *.cts | *.css | *.json | *.jsonc)
+    *.ts | *.tsx | *.js | *.jsx | *.mjs | *.cjs | *.mts | *.cts)
       return 0
       ;;
   esac
   return 1
 }
 
+is_biome_file() {
+  case "$1" in
+    *.css | *.json | *.jsonc)
+      return 0
+      ;;
+  esac
+  is_js_ts_file "$1"
+}
+
 # Read NUL-delimited staged paths on stdin and check a Biome-managed package.
 check_biome_package() {
   local pkg_dir="$1" install_hint="$2"
   local biome_bin="$repo_root/$pkg_dir/node_modules/.bin/biome"
-  local rel_files=() file rel path
+  local rel_files=() js_files=() file rel path
 
   while IFS= read -r -d '' file; do
     is_ignored_tool_path "$file" && continue
@@ -45,9 +54,20 @@ check_biome_package() {
     fi
     is_biome_file "$rel" || continue
     rel_files+=("./$rel")
+    if is_js_ts_file "$rel"; then
+      js_files+=("$file")
+    fi
   done
 
   [ "${#rel_files[@]}" -gt 0 ] || return 0
+
+  if [ "${#js_files[@]}" -gt 0 ]; then
+    if ! command -v node >/dev/null 2>&1; then
+      printf 'pre-commit: install Node.js and run %s to check staged JS/TS files.\n' "$install_hint" >&2
+      return 1
+    fi
+    node "$repo_root/.githooks/check-js-comments.mjs" "${js_files[@]}"
+  fi
 
   if [ ! -x "$biome_bin" ]; then
     printf 'pre-commit: biome not found at %s/node_modules/.bin/biome\n' "$pkg_dir" >&2
@@ -79,4 +99,4 @@ check_biome_package() {
   fi
 }
 
-git diff --cached --name-only -z --diff-filter=ACMR | check_biome_package . "pnpm install"
+git diff --cached --name-only --find-renames -z --diff-filter=ACMRT | check_biome_package . "pnpm install"
