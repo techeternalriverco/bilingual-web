@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 02: Clean up codebase lint and formatting
 
 **What to build:** Resolve all existing Biome lint and formatting issues across the repository so `pnpm lint` (`biome check .`) passes with exit code 0, without changing product behavior, user-facing features, or refactoring beyond what is necessary to satisfy Biome's lint and formatting rules.
