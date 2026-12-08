@@ -1,10 +1,8 @@
 import { browser } from 'wxt/browser';
 import type { TabTranslationMarkMessage } from './messaging';
 
-/** Background only: session storage defaults to trusted extension contexts. */
 export function listenForTabTranslationMarks(): void {
   const inFlight = new Map<number, Promise<void>>();
-  // Serialize operations in a tab so a host-mismatch read cannot remove a newer mark.
   function inTab<T>(tabId: number, operation: (key: string) => Promise<T>): Promise<T> {
     const pending = Promise.resolve(inFlight.get(tabId)).then(() =>
       operation(`tabTranslationMark:${tabId}`),
@@ -32,7 +30,6 @@ export function listenForTabTranslationMarks(): void {
         (sender.documentLifecycle !== undefined && sender.documentLifecycle !== 'active')
       )
         return;
-      // Use the sending document, not the URL the tab may have since navigated to.
       const url = new URL(sender.url);
       if (url.protocol !== 'https:' && url.protocol !== 'http:') return;
 

@@ -11,10 +11,6 @@ const optionsUrl = browser.runtime.getURL('/options.html');
 
 afterEach(() => vi.useRealTimers());
 
-/**
- * Opens a page on example.com in the active tab whose content script starts in `initial` state
- * and reports `siteRule` as the rule in effect.
- */
 async function openPage(initial: PageState, siteRule: SiteRuleChoice = 'default') {
   await fakeBrowser.windows.create({ focused: true });
   const tab = await fakeBrowser.tabs.create({ url: 'https://example.com/article', active: true });

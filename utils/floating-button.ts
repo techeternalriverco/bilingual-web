@@ -19,23 +19,6 @@ const BUTTON_SIZE = 40;
 const NEAR_DISTANCE = 48;
 const DRAG_THRESHOLD = 4;
 
-/*!
- * @license Lucide languages icon — ISC License
- * Copyright (c) 2026 Lucide Icons and Contributors
- * https://github.com/lucide-icons/lucide/blob/main/icons/languages.svg
- *
- * Permission to use, copy, modify, and/or distribute this software for any
- * purpose with or without fee is hereby granted, provided that the above
- * copyright notice and this permission notice appear in all copies.
- *
- * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
- * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
- * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
- * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
- * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
- * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
- * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
- */
 const LANGUAGES_ICON = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg>`;
 
 const STYLES = `
@@ -108,7 +91,6 @@ button:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
 }
 `;
 
-/** Owns one isolated control outside body; the handle exposes the native button for tests. */
 export function createFloatingButton(deps: FloatingButtonDeps): {
   button: HTMLButtonElement;
   wrapper: HTMLDivElement;
@@ -200,7 +182,6 @@ export function createFloatingButton(deps: FloatingButtonDeps): {
     'pointermove',
     (event) => {
       if (!host.isConnected) return;
-      // CSSOM exposes the scrollbar-free viewport on body in quirks mode, root otherwise.
       const viewport =
         document.compatMode === 'BackCompat'
           ? (document.body ?? document.documentElement)

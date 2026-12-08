@@ -8,7 +8,6 @@ import { SiteRuleSelect } from './SiteRuleSelect';
 import { TranslateButton } from './TranslateButton';
 import { TranslationStyleSelect } from './TranslationStyleSelect';
 
-/** The primary page action followed by the popup's saved settings. */
 export function ActivePageControls({ settings }: { settings: Settings }) {
   const [page, setPage] = useState<PageStatus | 'unavailable'>();
 

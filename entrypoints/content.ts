@@ -1,5 +1,3 @@
-// Plain TypeScript only: the content script must not add a UI framework to host pages.
-
 import { createFloatingButton, isTopFrame } from '@/utils/floating-button';
 import { chromeLanguageDetector } from '@/utils/language-check';
 import {

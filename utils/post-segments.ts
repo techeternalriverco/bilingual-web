@@ -6,7 +6,6 @@ export interface PostSegment {
   hasOwnText: boolean;
 }
 
-/** Splits collected post text without breaking the numbered link markers it contains. */
 export function segmentPostText(text: string): PostSegment[] {
   const segments: PostSegment[] = [];
   const openLinks = new Set<string>();

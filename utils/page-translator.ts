@@ -32,66 +32,43 @@ export type PageState = (typeof PAGE_STATES)[number];
 export interface PageTranslatorDeps {
   document: Document;
   getSettings: () => Promise<PageSettings>;
-  /** Calls the listener with page settings on every change; returns an unsubscribe function. */
   watchSettings: (listener: (settings: PageSettings) => void) => () => void;
   translate: (request: TranslateRequest) => Promise<TranslateResponse>;
   detector: LanguageDetector;
-  /** The page's `location.hostname`, which keys its site rule. */
   hostname: string;
-  /** Only supplied in the top frame. */
   tabTranslationMark?: {
     read: () => Promise<boolean>;
     set: (marked: boolean) => Promise<void>;
   };
-  /** Aborting it restores the page, detaches listeners, and makes pending work inert. */
   signal?: AbortSignal;
 }
 
 export interface PageTranslator {
-  /** Translates the page, or restores the original when it is translated. Returns the new state. */
   toggle(): Promise<PageState>;
-  /** `translated` after a whole-page start; hover translations leave the page `original`. */
   getState(): PageState;
-  /** Observes page-state changes only; returns an unsubscribe function. */
   onStateChange(listener: (state: PageState) => void): () => void;
-  /** The page's `location.hostname`. */
   readonly hostname: string;
-  /** The site rule read when the page loaded; it governs the page for its lifetime. */
   getSiteRule(): SiteRuleChoice;
-  /** Settles once settings are first read and any automatic translation has started. */
   readonly ready: Promise<void>;
 }
 
-/** Read ahead one viewport height below and 200 px above the visible area. */
 export const VIEWPORT_ROOT_MARGIN = '200px 0px 100% 0px';
 
-/** Give X's client-rendered content time to appear before trying generic collection. */
 const SITE_CONTENT_GRACE_MS = 5_000;
 
-/** Each hover modifier's `KeyboardEvent.key`, and whether a pointer event has it held. */
 const MODIFIERS: Record<HoverModifier, { key: string; isHeld: (event: MouseEvent) => boolean }> = {
   shift: { key: 'Shift', isHeld: (event) => event.shiftKey },
   alt: { key: 'Alt', isHeld: (event) => event.altKey },
   ctrl: { key: 'Control', isHeld: (event) => event.ctrlKey },
 };
 
-/** A modifier pressed while typing in one of these is typing, not a hover request. */
 const EDITABLE_SELECTOR =
   'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 
-/**
- * The translations on the page, from the page toggle and hover alike, from the first request until
- * restore. Every paragraph goes through it at most once, except changed post text on X, so hover
- * and the page run share handled paragraphs rather than sending them twice.
- */
 interface Session {
-  /** Sends `paragraph` unless it was already requested or is in the target language. */
   request(paragraph: Paragraph, targetLanguage: string, source?: 'fallback'): void;
-  /** Starts the display mode and style; later calls keep the first start. */
   startDisplay(options: DisplayOptions): void;
-  /** Applies changed display settings to the translations shown, if any. */
   updateDisplay(options: DisplayOptions): void;
-  /** Removes everything inserted; results that arrive later insert nothing. */
   end(): void;
 }
 
@@ -118,7 +95,6 @@ function mayChangeUnit(record: MutationRecord): boolean {
   if (record.type === 'characterData') return true;
   if ([...record.addedNodes, ...record.removedNodes].some((node) => !isInPostCopy(node)))
     return true;
-  // A copy removed by X can leave its originals hidden. Our own removals clear the mark.
   return (
     record.removedNodes.length > 0 &&
     record.target instanceof Element &&
@@ -126,7 +102,6 @@ function mayChangeUnit(record: MutationRecord): boolean {
   );
 }
 
-/** Keep source metadata aligned with text across viewport waits, replies, and Retry. */
 function snapshotParagraph(paragraph: Paragraph): Paragraph {
   return {
     ...paragraph,
@@ -154,7 +129,6 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     state = next;
     for (const listener of stateListeners) listener(state);
   }
-  // The latest settings, for hover, which reacts to events synchronously.
   let settings: PageSettings | undefined;
   let session: Session | undefined;
   let pageRun: PageRun | undefined;
@@ -165,7 +139,6 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     style: current.translationStyle,
   });
 
-  // Mode and style changes apply live to the translations shown; with none they are only saved.
   const unwatch = deps.watchSettings((next) => {
     settings = next;
     session?.updateDisplay(displayOptions(next));
@@ -181,11 +154,9 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     { once: true },
   );
 
-  // Undefined until the settings are first read; a later rule change waits for the next page load.
   let siteRule: SiteRuleChoice | undefined;
   const loaded = deps.getSettings().then(
     (read) => {
-      // A change seen by the watcher meanwhile is newer than this read.
       settings ??= read;
       siteRule = siteRuleFor(settings, deps.hostname);
     },
@@ -196,9 +167,7 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
 
   function createSession(): Session {
     let ended = false;
-    // Every element this session inserted; end removes exactly these.
     const inserted = new Set<Element>();
-    // Ids live only in this Map, never in the DOM, so restore leaves the markup unchanged.
     const requests = new Map<string, TranslationTarget>();
     const postCopies = new Map<Element, PostCopy>();
     const paragraphsByElement = new Map<Element, Paragraph>();
@@ -206,7 +175,6 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     const targetLanguages = new Map<Element, string>();
     const generations = new Map<Element, number>();
     const shownTranslations = new Map<Element, Element>();
-    // The inline error each paragraph currently shows, replaced by its next result.
     const shownErrors = new Map<Element, Element>();
     const pendingTimers = new Map<Element, ReturnType<typeof setTimeout>>();
     const shownPending = new Map<Element, Element>();
@@ -229,7 +197,6 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       else display.markTranslated(paragraph);
     }
 
-    /** Appends an inline error with a Retry button that calls `onRetry`. Returns the error element. */
     function insertError(paragraph: Element, failure: Failure, onRetry: () => void): Element {
       const element = document.createElement('span');
       element.setAttribute(ERROR_ATTRIBUTE, '');
@@ -240,8 +207,6 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       button.type = 'button';
       button.textContent = messages.retry;
       button.addEventListener('click', (event) => {
-        // The click is the extension's alone: it neither reaches host listeners nor follows a
-        // surrounding link.
         event.preventDefault();
         event.stopPropagation();
         if (button.disabled) return;
@@ -310,7 +275,6 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     }
 
     async function translateBatch(batch: SourceParagraph[]) {
-      // A post may expand while its old text is still waiting in the debounce queue.
       batch = batch.filter(({ id }) => requests.has(id));
       if (ended || batch.length === 0) return;
       let translations: TranslateResponse;
@@ -318,7 +282,6 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
         translations = await deps.translate({ title: document.title, paragraphs: batch });
       } catch (error) {
         if (ended) return;
-        // A failed batch shows an inline error on its own paragraphs only.
         const failure = toFailure(error);
         for (const { id } of batch) {
           const target = requests.get(id);
@@ -333,7 +296,6 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
         const target = requests.get(id);
         requests.delete(id);
         if (!target) continue;
-        // A paragraph missing from a successful reply gets an error, so its Retry stays usable.
         if (text === undefined) {
           showError(target, { type: 'badResponse' });
           continue;
@@ -365,10 +327,8 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       if (source === 'fallback' && contentRules?.retranslateChangedText) {
         const unit = element.closest(contentRules.unitSelector);
         if (unit) {
-          // Do not send a nested generic paragraph after the whole unit has been handled as one.
           if (unit !== element && paragraphsByElement.has(unit) && !unitTextBaselines.has(unit))
             return;
-          // Our own insertions must not count as changes just because the two rules read text differently.
           unitTextBaselines.set(
             element,
             paragraphAt(element, isSiteExcluded, contentRules.unitSelector)?.text ?? '',
@@ -382,7 +342,6 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       generations.set(element, generation);
       if (await isInTargetLanguage(deps.detector, plainText, targetLanguage)) return;
       if (ended || generations.get(element) !== generation) return;
-      // A hover translation follows the mode and style current when it is first sent.
       if (settings) startDisplay(displayOptions(settings));
       const copy =
         source !== 'fallback' && contentRules && element.matches(contentRules.postSelector)
@@ -428,11 +387,9 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       paragraphsByElement.delete(element);
       unitTextBaselines.delete(element);
       targetLanguages.delete(element);
-      // A nested paragraph's language check may still be running even after its unit replaces it.
       generations.set(element, (generations.get(element) ?? 0) + 1);
     }
 
-    // Session-scoped so hover-only translations follow expanded X posts too.
     const changes = contentRules?.retranslateChangedText
       ? new MutationObserver((records) => {
           if (ended) return;
@@ -457,7 +414,6 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
             const unit = paragraph.element;
             // biome-ignore lint/style/noNonNullAssertion: Each tracked paragraph has a saved target language until it is discarded.
             const targetLanguage = targetLanguages.get(unit) ?? targetLanguages.get(element)!;
-            // A generic run may have sent the enclosing unit and its children separately.
             for (const tracked of paragraphsByElement.keys()) {
               if (unit.contains(tracked)) discardParagraph(tracked);
             }
@@ -489,7 +445,6 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     };
   }
 
-  /** Starts watching the page: paragraphs are requested only once they enter the viewport. */
   function startPageRun(
     current: Session,
     targetLanguage: string,
@@ -514,7 +469,6 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
           if (!registered) continue;
           let paragraph = registered;
           if (collectionRule && element.matches(collectionRule.postSelector)) {
-            // X can expand a watched post before it enters the viewport for the first time.
             const latest = paragraphAt(element, skip, collectionRule.unitSelector);
             if (!latest) {
               paragraphsByElement.delete(element);
@@ -544,7 +498,6 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       register(collectParagraphs(document.body, skip, collectionRule?.unitSelector));
     }
 
-    // Check for a selector match, not a collected paragraph: even an empty unit keeps the X rule.
     const hasSiteMatch = () =>
       !!collectionRule && !!document.body.querySelector(collectionRule.selector);
     const addedContent = { childList: true, subtree: true };
@@ -556,7 +509,6 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
         registerPage();
         return;
       }
-      // Infinite scroll and SPA content use whichever collection rule this run settled on.
       const unitSelector = collectionRule?.unitSelector;
       for (const record of records) {
         for (const node of record.addedNodes) {
@@ -573,7 +525,6 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     }
 
     if (collectionRule && !hasSiteMatch()) {
-      // A client-rendered element can gain the matching attributes without being inserted again.
       mutations.observe(document.body, { ...addedContent, attributes: true });
       fallbackTimer = setTimeout(() => {
         finishWaiting();
@@ -610,8 +561,6 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
       return state;
     }
     if (siteRule === 'never') return state;
-    // Key gate: with no key, nothing is sent. Hover translations already on the page are still
-    // removed, so restore stays reachable through the toggle.
     const current = await deps.getSettings().catch(() => undefined);
     if (deps.signal?.aborted) return state;
     if (!current?.hasApiKey) {
@@ -625,7 +574,6 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     return state;
   }
 
-  /** Translates just the paragraph containing `target`, if hover translation applies to it. */
   function hoverAt(target: EventTarget | null) {
     if (siteRule === undefined || siteRule === 'never') return;
     if (!settings?.hoverEnabled || !settings.hasApiKey) return;
@@ -636,9 +584,6 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     session.request(paragraph, settings.targetLanguage);
   }
 
-  // Capture-phase listeners, so a host page stopping propagation does not hide the pointer.
-  // The paragraph under the pointer is forgotten when the pointer leaves the page or the page
-  // scrolls, so a modifier press never translates text that is no longer under the pointer.
   let pointerTarget: EventTarget | null = null;
   const listen = <K extends keyof DocumentEventMap>(
     type: K,
@@ -665,14 +610,11 @@ export function createPageTranslator(deps: PageTranslatorDeps): PageTranslator {
     hoverAt(pointerTarget);
   });
 
-  // Toggles run one at a time, so a second press during the key check sees the first one's state.
-  // The first waits for settings and any automatic start, without updating the tab mark.
   let pendingToggle: Promise<PageState> = loaded
     .then(async () => {
       if (deps.signal?.aborted) return state;
       const mark = deps.tabTranslationMark?.read();
       if (siteRule === 'always') {
-        // Start as usual even if the mark check is delayed; the check still clears a stale host.
         await Promise.all([toggleNow(), mark]);
         return state;
       }

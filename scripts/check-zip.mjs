@@ -1,5 +1,3 @@
-// Verifies the zip built by `pnpm zip`: it exists and holds a Manifest V3 manifest.json
-// with the permissions the extension needs and package.json's version. Run via `pnpm check:zip`.
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 

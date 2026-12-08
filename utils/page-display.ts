@@ -9,32 +9,20 @@ import {
 import { POST_SEGMENT_ORIGINAL_ATTRIBUTE, SEGMENTED_POST_ATTRIBUTE } from './post-copy';
 import type { DisplayMode, TranslationStyle } from './settings-values';
 
-/** On the document root while the page is translated: the current display mode. */
 export const MODE_ATTRIBUTE = 'data-bilingual-web-mode';
 
-/** On the document root while the page is translated: the current translation style. */
 export const STYLE_ATTRIBUTE = 'data-bilingual-web-translation-style';
 
-/** On a paragraph whose translation is shown. */
 export const TRANSLATED_ATTRIBUTE = 'data-bilingual-web-translated';
 
-/** On a translated site unit whose nested block wrappers are original inline content. */
 export const UNIT_ATTRIBUTE = 'data-bilingual-web-unit';
 
-/** On the inline span that wraps bare original text in translation-only mode. */
 export const ORIGINAL_TEXT_ATTRIBUTE = 'data-bilingual-web-original';
 
-/** On an inline ancestor kept visible to reach a nested paragraph boundary. */
 const ORIGINAL_SCOPE_ATTRIBUTE = 'data-bilingual-web-original-scope';
 
-/** On the injected stylesheet. */
 export const STYLESHEET_ATTRIBUTE = 'data-bilingual-web-stylesheet';
 
-/**
- * In translation-only mode, hide original children of a translated paragraph and of inline
- * ancestors of nested blocks. Preserve the path to each block without hiding any of its content.
- * Site units still hide their nested blocks as part of the original.
- */
 const stylesheetText = (excludedSelector: string) => `
 [${SEGMENTED_POST_ATTRIBUTE}] > :not(${excludedSelector}) {
   display: none !important;
@@ -104,16 +92,11 @@ html[${STYLE_ATTRIBUTE}="dashedUnderline"] [${TRANSLATION_ATTRIBUTE}] {
 }
 `;
 
-/** The display settings the page follows. */
 export interface DisplayOptions {
   mode: DisplayMode;
   style: TranslationStyle;
 }
 
-/**
- * Applies the display mode and translation style to the page through extension-owned attributes, wrappers, and one
- * scoped stylesheet. `clear` removes all of them, leaving the original markup unchanged.
- */
 export function createPageDisplay(
   document: Document,
   rules?: { unitSelector?: string; excludedSelector?: string },
@@ -128,8 +111,6 @@ export function createPageDisplay(
   const structuralSelector = `${BLOCK_SELECTOR},[${ORIGINAL_SCOPE_ATTRIBUTE}]`;
   const resultSelector = `[${TRANSLATION_ATTRIBUTE}],[${ERROR_ATTRIBUTE}],[${PENDING_ATTRIBUTE}],[${POST_COPY_ATTRIBUTE}]`;
 
-  // A new block can make an already-hidden inline branch part of the path to a visible block.
-  // Recompute those paths without re-collecting or requesting the surrounding paragraph's text.
   const scopeChanges = new MutationObserver((records) => {
     const affected = new Set<Element>();
     for (const { target, addedNodes, removedNodes } of records) {
@@ -148,7 +129,6 @@ export function createPageDisplay(
         affected.add(paragraph);
       }
     }
-    // Clear both owners before rebuilding when a host moves a branch between paragraphs.
     affected.forEach(showOriginal);
     affected.forEach(hideOriginal);
   });
@@ -185,7 +165,6 @@ export function createPageDisplay(
   function showOriginal(paragraph: Element) {
     const original = originals.get(paragraph);
     if (!original) return;
-    // Move the same Text nodes back so host references stay valid.
     for (const wrapper of original.wrappers) wrapper.replaceWith(...wrapper.childNodes);
     for (const scope of original.scopes) scope.removeAttribute(ORIGINAL_SCOPE_ATTRIBUTE);
     originals.delete(paragraph);
@@ -197,7 +176,6 @@ export function createPageDisplay(
   }
 
   return {
-    /** Starts showing the page with `options`. */
     start(options: DisplayOptions) {
       mode = options.mode;
       stylesheet = document.createElement('style');
@@ -208,7 +186,6 @@ export function createPageDisplay(
       document.documentElement.setAttribute(STYLE_ATTRIBUTE, options.style);
     },
 
-    /** Marks `paragraph` as showing its translation. */
     markTranslated(paragraph: Element) {
       if (translated.has(paragraph)) return;
       translated.add(paragraph);
@@ -218,7 +195,6 @@ export function createPageDisplay(
       if (mode === 'translationOnly') hideOriginal(paragraph);
     },
 
-    /** Reveals just this paragraph while a replacement translation is pending. */
     unmarkTranslated(paragraph: Element) {
       translated.delete(paragraph);
       paragraph.removeAttribute(TRANSLATED_ATTRIBUTE);
@@ -226,7 +202,6 @@ export function createPageDisplay(
       showOriginal(paragraph);
     },
 
-    /** Applies changed settings to the translated page at once. */
     update(options: DisplayOptions) {
       document.documentElement.setAttribute(STYLE_ATTRIBUTE, options.style);
       const next = options.mode;

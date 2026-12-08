@@ -3,7 +3,6 @@ import { messages } from '@/utils/messages';
 
 type SaveState = 'idle' | 'saved' | 'error';
 
-/** Shared inline live region; keep it mounted so updates are announced. */
 export function SavedStatus({ state }: { state: SaveState }) {
   return (
     <span className="saved-status" role="status" aria-live="polite" data-state={state}>
@@ -12,7 +11,6 @@ export function SavedStatus({ state }: { state: SaveState }) {
   );
 }
 
-/** Each control owns its feedback independently of storage change notifications. */
 export function useSavedStatus() {
   const [state, setState] = useState<SaveState>('idle');
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);

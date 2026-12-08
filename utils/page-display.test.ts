@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createPageDisplay, STYLESHEET_ATTRIBUTE } from './page-display';
 
-// jsdom does not render pseudo-elements or evaluate motion media queries.
 afterEach(() => {
   document.head.innerHTML = '';
   document.documentElement.removeAttribute('data-bilingual-web-mode');

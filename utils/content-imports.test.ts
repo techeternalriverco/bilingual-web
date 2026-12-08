@@ -12,7 +12,6 @@ const files = new Map(
   Object.entries(sources).map(([path, source]) => [new URL(path, import.meta.url).href, source]),
 );
 
-/** Walk local runtime imports/re-exports, without following erased type-only edges. */
 function storageImports(
   entry: string,
   read = (path: string): string => {
@@ -27,7 +26,6 @@ function storageImports(
     if (seen.has(file)) return;
     seen.add(file);
     const source = read(file);
-    // Import/export declarations end at their module string; clauses may span several lines.
     const declarations = source.matchAll(
       /\b(?:import|export)\s+(?!type\b)([^;'"`]*?)\s+from\s*['"]([^'"]+)['"]/g,
     );
@@ -44,7 +42,6 @@ function storageImports(
         storage: !values || values.some((part) => /^storage(?:\s|$)/.test(part)),
       });
     }
-    // Side-effect imports and literal dynamic imports are runtime edges too.
     for (const [, specifier] of source.matchAll(/\bimport\s*(?:\(\s*)?['"]([^'"]+)['"]/g)) {
       edges.push({ specifier: specifier!, storage: true });
     }

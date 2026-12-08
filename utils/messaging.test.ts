@@ -20,7 +20,6 @@ import { getSettings, saveSettings, watchSettings } from './settings';
 import { DEFAULT_SETTINGS, toPageSettings } from './settings-values';
 import { TranslationFailure } from './translation-failure';
 
-/** Opens `url` as the active tab of a focused window. */
 async function openTab(url: string) {
   await fakeBrowser.windows.create({ focused: true });
   return fakeBrowser.tabs.create({ url, active: true });
@@ -189,7 +188,6 @@ describe('runtime messages', () => {
     expect(listener).toHaveBeenCalledTimes(1);
 
     unwatch();
-    // With the last receiver gone, the browser rejects the message.
     await expect(
       browser.runtime.sendMessage({ type: 'pageSettingsChanged', settings: next }),
     ).rejects.toThrow();

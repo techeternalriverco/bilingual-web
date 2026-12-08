@@ -10,7 +10,6 @@ beforeEach(() => {
     name: 'bilingual-web',
     version: '0.0.0-test',
   });
-  // No test touches the network: a test that needs fetch stubs it itself.
   vi.stubGlobal(
     'fetch',
     vi.fn(() => Promise.reject(new Error('fetch is not stubbed in this test'))),

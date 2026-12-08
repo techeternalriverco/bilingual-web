@@ -1,4 +1,3 @@
-/** Runs at most `limit` tasks at once; later tasks wait in FIFO order. */
 export function createConcurrencyLimiter(limit: number) {
   let active = 0;
   const waiting: (() => void)[] = [];
@@ -8,7 +7,6 @@ export function createConcurrencyLimiter(limit: number) {
       active += 1;
       return;
     }
-    // The releasing task hands its slot straight to this waiter, so `active` is unchanged.
     await new Promise<void>((resolve) => waiting.push(resolve));
   }
 

@@ -2,7 +2,6 @@ import { SavedStatus, useSavedStatus } from '@/components/SavedStatus';
 import { messages } from '@/utils/messages';
 import { saveSettings, TRANSLATION_STYLES, type TranslationStyle } from '@/utils/settings';
 
-/** None, grey text, or dashed underline; the open page restyles live from the saved setting. */
 export function TranslationStyleSelect({ savedStyle }: { savedStyle: TranslationStyle }) {
   const feedback = useSavedStatus();
   return (

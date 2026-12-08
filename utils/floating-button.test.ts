@@ -73,7 +73,6 @@ beforeEach(() => {
   document.head.innerHTML = '<title>Test</title>';
   document.body.innerHTML = '<p>Hello <em>world</em>.</p>';
   installFakeIntersectionObserver();
-  // jsdom has no layout; match the layout viewport to the window unless a test adds scrollbars.
   vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(window.innerWidth);
   vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(window.innerHeight);
 });
@@ -291,7 +290,6 @@ describe('floating button', () => {
     pointer(button, 'pointermove', 484);
     pointer(button, 'pointerup', 484);
     button.focus();
-    // user-event cannot traverse a closed shadow root to find its focused native button.
     vi.spyOn(document, 'activeElement', 'get').mockReturnValue(button);
     await userEvent.keyboard(key);
     expect(toggle).toHaveBeenCalledTimes(1);

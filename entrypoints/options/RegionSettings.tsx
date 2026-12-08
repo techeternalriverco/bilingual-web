@@ -8,7 +8,6 @@ import {
   saveTranslateRegion,
 } from '@/utils/settings';
 
-/** Region choices apply at the start of the next page translation run. */
 export function RegionSettings({ savedRegions }: { savedRegions: Settings['translateRegions'] }) {
   return (
     <div>

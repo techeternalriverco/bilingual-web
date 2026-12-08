@@ -3,7 +3,6 @@ import { saveSettings } from '@/utils/settings';
 import { SavedStatus, useSavedStatus } from './SavedStatus';
 import { Switch } from './Switch';
 
-/** Shared live setting for the popup and options page. */
 export function FloatingButtonSetting({ savedEnabled }: { savedEnabled: boolean }) {
   const status = useSavedStatus();
   return (

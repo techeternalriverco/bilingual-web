@@ -2,6 +2,14 @@
 
 All notable changes to this component, newest first. One release per delivered change; versions are MAJOR.MINOR.PATCH, and each entry says what users can see.
 
+## [0.11.2] - 2026-12-08
+
+### Changed
+
+- No visible change; internal pre-commit comment-checking tooling update.
+
+Brief: Block added comments in pre-commit
+
 ## [0.11.1] - 2026-12-08
 
 ### Changed

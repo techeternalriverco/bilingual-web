@@ -15,16 +15,13 @@ import {
 import { type Failure, parseFailure, TranslationFailure, toFailure } from './translation-failure';
 import type { TranslateRequest, TranslateResponse } from './translation-service';
 
-/** Content script → background: translate one batch. */
 interface TranslateMessage {
   type: 'translateBatch';
   request: TranslateRequest;
 }
 
-/** Background or popup → content script. */
 type PageMessage = { type: 'togglePage' } | { type: 'getPageStatus' };
 
-/** Content script → background: read, set, or clear the sending page's tab mark. */
 export type TabTranslationMarkMessage =
   | { type: 'getTabTranslationMark' }
   | { type: 'setTabTranslationMark'; marked: boolean };
@@ -33,18 +30,12 @@ type TranslateReply =
   | { ok: true; translations: TranslateResponse }
   | { ok: false; failure: Failure };
 
-/** What the content script reports about its page, for the popup. */
 export interface PageStatus {
   state: PageState;
-  /** The page's `location.hostname`. */
   hostname: string;
-  /** The site rule in effect for the open page: the one read when it loaded. */
   siteRule: SiteRuleChoice;
 }
 
-// Listeners reply through sendResponse and return true: the long-supported way to answer asynchronously.
-
-/** Background: opens setup on behalf of a content script. */
 export function listenForOpenOptionsPage(): void {
   browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (message?.type !== 'openOptionsPage') return;
@@ -56,17 +47,14 @@ export function listenForOpenOptionsPage(): void {
   });
 }
 
-/** Content script: asks the background to open the extension's options page. */
 export async function requestOpenOptionsPage(): Promise<void> {
   await browser.runtime.sendMessage({ type: 'openOptionsPage' });
 }
 
-/** Content script: persists the global button position through the background. */
 export async function saveFloatingButtonTop(top: number): Promise<void> {
   await browser.runtime.sendMessage({ type: 'saveFloatingButtonTop', top });
 }
 
-/** Background: accepts only the button position from a page-originated save. */
 export function listenForSaveFloatingButtonTop(deps: {
   saveSettings(changes: Partial<Settings>): Promise<void>;
 }): void {
@@ -81,7 +69,6 @@ export function listenForSaveFloatingButtonTop(deps: {
   });
 }
 
-/** Background: supplies page settings without handing the key to a content script. */
 export function listenForPageSettings(deps: {
   getSettings(): Promise<Settings>;
   watchSettings(listener: (settings: Settings) => void): () => void;
@@ -148,20 +135,16 @@ async function requestWithRetry<T>(
     try {
       const reply: unknown = await browser.runtime.sendMessage(message);
       if (isValid(reply)) return reply;
-    } catch {
-      // A sleeping or unavailable worker may leave the first request unanswered.
-    }
+    } catch {}
   }
 }
 
-/** Content script: retries an unanswered read once, then fails closed. */
 export async function requestPageSettings(): Promise<PageSettings> {
   const settings = await requestWithRetry({ type: 'getPageSettings' }, isPageSettings);
   if (settings) return settings;
   throw new Error('Page settings unavailable');
 }
 
-/** Content script: resumes only when the background confirms a matching mark. */
 export async function requestTabTranslationMark(signal: AbortSignal): Promise<boolean> {
   const message: TabTranslationMarkMessage = { type: 'getTabTranslationMark' };
   return (
@@ -173,13 +156,11 @@ export async function requestTabTranslationMark(signal: AbortSignal): Promise<bo
   );
 }
 
-/** Content script: leaves the current page state unchanged even if updating the mark fails. */
 export async function setTabTranslationMark(marked: boolean, signal: AbortSignal): Promise<void> {
   const message: TabTranslationMarkMessage = { type: 'setTabTranslationMark', marked };
   await requestWithRetry(message, (reply): reply is true => reply === true, signal);
 }
 
-/** Content script: follows validated settings pushes from the background. */
 export function watchPageSettings(listener: (settings: PageSettings) => void): () => void {
   const onMessage: Parameters<typeof browser.runtime.onMessage.addListener>[0] = (message) => {
     if (message?.type === 'pageSettingsChanged' && isPageSettings(message.settings)) {
@@ -190,7 +171,6 @@ export function watchPageSettings(listener: (settings: PageSettings) => void): (
   return () => browser.runtime.onMessage.removeListener(onMessage);
 }
 
-/** Background: answers translation requests from content scripts with `service`. */
 export function listenForTranslateRequests(service: {
   translate(request: TranslateRequest): Promise<TranslateResponse>;
 }): void {
@@ -201,8 +181,6 @@ export function listenForTranslateRequests(service: {
       (error: unknown) =>
         sendResponse({
           ok: false,
-          // An error that is not a typed failure (for example, settings that cannot be read)
-          // is reported as `network`, the same as a missing reply.
           failure: toFailure(error),
         } satisfies TranslateReply),
     );
@@ -210,10 +188,6 @@ export function listenForTranslateRequests(service: {
   });
 }
 
-/**
- * Content script: sends one batch to the background. Rejects with a `TranslationFailure` when the
- * batch fails; a missing or unrecognised reply counts as `network`.
- */
 export async function requestTranslation(request: TranslateRequest): Promise<TranslateResponse> {
   let reply: TranslateReply | undefined;
   try {
@@ -228,7 +202,6 @@ export async function requestTranslation(request: TranslateRequest): Promise<Tra
   throw new TranslationFailure(parseFailure(reply?.ok === false ? reply.failure : undefined));
 }
 
-/** Content script: answers toggle and state requests with `translator`. */
 export function listenForPageMessages(translator: PageTranslator, signal?: AbortSignal): void {
   if (signal?.aborted) return;
   const onMessage: Parameters<typeof browser.runtime.onMessage.addListener>[0] = (
@@ -252,14 +225,12 @@ export function listenForPageMessages(translator: PageTranslator, signal?: Abort
             } satisfies PageStatus),
       );
     };
-    // Returning true keeps the channel open: close it even if pending settings never settle.
     const onAbort = () => answer();
     signal?.addEventListener('abort', onAbort, { once: true });
     if (signal?.aborted) {
       answer();
       return true;
     }
-    // Status waits for the site rule, so the popup never sees a stale default.
     const pending =
       message.type === 'getPageStatus'
         ? translator.ready.then(() => translator.getState())
@@ -283,10 +254,8 @@ function isPageStatus(value: unknown): value is PageStatus {
   );
 }
 
-// Chrome accepts extension-relative paths; WXT types public paths with a leading slash.
 const CONTENT_SCRIPT_FILE = 'content-scripts/content.js' as ScriptPublicPath;
 
-// Each extension context coalesces its own requests; WXT handles cross-context races.
 const injections = new Map<number, Promise<unknown>>();
 
 async function injectContentScript(tabId: number): Promise<void> {
@@ -312,30 +281,24 @@ async function sendToActiveTab(message: PageMessage): Promise<PageStatus | undef
     let reply: unknown;
     try {
       reply = await browser.tabs.sendMessage(tab.id, message);
-    } catch {
-      // A tab opened before the extension started may not have a receiver yet.
-    }
+    } catch {}
     if (isPageStatus(reply)) return reply;
     await injectContentScript(tab.id);
     reply = await browser.tabs.sendMessage(tab.id, { type: 'getPageStatus' });
     if (!isPageStatus(reply)) return undefined;
-    // Never toggle back a page that already translated during startup.
     if (message.type === 'togglePage' && reply.state === 'original') {
       reply = await browser.tabs.sendMessage(tab.id, message);
     }
     return isPageStatus(reply) ? reply : undefined;
   } catch {
-    // Chrome forbids injection on restricted pages; an unanswered retry is also unavailable.
     return undefined;
   }
 }
 
-/** Toggles the active tab's page. Returns its new state, or undefined when no content script answers. */
 export async function toggleActiveTab(): Promise<PageState | undefined> {
   return (await sendToActiveTab({ type: 'togglePage' }))?.state;
 }
 
-/** Reads the active tab's page status, or undefined when no content script answers. */
 export function getActiveTabPage(): Promise<PageStatus | undefined> {
   return sendToActiveTab({ type: 'getPageStatus' });
 }

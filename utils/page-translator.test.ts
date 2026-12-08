@@ -35,14 +35,12 @@ import {
 const DEFAULT_SETTINGS = toPageSettings(STORED_DEFAULTS);
 const withKey: PageSettings = { ...DEFAULT_SETTINGS, hasApiKey: true };
 
-/** A stub translation service that "translates" each paragraph to `[zh] <text>`. */
 function echoService() {
   return vi.fn(async (request: TranslateRequest) =>
     Object.fromEntries(request.paragraphs.map((p) => [p.id, `[zh] ${p.text}`])),
   );
 }
 
-/** A fake detector that reports Chinese (Traditional) for any text containing CJK characters. */
 const fakeDetector: LanguageDetector = {
   detect: async (text) =>
     /\p{Script=Han}/u.test(text)
@@ -50,7 +48,6 @@ const fakeDetector: LanguageDetector = {
       : { language: 'en', reliable: true },
 };
 
-// Every translator listens on the shared test document; each test detaches the ones it made.
 const translatorsToDetach = new Set<AbortController>();
 
 afterEach(() => {
@@ -84,7 +81,6 @@ function setup(
     signal: controller.signal,
     hostname: options.hostname ?? 'example.com',
   });
-  /** Saves `changes` and notifies watchers, like a change made in the popup. */
   function changeSettings(changes: Partial<PageSettings>) {
     current = { ...current, ...changes };
     for (const listener of listeners) listener(current);
@@ -92,7 +88,6 @@ function setup(
   return { translator, translate, changeSettings, controller };
 }
 
-/** Reports every paragraph the translator is observing as intersecting the viewport. */
 function scrollAllIntoView() {
   const observer = currentObserver();
   if (observer) observer.report([...observer.observed]);
@@ -106,10 +101,6 @@ function errors(): Element[] {
   return [...document.querySelectorAll(`[${ERROR_ATTRIBUTE}]`)];
 }
 
-/**
- * The real Translation service with an empty in-memory cache, so tests can stub `fetch` and see
- * the typed failure the page translator receives.
- */
 function realService() {
   const service = createTranslationService({
     getSettings: async () => ({ ...STORED_DEFAULTS, apiKey: 'sk-or-123' }),
@@ -119,7 +110,6 @@ function realService() {
 }
 
 beforeEach(() => {
-  // Earlier tests may leave a page translated; start each from a clean root.
   for (const root of [document.documentElement, document.body]) {
     for (const { name } of [...root.attributes]) root.removeAttribute(name);
   }
@@ -420,7 +410,6 @@ describe('live X article units', () => {
         expect(getComputedStyle(copy).display).not.toBe('none');
         expect(copy.getAttribute('target')).toBe('_blank');
         const click = new MouseEvent('click', { bubbles: true, cancelable: true });
-        // Cancel at the host boundary to avoid navigating jsdom; extension listeners must not cancel it.
         const hostClick = vi.fn((event: Event) => {
           expect(event.defaultPrevented).toBe(false);
           event.preventDefault();
@@ -1281,7 +1270,7 @@ describe('segmented X post updates', () => {
 
       post.innerHTML = '<span>Full first paragraph\n\nFull second paragraph</span>';
       if (!alreadyTranslated) {
-        await new Promise((resolve) => setTimeout(resolve, 0)); // Let X's mutation settle while offscreen.
+        await new Promise((resolve) => setTimeout(resolve, 0));
         expect(translate).not.toHaveBeenCalled();
         scrollAllIntoView();
       }
@@ -1303,7 +1292,6 @@ describe('new X post units', () => {
   it('translates only the six post bodies on a live timeline, including each quote', async () => {
     document.body.innerHTML = `<nav><div>Home navigation</div><input type="search" aria-label="Search X"></nav>${newXTimeline}`;
     const original = document.body.innerHTML;
-    // Translate the first, Chinese post too so its Show more control and restore are exercised.
     const detector: LanguageDetector = { detect: async () => ({ language: 'en', reliable: true }) };
     const { translator, translate } = setup({
       hostname: 'x.com',
@@ -2421,7 +2409,6 @@ describe('invalidation', () => {
   });
 });
 
-/** X-like post chrome surrounds text made of inline spans, a link, and a hashtag. */
 function xPost(kind: string): string {
   return `<article>
     <div>Display Name</div><div>@reader</div>
@@ -3594,7 +3581,6 @@ describe('dynamic content', () => {
     expect(sentTexts(translate)).toEqual(['New cards', 'New step', 'New body']);
   });
 
-  /** Waits until MutationObserver callbacks for earlier DOM changes have run. */
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
   function append(html: string): Element {
@@ -3938,7 +3924,6 @@ describe('page translator', () => {
   });
 
   describe('retry', () => {
-    /** An OpenRouter reply that "translates" every sent paragraph to `[zh] <text>`. */
     function echoCompletion(_url: string, init?: RequestInit): Promise<Response> {
       const body = JSON.parse(String(init?.body)) as { messages: { content: string }[] };
       const user = body.messages.at(-1)?.content ?? '';
@@ -3949,7 +3934,6 @@ describe('page translator', () => {
       );
     }
 
-    /** Translates `html` with every request failing as 401, then fixes `fetch` to echo. */
     async function failThenFix(html: string) {
       const fetchMock = vi.fn(
         async (_url: string, _init?: RequestInit) => new Response('', { status: 401 }),
@@ -4329,7 +4313,6 @@ describe('display mode', () => {
       } else if (child instanceof Element) {
         expect(child).not.toBeVisible();
       } else {
-        // Bare text is only hidden through a wrapper element.
         expect(child.textContent?.trim()).toBe('');
       }
     }
@@ -4358,10 +4341,8 @@ describe('display mode', () => {
     for (const translation of translations()) expect(translation).toBeVisible();
   });
 
-  /** Every wrapper the translator added around bare text. */
   const wrappers = () => [...document.querySelectorAll('[data-bilingual-web-original]')];
 
-  /** The root element's attributes as `name=value` strings. */
   const rootAttributes = () =>
     [...document.documentElement.attributes].map((a) => `${a.name}=${a.value}`);
 
@@ -4770,7 +4751,6 @@ type Modifier = 'shift' | 'alt' | 'ctrl';
 
 const MODIFIER_KEYS: Record<Modifier, string> = { shift: 'Shift', alt: 'Alt', ctrl: 'Control' };
 
-/** Moves the pointer over `element` with `modifier` held (or none). */
 function movePointer(element: Element, modifier?: Modifier) {
   element.dispatchEvent(
     new MouseEvent('mousemove', {
@@ -4782,7 +4762,6 @@ function movePointer(element: Element, modifier?: Modifier) {
   );
 }
 
-/** Presses `modifier` down while the pointer stays where it is. */
 function pressModifier(modifier: Modifier) {
   document.dispatchEvent(
     new KeyboardEvent('keydown', {
@@ -4799,7 +4778,6 @@ function sentTexts(translate: Mock<(request: TranslateRequest) => Promise<Transl
   return translate.mock.calls.flatMap(([r]) => r.paragraphs.map((p) => p.text));
 }
 
-/** Long enough for the 100 ms debounce to flush and the stub service to answer. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 150));
 
 describe('hover translation', () => {
