@@ -2,6 +2,14 @@
 
 All notable changes to this component, newest first. One release per delivered change; versions are MAJOR.MINOR.PATCH, and each entry says what users can see.
 
+## [0.11.1] - 2026-12-08
+
+### Changed
+
+- No visible change; internal lint, formatting, and pre-commit tooling cleanup.
+
+Brief: Enforce Lint and Formatting with Pre-Commit Hook
+
 ## [0.11.0] - 2026-12-04
 
 ### Added
