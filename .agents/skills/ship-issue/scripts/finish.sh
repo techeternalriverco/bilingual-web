@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Finalize one reported delivery under the project's exclusive Firstmate slot.
 set -euo pipefail
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 [[ $# == 3 ]] || fail 'Usage: finish.sh <github-issue-url> <full-delivered-sha> (--no-manual-checks|--await-verification)'
@@ -15,7 +14,6 @@ case ${origin%.git} in "git@github.com:$repo"|"https://github.com/$repo"|"ssh://
 target=$(awk -F= '/^target=/{print substr($0,8)}' SETTINGS.conf)
 [[ $target != main ]] && git check-ref-format --branch "$target" >/dev/null || fail 'Invalid ship branch.'
 api="repos/$repo"
-# Accept a later branch tip on retry, but never a SHA absent from the ship branch.
 branch=$(jq -rn --arg b "$target" '$b|@uri')
 comparison=$(gh api "$api/compare/$sha...$branch" --jq .status)
 case $comparison in identical|ahead) ;; *) fail 'Delivered SHA is not on the remote ship branch.' ;; esac
