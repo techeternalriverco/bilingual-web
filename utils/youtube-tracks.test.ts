@@ -42,3 +42,8 @@ it('reports unavailable for missing, empty, non-English or translated tracks', (
   ])
     expect(selectEnglishTrack(tracks)).toEqual({ kind: 'unavailable' });
 });
+
+it('selects a sole exact English ASR track', () => {
+  const track = { languageCode: 'en', kind: 'asr' };
+  expect(selectEnglishTrack([track])).toEqual({ kind: 'asr', track });
+});

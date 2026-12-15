@@ -138,3 +138,82 @@ it('limits merged speech to eight seconds and emits longer single events intact'
     { startMs: 18000, endMs: 18500, text: 'last' },
   ]);
 });
+
+it('measures silence to the first spoken segment without shifting the event start', () => {
+  const events = [
+    fragment(0, 'wait'),
+    {
+      tStartMs: 500,
+      dDurationMs: 2000,
+      segs: [
+        { utf8: '\n', tOffsetMs: 0 },
+        { utf8: 'again', tOffsetMs: 1200 },
+      ],
+    },
+  ];
+  expect(parseCaptions({ events }, 'asr')).toEqual([
+    { startMs: 0, endMs: 500, text: 'wait' },
+    { startMs: 500, endMs: 2500, text: 'again' },
+  ]);
+});
+
+it('counts all words from the last timed segment through untimed trailing text', () => {
+  for (const segs of [
+    [{ utf8: 'we are still in the same sentence' }],
+    [{ utf8: 'we are still in the same sentence', tOffsetMs: 0 }],
+    [{ utf8: 'we are', tOffsetMs: 0 }, { utf8: ' still in the same sentence' }],
+  ]) {
+    const events = [{ tStartMs: 0, dDurationMs: 4500, segs }, fragment(2000, 'here')];
+    expect(parseCaptions({ events }, 'asr')).toEqual([
+      { startMs: 0, endMs: 2500, text: 'we are still in the same sentence here' },
+    ]);
+  }
+});
+
+it('does not treat a fallback end as evidence of continuous speech', () => {
+  const events = [{ tStartMs: 0, segs: [{ utf8: 'wait' }] }, fragment(6000, 'again')];
+  expect(parseCaptions({ events }, 'asr')).toEqual([
+    { startMs: 0, endMs: 6000, text: 'wait' },
+    { startMs: 6000, endMs: 6500, text: 'again' },
+  ]);
+});
+
+it('keeps ASR word order across timestamp regressions within and between sentences', () => {
+  const events = [
+    fragment(0, 'we', 1500),
+    fragment(400, 'can', 1500),
+    fragment(200, 'do', 1500),
+    fragment(600, 'this.', 1500),
+    fragment(1000, 'OK!'),
+    fragment(900, 'Done'),
+  ];
+  expect(parseCaptions({ events }, 'asr')).toEqual([
+    { startMs: 0, endMs: 1000, text: 'we can do this.' },
+    { startMs: 1000, endMs: 1000, text: 'OK!' },
+    { startMs: 1000, endMs: 1400, text: 'Done' },
+  ]);
+});
+
+it('recognizes sentence endings before Unicode closing quotes and brackets', () => {
+  const events = [
+    fragment(0, 'He said ‹no!›'),
+    fragment(500, '【Really?】'),
+    fragment(1000, 'Next'),
+  ];
+  expect(parseCaptions({ events }, 'asr').map((cue) => cue.text)).toEqual([
+    'He said ‹no!›',
+    '【Really?】',
+    'Next',
+  ]);
+});
+
+it('uses speech estimates when display events overlap but the next word starts after both displays begin', () => {
+  const events = [
+    fragment(0, 'wait', 2000),
+    { tStartMs: 1500, dDurationMs: 2000, segs: [{ utf8: 'again', tOffsetMs: 600 }] },
+  ];
+  expect(parseCaptions({ events }, 'asr')).toEqual([
+    { startMs: 0, endMs: 1500, text: 'wait' },
+    { startMs: 1500, endMs: 3500, text: 'again' },
+  ]);
+});
