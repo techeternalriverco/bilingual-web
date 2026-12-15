@@ -1,4 +1,4 @@
-Status: in_progress
+Status: completed
 # 02: Render bilingual subtitle Shadow DOM overlay and hide native CC
 
 **What to build:** A plain-TypeScript Shadow DOM bilingual subtitle overlay mounted inside `.html5-video-player` that displays English original on top and translated text below with semi-transparent dark background, white text, and responsive font sizing across player widths, updates live for playback time, arriving translations, and `displayMode` (`bilingual` vs `translationOnly` keeping English visible while pending), and visually hides YouTube's native `.ytp-caption-window-container` while active without turning off the underlying caption stream, restoring it cleanly on OFF or cleanup.
