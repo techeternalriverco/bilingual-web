@@ -1,4 +1,4 @@
-Status: implementing
+Status: completed
 # Subtitle translation
 
 Issue: `https://github.com/techeternalriverco/bilingual-web/issues/5`
