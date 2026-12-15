@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 04: Enforce exact manifest permissions and document rules
 
 **What to build:** Tighten the built Chrome extension zip verification so it rejects any extra `permissions` beyond `storage`, `scripting`, and `activeTab` (alongside exact `host_permissions` `https://openrouter.ai/*`), and document all YouTube English caption capture, track-selection priority, ASR merging, trigger protocol, SPA reset, and invalidation cleanup rules in `docs/behavior.md`.

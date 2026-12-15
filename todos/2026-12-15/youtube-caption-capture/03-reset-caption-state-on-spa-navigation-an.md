@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 03: Reset caption state on SPA navigation and invalidation
 
 **What to build:** Immediate YouTube SPA navigation reset whenever `yt-navigate-finish` fires or the active watch `videoId` changes, plus complete content-script invalidation cleanup on `ctx.signal` abort that disconnects all listeners, cancels pending waits, clears capture state, and unconditionally tears down the `MAIN`-world bridge with zero residual side effects or regressions to existing webpage translation.

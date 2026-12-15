@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 02: Wire on-demand English track trigger and bridge
 
 **What to build:** A namespaced, same-window, same-origin `window.postMessage` bridge (`source: 'bilingual-web-youtube-captions'`) and content-script capture controller on top-frame `www.youtube.com` pages that inspects available caption tracks on the active YouTube player, selects English with strict manual-first priority, delivers parsed timestamped cues from buffered or player-triggered `json3` payloads, and exposes `requestEnglishCaptions` and non-mutating `getCaptionState` inspection.
