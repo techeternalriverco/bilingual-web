@@ -43,3 +43,98 @@ it('uses the next valid start in stable time order when duration cannot provide 
     { startMs: 300, endMs: 300, text: 'last' },
   ]);
 });
+
+function fragment(tStartMs: number, utf8: string, dDurationMs = 500) {
+  return { tStartMs, dDurationMs, segs: [{ utf8 }] };
+}
+
+it('groups ASR speech through closing punctuation and clips rolling ends at the next sentence', () => {
+  const events = [
+    fragment(0, '  Say\n  ', 3000),
+    fragment(120, '\n'),
+    fragment(-1, 'ignored'),
+    fragment(160, '  '),
+    fragment(300, '“hello!”', 2800),
+    fragment(900, '(Ready?)', 2500),
+    fragment(1400, 'Yes.'),
+    fragment(1800, 'all'),
+    fragment(2100, 'done'),
+  ];
+  expect(parseCaptions({ events }, 'asr')).toEqual([
+    { startMs: 0, endMs: 900, text: 'Say “hello!”' },
+    { startMs: 900, endMs: 1400, text: '(Ready?)' },
+    { startMs: 1400, endMs: 1800, text: 'Yes.' },
+    { startMs: 1800, endMs: 2600, text: 'all done' },
+  ]);
+});
+
+it('breaks at 800 ms of silence, not the distance between fragment starts', () => {
+  const events = [
+    fragment(0, 'continuous', 2000),
+    fragment(2000, 'speech'),
+    fragment(3299, 'continues'),
+    fragment(4599, 'later'),
+  ];
+  expect(parseCaptions({ events }, 'asr')).toEqual([
+    { startMs: 0, endMs: 3799, text: 'continuous speech continues' },
+    { startMs: 4599, endMs: 5099, text: 'later' },
+  ]);
+});
+
+it('detects pauses hidden by ASR display overlap using the last spoken segment, not trailing whitespace', () => {
+  const events = [
+    {
+      tStartMs: 0,
+      dDurationMs: 4500,
+      segs: [{ utf8: 'still' }, { utf8: ' talking', tOffsetMs: 1400 }],
+    },
+    {
+      tStartMs: 1800,
+      dDurationMs: 4000,
+      segs: [{ utf8: 'right' }, { utf8: ' now', tOffsetMs: 300 }, { utf8: '\n', tOffsetMs: 1700 }],
+    },
+    fragment(3600, 'after the pause'),
+  ];
+  expect(parseCaptions({ events }, 'asr')).toEqual([
+    { startMs: 0, endMs: 3600, text: 'still talking right now' },
+    { startMs: 3600, endMs: 4100, text: 'after the pause' },
+  ]);
+});
+
+it('estimates speech length for untimed words when rolling display hides a long gap', () => {
+  const events = [
+    fragment(0, 'we are still in the same sentence', 4500),
+    fragment(2000, 'here', 4000),
+    fragment(4500, 'then'),
+  ];
+  expect(parseCaptions({ events }, 'asr')).toEqual([
+    { startMs: 0, endMs: 4500, text: 'we are still in the same sentence here' },
+    { startMs: 4500, endMs: 5000, text: 'then' },
+  ]);
+});
+
+it('caps unpunctuated speech at 120 characters without cutting oversized fragments or losing words', () => {
+  const first = 'word '.repeat(23).trim();
+  const long = 'extra '.repeat(24).trim();
+  const parts = [first, 'today', 'and', long, 'after'];
+  const events = parts.map((text, i) => fragment(i * 500, text));
+  const cues = parseCaptions({ events }, 'asr');
+  expect(cues.map((cue) => cue.text)).toEqual([`${first} today`, 'and', long, 'after']);
+  expect(cues.flatMap((cue) => cue.text.split(' '))).toEqual(parts.join(' ').split(' '));
+});
+
+it('limits merged speech to eight seconds and emits longer single events intact', () => {
+  const events = [
+    fragment(0, 'start', 4000),
+    fragment(4000, 'here', 4000),
+    fragment(8000, 'next'),
+    fragment(8500, 'long speech', 9500),
+    fragment(18000, 'last'),
+  ];
+  expect(parseCaptions({ events }, 'asr')).toEqual([
+    { startMs: 0, endMs: 8000, text: 'start here' },
+    { startMs: 8000, endMs: 8500, text: 'next' },
+    { startMs: 8500, endMs: 18000, text: 'long speech' },
+    { startMs: 18000, endMs: 18500, text: 'last' },
+  ]);
+});
