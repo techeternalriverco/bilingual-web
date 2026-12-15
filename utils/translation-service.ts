@@ -53,8 +53,15 @@ export function createTranslationService(deps: {
       if (misses.length > 0) {
         const texts = misses.map((m) => m.text);
         const content = await limiter.run(async () => {
-          if (request.kind === 'subtitle' && (await deps.getSettings()).targetLanguage === 'en')
-            return;
+          if (request.kind === 'subtitle') {
+            const current = await deps.getSettings();
+            if (
+              !hasApiKey(current) ||
+              current.apiKey !== settings.apiKey ||
+              current.targetLanguage === 'en'
+            )
+              return;
+          }
           return chatCompletion({
             apiKey: settings.apiKey,
             model: settings.model,

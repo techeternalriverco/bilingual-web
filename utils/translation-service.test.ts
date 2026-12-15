@@ -366,7 +366,11 @@ describe('translation service', () => {
       await Promise.allSettled(pages);
     });
 
-    it('skips queued subtitles without caching when the target becomes English', async () => {
+    it.each([
+      ['the target becomes English', { targetLanguage: 'en' }],
+      ['the key is removed', { apiKey: '' }],
+      ['the key is replaced', { apiKey: 'replacement' }],
+    ] as const)('skips queued subtitles without caching when %s', async (_, change) => {
       const current = { ...settings };
       const shared = service(current);
       stubFetch('["cached A","cached B"]');
@@ -377,13 +381,13 @@ describe('translation service', () => {
       const cue = { ...batch('b', 5), kind: 'subtitle' as const };
       const queued = shared.translate(cue);
       await shared.translate(subtitle);
-      current.targetLanguage = 'en';
+      Object.assign(current, change);
       fetchMock.mockImplementation(async () => completion('["stale"]'));
       for (const resolve of settle) resolve(completion('["page"]'));
       await Promise.all(pages);
       await queued;
       expect(fetchMock).toHaveBeenCalledTimes(4);
-      current.targetLanguage = 'zh-TW';
+      Object.assign(current, settings);
       stubFetch('["fresh"]');
       expect(await shared.translate(cue)).toEqual({ b5: 'fresh' });
     });

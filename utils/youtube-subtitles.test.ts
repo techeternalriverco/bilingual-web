@@ -26,6 +26,7 @@ import {
   installFakeIntersectionObserver,
   intersect,
 } from './testing/fake-intersection-observer';
+import { visibleCueText } from './testing/visible-cues';
 import type { TranslateRequest } from './translation-service';
 import { startPlayerBridge } from './youtube-player';
 import { startSubtitles } from './youtube-subtitles';
@@ -46,19 +47,7 @@ const captions = vi.fn();
 const button = () =>
   document.querySelector<HTMLButtonElement>('button[aria-label="Bilingual subtitles"]')!;
 const overlay = () => document.querySelector('[data-bw-subtitles]')?.shadowRoot;
-function visibleCues() {
-  const root = overlay()!;
-  expect(root.host).toBeVisible();
-  const nodes = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  let text = '';
-  while (nodes.nextNode()) {
-    const parent = nodes.currentNode.parentElement;
-    if (parent?.closest('style,[role=status]')) continue;
-    if (parent) expect(parent).toBeVisible();
-    text += nodes.currentNode.textContent;
-  }
-  return text;
-}
+const visibleCues = () => visibleCueText(overlay()!);
 const controls =
   '<div class="ytp-right-controls"><button class="ytp-subtitles-button"></button></div>';
 beforeEach(async () => {

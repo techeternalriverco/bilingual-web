@@ -672,32 +672,46 @@ it('does not stack MAIN hooks when a second injection lands in the same document
   }
 });
 
-it('restores partial hooks and allows another bridge after XHR setup fails', async () => {
-  const originalFetch = window.fetch;
-  const originalPush = history.pushState;
-  const originalReplace = history.replaceState;
-  const xhr = XMLHttpRequest.prototype;
-  const descriptor = Object.getOwnPropertyDescriptor(xhr, 'open')!;
-  Object.defineProperty(xhr, 'open', {
-    configurable: true,
-    get: () => descriptor.value,
-    set: () => {
-      throw new Error('blocked');
-    },
-  });
-  const failed = new AbortController();
-  try {
-    expect(() => startPlayerBridge(failed)).not.toThrow();
-  } finally {
-    Object.defineProperty(xhr, 'open', descriptor);
-  }
-  expect(window.fetch).toBe(originalFetch);
-  expect(history.pushState).toBe(originalPush);
-  expect(history.replaceState).toBe(originalReplace);
-  setupPlayer([manual]);
-  const controller = createCaptionController(lifetime.signal);
-  await fetch(url);
-  await vi.waitFor(async () =>
-    expect(await controller.getCaptionState()).toMatchObject({ hasBufferedPayload: true }),
-  );
-});
+it.each([
+  ['open', 'throws'],
+  ['open', 'ignores writes'],
+  ['fetch', 'ignores writes'],
+  ['pushState', 'ignores writes'],
+  ['replaceState', 'ignores writes'],
+] as const)(
+  'restores partial hooks and allows another bridge when %s setup %s',
+  async (name, mode) => {
+    const originalFetch = window.fetch;
+    const originalPush = history.pushState;
+    const originalReplace = history.replaceState;
+    const originalOpen = XMLHttpRequest.prototype.open;
+    const target = name === 'open' ? XMLHttpRequest.prototype : name === 'fetch' ? window : history;
+    const descriptor = Object.getOwnPropertyDescriptor(target, name);
+    const original = Reflect.get(target, name);
+    Object.defineProperty(target, name, {
+      configurable: true,
+      get: () => original,
+      set: () => {
+        if (mode === 'throws') throw new Error('blocked');
+      },
+    });
+    const failed = new AbortController();
+    lifetime.signal.addEventListener('abort', () => failed.abort());
+    try {
+      expect(() => startPlayerBridge(failed)).not.toThrow();
+    } finally {
+      if (descriptor) Object.defineProperty(target, name, descriptor);
+      else Reflect.deleteProperty(target, name);
+    }
+    expect(window.fetch).toBe(originalFetch);
+    expect(history.pushState).toBe(originalPush);
+    expect(history.replaceState).toBe(originalReplace);
+    expect(XMLHttpRequest.prototype.open).toBe(originalOpen);
+    setupPlayer([manual]);
+    const controller = createCaptionController(lifetime.signal);
+    await fetch(url);
+    await vi.waitFor(async () =>
+      expect(await controller.getCaptionState()).toMatchObject({ hasBufferedPayload: true }),
+    );
+  },
+);

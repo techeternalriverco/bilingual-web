@@ -1,4 +1,5 @@
 import { afterEach, expect, it } from 'vitest';
+import { visibleCueText } from './testing/visible-cues';
 import { mountSubtitleOverlay } from './youtube-overlay';
 
 afterEach(() => document.body.replaceChildren());
@@ -14,33 +15,33 @@ function setup() {
   const overlay = mountSubtitleOverlay(
     player,
     video,
-    [{ startMs: 0, endMs: 1000, text: '<b>Hello</b>' }],
+    [
+      { startMs: 0, endMs: 1000, text: '<b>Hello</b>' },
+      { startMs: 3000, endMs: 4000, text: 'Next cue' },
+    ],
     'bilingual',
   );
   const host = player.querySelector<HTMLElement>('[data-bw-subtitles]')!;
-  const box = host.shadowRoot!.querySelector('div')!;
-  return { player, video, native, overlay, host, box };
+  const visible = () => visibleCueText(host.shadowRoot!);
+  return { player, video, native, overlay, host, visible };
 }
 
 it('shows safe English above translations and follows playback and mode immediately', () => {
-  const { overlay, video, box, host } = setup();
-  expect(box.textContent).toBe('<b>Hello</b>');
+  const { overlay, video, visible, host } = setup();
+  expect(visible()).toBe('<b>Hello</b>');
   overlay.setMode('translationOnly');
-  expect(box.textContent).toBe('<b>Hello</b>');
+  expect(visible()).toBe('<b>Hello</b>');
   overlay.setTranslations({ '0': '<i>你好</i>' });
-  expect(box.textContent).toBe('<i>你好</i>');
+  expect(visible()).toBe('<i>你好</i>');
   overlay.setMode('bilingual');
-  expect([...box.children].map((line) => line.textContent)).toEqual([
-    '<b>Hello</b>',
-    '<i>你好</i>',
-  ]);
-  expect(box.querySelector('b,i')).toBeNull();
+  expect(visible()).toBe('<b>Hello</b><i>你好</i>');
+  expect(host.shadowRoot!.querySelector('b,i')).toBeNull();
   video.currentTime = 1;
   video.dispatchEvent(new Event('timeupdate'));
-  expect(box.hidden).toBe(true);
+  expect(visible()).toBe('');
   video.currentTime = 0;
   video.dispatchEvent(new Event('seeked'));
-  expect(box.hidden).toBe(false);
+  expect(visible()).toBe('<b>Hello</b><i>你好</i>');
   overlay.stop();
   expect(host.isConnected).toBe(false);
 });
@@ -58,25 +59,34 @@ it('hides existing and future native captions only while mounted', () => {
 });
 
 it('keeps English readable when a translation is blank', () => {
-  const { box, overlay } = setup();
+  const { visible, overlay } = setup();
   overlay.setMode('translationOnly');
   overlay.setTranslations({ 0: '  ' });
-  expect(box.textContent).toBe('<b>Hello</b>');
+  expect(visible()).toBe('<b>Hello</b>');
   overlay.stop();
 });
 
-it('restores native captions during ads and redraws at the new playback time', async () => {
-  const { player, video, native, overlay, host } = setup();
-  player.classList.add('ad-showing');
-  await Promise.resolve();
-  expect(getComputedStyle(native).visibility).toBe('visible');
-  video.currentTime = 2;
-  player.classList.remove('ad-showing');
-  await Promise.resolve();
-  expect(host.shadowRoot!.textContent).not.toContain('<b>Hello</b>');
-  expect(getComputedStyle(native).visibility).toBe('hidden');
-  overlay.stop();
-});
+it.each([
+  [2, ''],
+  [3, 'Next cue'],
+] as const)(
+  'restores native captions during ads and redraws at %i seconds',
+  async (time, expected) => {
+    const { player, video, native, overlay, visible } = setup();
+    player.classList.add('ad-showing');
+    await Promise.resolve();
+    expect(getComputedStyle(native).visibility).toBe('visible');
+    video.currentTime = time;
+    player.classList.remove('ad-showing');
+    await Promise.resolve();
+    expect(visible()).toBe(expected);
+    video.currentTime = 3;
+    video.dispatchEvent(new Event('timeupdate'));
+    expect(visible()).toBe('Next cue');
+    expect(getComputedStyle(native).visibility).toBe('hidden');
+    overlay.stop();
+  },
+);
 
 it('reports HTTP failures in a polite status', () => {
   const { host, overlay } = setup();

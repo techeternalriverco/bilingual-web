@@ -115,6 +115,7 @@ export function interceptCaptions(
     } catch {}
   });
   window.fetch = observe;
+  if (window.fetch !== observe) throw new Error('Fetch hook not installed');
   const prototype = XMLHttpRequest.prototype;
   const open = prototype.open;
   const listeners = new WeakMap<XMLHttpRequest, () => void>();
@@ -185,6 +186,7 @@ export function interceptCaptions(
     } catch {}
   });
   prototype.open = observeOpen;
+  if (prototype.open !== observeOpen) throw new Error('XHR hook not installed');
   return {
     current,
     hasPayload: () => entries.size > 0,

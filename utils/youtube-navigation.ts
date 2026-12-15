@@ -48,5 +48,6 @@ export function relayHistory(signal: AbortSignal) {
       } catch {}
     });
     history[name] = wrapped;
+    if (history[name] !== wrapped) throw new Error('History hook not installed');
   }
 }
