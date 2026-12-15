@@ -1,4 +1,4 @@
-Status: in_progress
+Status: completed
 # 03: Mount YouTube player subtitle toggle and watch-page lifecycle
 
 **What to build:** A plain-TypeScript bilingual subtitles toggle button in `.ytp-right-controls` next to YouTube's native CC button on top-frame `https://www.youtube.com/watch?v=<videoId>` pages—wired end-to-end with the shared caption bridge, lookahead scheduler, and Shadow DOM overlay—with English labels/tooltips defined in `utils/messages.ts`, default OFF state, explicit `siteRules` carve-out, API key gate opening the options page without sending requests, live settings updates through the background page-settings channel, and full reset/cleanup on same-tab SPA navigation or content script invalidation.
