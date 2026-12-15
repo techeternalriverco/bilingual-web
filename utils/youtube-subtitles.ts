@@ -3,6 +3,7 @@ import {
   requestOpenOptionsPage,
   requestPageSettings,
   requestTranslation,
+  requestYouTubeBridge,
   watchPageSettings,
 } from './messaging';
 import type { PageSettings } from './settings-values';
@@ -102,12 +103,21 @@ export function startSubtitles(signal: AbortSignal) {
     playback = { player, video };
     enabled = true;
     update(enabled, settings.hasApiKey);
-    const result = await bridge.requestEnglishCaptions();
+    const current = () =>
+      version === generation &&
+      !signal.aborted &&
+      watchPlayer() === player &&
+      media(player) === video;
+    const result = await bridge.requestEnglishCaptions(
+      async () => current() && (await requestYouTubeBridge()) && current(),
+    );
     if (version !== generation) return;
     const cues = result.cues?.filter((cue) => cue.endMs > cue.startMs);
     if (result.videoId !== videoId()) return stop();
     if (result.reason === 'no-english-track' || (result.status === 'ready' && !cues?.length))
       return showNotice(player, messages.subtitleNoEnglishCaptions);
+    if (result.reason === 'timeout' || result.reason === 'player-unavailable')
+      return showNotice(player, messages.subtitleReloadTab);
     if (!cues?.length) return stop();
     overlay = mountSubtitleOverlay(player, video, cues, settings.displayMode);
     const title = document.title.replace(/\s*-\s*YouTube\s*$/i, '').trim();

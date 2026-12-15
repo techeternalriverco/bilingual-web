@@ -12,6 +12,52 @@ beforeEach(() => {
 });
 
 describe('background startup', () => {
+  it('injects one MAIN bridge per concurrent top-frame YouTube tab and rejects other senders', async () => {
+    const pending = Promise.withResolvers<never[]>();
+    const inject = vi
+      .spyOn(browser.scripting, 'executeScript')
+      .mockImplementation(async () => pending.promise);
+    background.main();
+    await fakeBrowser.windows.create({ focused: true });
+    const tab = await fakeBrowser.tabs.create({ url: 'https://www.youtube.com/watch?v=A' });
+    type Sender = Parameters<typeof fakeBrowser.runtime.onMessage.trigger>[1];
+    const sender: Sender = {
+      tab,
+      frameId: 0,
+      url: 'https://www.youtube.com/watch?v=A',
+      documentLifecycle: 'active',
+    };
+    const reply = vi.fn();
+    const request = (changes: Partial<typeof sender> = {}) =>
+      fakeBrowser.runtime.onMessage.trigger(
+        { type: 'injectYouTubeBridge' },
+        { ...sender, ...changes },
+        reply,
+      );
+    for (const changes of [
+      { frameId: 2 },
+      { url: 'https://www.youtube.com.evil.test' },
+      { url: 'invalid' },
+      { documentLifecycle: 'cached' as const },
+      { tab: undefined },
+    ])
+      await request(changes);
+    expect(inject).not.toHaveBeenCalled();
+    expect(reply.mock.calls).toEqual(Array(5).fill([false]));
+    reply.mockClear();
+    await request();
+    await request();
+    expect(inject).toHaveBeenCalledExactlyOnceWith({
+      world: 'MAIN',
+      target: { tabId: tab.id, frameIds: [0] },
+      files: ['content-scripts/youtube.js'],
+    });
+    pending.resolve([]);
+    await vi.waitFor(() => expect(reply.mock.calls).toEqual([[true], [true]]));
+    inject.mockRejectedValueOnce(new Error('denied'));
+    await request();
+    await vi.waitFor(() => expect(reply).toHaveBeenLastCalledWith(false));
+  });
   it('persists a page-originated position and pushes it to every tab without changing other settings', async () => {
     await saveSettings({ apiKey: 'sk-or-secret', targetLanguage: 'de' });
     await fakeBrowser.windows.create({ focused: true });

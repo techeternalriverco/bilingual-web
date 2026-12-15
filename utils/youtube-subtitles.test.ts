@@ -644,3 +644,75 @@ it('keeps English on failure and isolates Retry from video playback', async () =
   expect(calls()).toHaveLength(2);
   expect(status()).toBeNull();
 });
+
+it('recovers a missing MAIN bridge once before triggering English captions', async () => {
+  lifetime.abort();
+  const session = startSubtitles(ctx.signal)!;
+  await push({ model: 'changed' });
+  lifetime = new AbortController();
+  runtime.mockImplementationOnce(async () => {
+    startPlayerBridge(lifetime);
+    return true;
+  });
+  await session.toggle();
+  expect(runtime).toHaveBeenCalledWith({ type: 'injectYouTubeBridge' });
+  expect(captions).toHaveBeenCalledOnce();
+  await vi.waitFor(() => expect(overlay()?.textContent).toBe('Hello你好'));
+});
+
+it('shows reload instead of reinjecting a live but unavailable player', async () => {
+  Reflect.deleteProperty(document.getElementById('movie_player')!, 'getOption');
+  const session = startSubtitles(ctx.signal)!;
+  await session.toggle();
+  expectNotice('Reload this YouTube tab to enable bilingual subtitles.');
+  expect(runtime).not.toHaveBeenCalledWith({ type: 'injectYouTubeBridge' });
+  expect(calls()).toHaveLength(0);
+});
+
+it.each(['reject', 'missing after injection', 'toggle off'])(
+  'settles bridge recovery safely: %s',
+  async (scenario) => {
+    lifetime.abort();
+    const session = startSubtitles(ctx.signal)!;
+    await push({ model: 'changed' });
+    const injection = Promise.withResolvers<boolean>();
+    runtime.mockImplementationOnce(async () => injection.promise);
+    vi.useFakeTimers();
+    try {
+      const activation = session.toggle();
+      await vi.advanceTimersByTimeAsync(1000);
+      if (scenario === 'toggle off') await session.toggle();
+      if (scenario === 'reject') injection.reject(new Error('invalidated'));
+      else injection.resolve(true);
+      await vi.advanceTimersByTimeAsync(1000);
+      await activation;
+      expect(
+        runtime.mock.calls.filter(
+          ([m]) => (m as unknown as { type: string }).type === 'injectYouTubeBridge',
+        ),
+      ).toHaveLength(1);
+      if (scenario === 'toggle off') expect(notice()).toBeNull();
+      else expectNotice(messages.subtitleReloadTab);
+      expect(calls()).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
+
+it('does not inject again when a confirmed bridge times out waiting for captions', async () => {
+  Object.assign(document.getElementById('movie_player')!, { setOption: () => {} });
+  const session = startSubtitles(ctx.signal)!;
+  await push({ model: 'changed' });
+  vi.useFakeTimers();
+  try {
+    const activation = session.toggle();
+    await vi.advanceTimersByTimeAsync(5500);
+    await activation;
+    expectNotice(messages.subtitleReloadTab);
+    expect(runtime).not.toHaveBeenCalledWith({ type: 'injectYouTubeBridge' });
+    expect(calls()).toHaveLength(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});

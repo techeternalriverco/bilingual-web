@@ -5,6 +5,7 @@ import {
   listenForPageSettings,
   listenForSaveFloatingButtonTop,
   listenForTranslateRequests,
+  listenForYouTubeBridge,
   toggleActiveTab,
 } from '@/utils/messaging';
 import { getSettings, saveSettings, watchSettings } from '@/utils/settings';
@@ -18,6 +19,7 @@ export default defineBackground(() => {
     .catch((error: unknown) => {
       console.error('Failed to restrict local storage access', error);
     });
+  listenForYouTubeBridge();
   listenForOpenOptionsPage();
   listenForPageSettings({ getSettings, watchSettings });
   listenForSaveFloatingButtonTop({ saveSettings });

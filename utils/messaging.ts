@@ -36,6 +36,52 @@ export interface PageStatus {
   siteRule: SiteRuleChoice;
 }
 
+export async function requestYouTubeBridge(): Promise<boolean> {
+  try {
+    return (await browser.runtime.sendMessage({ type: 'injectYouTubeBridge' })) === true;
+  } catch {
+    return false;
+  }
+}
+
+export function listenForYouTubeBridge() {
+  const pending = new Map<number, Promise<boolean>>();
+  async function inject(tabId: number) {
+    try {
+      await browser.scripting.executeScript({
+        target: { tabId, frameIds: [0] },
+        world: 'MAIN',
+        files: ['content-scripts/youtube.js' as ScriptPublicPath],
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  browser.runtime.onMessage.addListener((message, sender, respond) => {
+    if (message?.type !== 'injectYouTubeBridge') return;
+    const tabId = sender?.tab?.id;
+    if (
+      tabId === undefined ||
+      sender.frameId !== 0 ||
+      (sender.documentLifecycle !== undefined && sender.documentLifecycle !== 'active') ||
+      !sender.url ||
+      !URL.canParse(sender.url) ||
+      new URL(sender.url).origin !== 'https://www.youtube.com'
+    ) {
+      respond(false);
+      return;
+    }
+    let task = pending.get(tabId);
+    if (!task) {
+      task = inject(tabId).finally(() => pending.delete(tabId));
+      pending.set(tabId, task);
+    }
+    void task.then(respond);
+    return true;
+  });
+}
+
 export function listenForOpenOptionsPage(): void {
   browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (message?.type !== 'openOptionsPage') return;
