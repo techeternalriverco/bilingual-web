@@ -13,6 +13,7 @@ export function mountSubtitleOverlay(
   host.dataset.bwSubtitles = '';
   host.style.cssText = 'pointer-events:none; position:absolute; inset:0; z-index: 50;';
   const box = document.createElement('div');
+  box.className = 'notranslate';
   box.style.cssText =
     'position:absolute; bottom:12%; left:50%; transform:translateX(-50%); width:max-content; max-width:90%; text-align:center; background:rgba(0,0,0,.75); color:white; padding:.15em .4em; line-height:1.3; overflow-wrap:anywhere;';
   host.attachShadow({ mode: 'open' }).append(box);

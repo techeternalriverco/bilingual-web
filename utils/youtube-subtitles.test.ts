@@ -2,8 +2,15 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { browser } from 'wxt/browser';
 import { ContentScriptContext } from 'wxt/utils/content-script-context';
 import content from '@/entrypoints/content';
+import { messages } from './messages';
+import { createPageDisplay } from './page-display';
+import { collectParagraphs, EXCLUDED_SELECTOR, paragraphAt } from './paragraph-collector';
 import { DEFAULT_SETTINGS, type PageSettings, toPageSettings } from './settings-values';
-import { installFakeIntersectionObserver } from './testing/fake-intersection-observer';
+import {
+  currentObserver,
+  installFakeIntersectionObserver,
+  intersect,
+} from './testing/fake-intersection-observer';
 import type { TranslateRequest } from './translation-service';
 
 let ctx: ContentScriptContext;
@@ -54,7 +61,10 @@ beforeEach(() => {
     if (type === 'openOptionsPage') return options();
     if (type === 'translateBatch') {
       calls.push(request);
-      return { ok: true, translations: { 0: '你好' } };
+      return {
+        ok: true,
+        translations: Object.fromEntries(request.paragraphs.map(({ id }) => [id, '你好'])),
+      };
     }
     return send(message);
   });
@@ -194,3 +204,85 @@ it('does not auto-enable on always, rolls back empty and unavailable captures, a
   expect(overlay()).toBeUndefined();
   expect(calls.filter((c) => c.kind === 'subtitle')).toHaveLength(0);
 });
+
+it('keeps the player UI out of page collection, hover and translation-only restore', async () => {
+  content.main(ctx);
+  button().click();
+  await vi.waitFor(() => expect(overlay()).toBeTruthy());
+  const toggle = button();
+  const host = document.querySelector('[data-bw-subtitles]')!;
+  const controls = toggle.parentElement!;
+  controls.prepend('Page text');
+  toggle.insertAdjacentHTML('beforeend', '<span>Button text</span>');
+  host.insertAdjacentHTML('beforeend', '<p>Overlay text</p>');
+  expect(collectParagraphs(document.body).map((item) => item.text)).toEqual(['Page text']);
+  for (const element of [
+    toggle,
+    toggle.lastElementChild!,
+    host,
+    host.lastElementChild!,
+    overlay()!.firstElementChild!,
+  ]) {
+    expect(paragraphAt(element)).toBeUndefined();
+  }
+  expect(() => document.querySelector(`:not(${EXCLUDED_SELECTOR})`)).not.toThrow();
+  const display = createPageDisplay(document);
+  display.start({ mode: 'translationOnly', style: 'none' });
+  display.markTranslated(controls);
+  expect(getComputedStyle(toggle).display).not.toBe('none');
+  display.clear();
+  expect(button()).toBe(toggle);
+  expect(overlay()?.textContent).toBe('Hello你好');
+});
+
+it('defines all English player strings in the message catalog', () => {
+  expect(messages).toMatchObject({
+    subtitleLabel: 'Bilingual subtitles',
+    subtitleOn: 'Turn on bilingual subtitles',
+    subtitleOff: 'Turn off bilingual subtitles',
+    noApiKeyPrompt: 'Set your OpenRouter API key to start translating.',
+  });
+});
+
+it.each(['popup and Alt+A channel', 'floating button'])(
+  'translates and restores page text via the %s without touching subtitles',
+  async (source) => {
+    const roots = vi.spyOn(Element.prototype, 'attachShadow');
+    settings = { ...settings, siteRules: {}, floatingButtonEnabled: true };
+    vi.spyOn(browser.i18n, 'detectLanguage').mockImplementation(async () => ({
+      isReliable: true,
+      languages: [{ language: 'en', percentage: 100 }],
+    }));
+    document.body.insertAdjacentHTML('afterbegin', '<p>Only page text.</p>');
+    content.main(ctx);
+    const toggle = button();
+    toggle.click();
+    await vi.waitFor(() => expect(overlay()?.textContent).toBe('Hello你好'));
+    const box = overlay();
+    toggle.insertAdjacentHTML('beforeend', '<span>Not page text.</span>');
+    const floating = roots.mock.results
+      .map((result) => result.value as ShadowRoot)
+      .find((root) => root.host.matches('bilingual-web-floating-button'))
+      ?.querySelector('button');
+    expect(floating).toBeTruthy();
+    async function togglePage() {
+      if (source === 'floating button') floating!.click();
+      else await browser.runtime.sendMessage({ type: 'togglePage' });
+    }
+    await togglePage();
+    await vi.waitFor(() => expect(currentObserver()).toBeDefined());
+    intersect(...currentObserver()!.observed);
+    await vi.waitFor(() => expect(document.querySelector('p')?.textContent).toContain('你好'));
+    expect(calls.flatMap((request) => request.paragraphs.map((p) => p.text))).toEqual([
+      'Hello',
+      'Only page text.',
+    ]);
+    await togglePage();
+    await vi.waitFor(() =>
+      expect(document.querySelector('p')?.textContent).toBe('Only page text.'),
+    );
+    expect(button()).toBe(toggle);
+    expect(overlay()).toBe(box);
+    expect(overlay()?.textContent).toBe('Hello你好');
+  },
+);
