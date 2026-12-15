@@ -102,10 +102,13 @@ export function interceptCaptions(
   const prototype = XMLHttpRequest.prototype;
   const open = prototype.open;
   const listeners = new WeakMap<XMLHttpRequest, () => void>();
+  const lastOpen = new WeakMap<XMLHttpRequest, symbol>();
   const observeOpen = new Proxy(open, {
     apply(target, xhr: XMLHttpRequest, args) {
+      const previous = lastOpen.get(xhr);
       const result = Reflect.apply(target, xhr, args);
-      if (signal.aborted) return result;
+      if (signal.aborted || lastOpen.get(xhr) !== previous) return result;
+      lastOpen.set(xhr, Symbol());
       try {
         listeners.get(xhr)?.();
         const request = captionRequest(args[1], current(), generation);

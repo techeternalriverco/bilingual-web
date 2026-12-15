@@ -479,3 +479,59 @@ it('reuses buffered response tracks if the optional live track lookup throws', a
   Object.assign(player, { getPlayerResponse: undefined });
   expect(await controller.requestEnglishCaptions()).toMatchObject({ reason: 'player-unavailable' });
 });
+
+it.each([true, false])(
+  'observes only the successful reentrant XHR open (translated: %s)',
+  (translated) => {
+    class ReopeningXHR extends CaptionXHR {
+      override open(_method: string, _url: string) {
+        if (this.readyState === 1) return;
+        this.readyState = 1;
+        this.dispatchEvent(new Event('readystatechange'));
+      }
+    }
+    vi.stubGlobal('XMLHttpRequest', ReopeningXHR);
+    const buffer = interceptCaptions(lifetime.signal);
+    const xhr = new ReopeningXHR();
+    const french = `${url}&tlang=fr`;
+    xhr.addEventListener('readystatechange', () => xhr.open('GET', translated ? french : url), {
+      once: true,
+    });
+    xhr.open('GET', translated ? url : french);
+    xhr.response = JSON.stringify(payload);
+    xhr.readyState = 4;
+    xhr.dispatchEvent(new Event('readystatechange'));
+    xhr.dispatchEvent(new Event('load'));
+    expect(buffer.get(manual)).toEqual(translated ? undefined : payload);
+  },
+);
+
+it.each(['getPlayerResponse', 'getVideoData'])(
+  'uses remaining metadata after %s throws, but rejects a conflicting ID',
+  async (failed) => {
+    const player = setupPlayer([manual]);
+    let id = 'A';
+    Object.assign(player, {
+      getVideoData: () => ({ video_id: id }),
+      getPlayerResponse: () => ({
+        videoDetails: { videoId: id },
+        captions: { playerCaptionsTracklistRenderer: { captionTracks: [manual] } },
+      }),
+      getOption: () => [manual],
+      [failed]: () => {
+        throw new Error('metadata unavailable');
+      },
+    });
+    const controller = createCaptionController(lifetime.signal);
+    await fetch(url);
+    await vi.waitFor(async () =>
+      expect((await controller.getCaptionState()).hasBufferedPayload).toBe(true),
+    );
+    expect(await controller.requestEnglishCaptions()).toEqual(ready);
+    id = 'B';
+    expect(await controller.requestEnglishCaptions()).toMatchObject({
+      reason: 'player-unavailable',
+    });
+    expect(player.setOption).not.toHaveBeenCalled();
+  },
+);

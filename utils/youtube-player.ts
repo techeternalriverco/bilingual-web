@@ -14,6 +14,14 @@ interface Player extends HTMLElement {
   };
 }
 
+function readMetadata<T>(read: () => T): T | undefined {
+  try {
+    return read();
+  } catch {
+    return undefined;
+  }
+}
+
 export function startPlayerBridge(lifetime: AbortController) {
   const { signal } = lifetime;
   const waiting = new Map<string, { check: () => void; timer: ReturnType<typeof setTimeout> }>();
@@ -48,8 +56,8 @@ export function startPlayerBridge(lifetime: AbortController) {
       if (action !== 'requestEnglishCaptions') return;
       const player = document.getElementById('movie_player') as Player | null;
       try {
-        const response = player?.getPlayerResponse?.();
-        const current = player?.getVideoData?.()?.video_id;
+        const response = readMetadata(() => player?.getPlayerResponse?.());
+        const current = readMetadata(() => player?.getVideoData?.()?.video_id);
         const responseId = response?.videoDetails?.videoId;
         if (!player || (current && current !== id) || (responseId && responseId !== id))
           return reply({ reason: 'player-unavailable' });
