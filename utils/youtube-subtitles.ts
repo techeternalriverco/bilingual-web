@@ -99,7 +99,8 @@ export function startSubtitles(signal: AbortSignal) {
     if (!settings.hasApiKey) return requestOpenOptionsPage().catch(() => {});
     if (settings.targetLanguage === 'en')
       return showNotice(player, messages.subtitleTargetAlreadyEnglish);
-    if (!video || !player.contains(button)) return;
+    if (!player.contains(button)) return;
+    if (!video) return showNotice(player, messages.subtitleReloadTab);
     playback = { player, video };
     enabled = true;
     update(enabled, settings.hasApiKey);

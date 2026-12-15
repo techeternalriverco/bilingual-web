@@ -34,6 +34,8 @@ export function createTranslationService(deps: {
     async translate(request) {
       const settings = await deps.getSettings();
       if (!hasApiKey(settings)) throw new TranslationFailure({ type: 'invalidKey' });
+      if (request.kind === 'subtitle' && settings.targetLanguage === 'en')
+        return Object.fromEntries(request.paragraphs.map(({ id }) => [id, '']));
       const keys = await Promise.all(
         request.paragraphs.map((p) =>
           translationCacheKey(p.text, settings.model, settings.targetLanguage, request.kind),

@@ -19,7 +19,7 @@ function setup() {
   );
   const host = player.querySelector<HTMLElement>('[data-bw-subtitles]')!;
   const box = host.shadowRoot!.querySelector('div')!;
-  return { player, video, native, overlay, host, box, container: box.parentElement! };
+  return { player, video, native, overlay, host, box };
 }
 
 it('shows safe English above translations and follows playback and mode immediately', () => {
@@ -77,18 +77,6 @@ it('hides only main captions during ads and restores at the new playback time', 
   expect(host.hidden).toBe(false);
   expect(box.hidden).toBe(true);
   expect(getComputedStyle(native).visibility).toBe('hidden');
-  overlay.stop();
-});
-
-it('lifts above visible controls and settles when they hide', async () => {
-  const { player, container: box, overlay } = setup();
-  expect(parseFloat(box.style.bottom)).toBeGreaterThanOrEqual(80);
-  player.classList.add('ytp-autohide');
-  await Promise.resolve();
-  expect(box.style.bottom).toBe('12px');
-  player.classList.remove('ytp-autohide');
-  await Promise.resolve();
-  expect(box.style.bottom).toBe('88px');
   overlay.stop();
 });
 

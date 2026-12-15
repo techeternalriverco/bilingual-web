@@ -655,3 +655,19 @@ it('does not let a superseded listener capture a translated send inside open', (
   xhr.open('GET', `${url}&tlang=fr`);
   expect(buffer.hasPayload()).toBe(false);
 });
+
+it('does not stack MAIN hooks when a second injection lands in the same document', async () => {
+  const original = window.fetch;
+  const owner = new AbortController();
+  setupPlayer([manual]);
+  createCaptionController(owner.signal);
+  const extra = new AbortController();
+  try {
+    startPlayerBridge(extra);
+    owner.abort();
+    await Promise.resolve();
+    expect(window.fetch).toBe(original);
+  } finally {
+    extra.abort();
+  }
+});

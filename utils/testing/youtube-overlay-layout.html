@@ -14,7 +14,7 @@
   <output>Loading components</output>
   <script type="module">
     import { mountSubtitleButton } from '../youtube-subtitle-button.ts';
-    import { mountSubtitleOverlay } from '../youtube-overlay.ts';
+    import { mountSubtitleOverlay, mountSubtitleNotice } from '../youtube-overlay.ts';
 
     const player = document.querySelector('.html5-video-player');
     const video = player.querySelector('video');
@@ -23,14 +23,36 @@
     let overlay;
     let bubbled = false;
     let sizes;
+    let retried = false;
+    async function checkClearance(findTarget) {
+      async function clearance(hidden) {
+        player.classList.toggle('ytp-autohide', hidden);
+        await new Promise(requestAnimationFrame);
+        const target = findTarget();
+        const root = (target.startContainer ?? target).getRootNode();
+        await Promise.all(root.getAnimations().map(animation => animation.finished));
+        const rect = target.getBoundingClientRect();
+        if (!rect.height) throw new Error('Missing visible text');
+        return player.getBoundingClientRect().bottom - rect.bottom;
+      }
+      const raised = await clearance(false);
+      const resting = await clearance(true);
+      const restored = await clearance(false);
+      if (!(raised >= 80 && resting >= 0 && resting < 40 && Math.abs(restored - raised) < 1)) {
+        throw new Error('Invalid clearances: ' + [raised, resting, restored]);
+      }
+    }
+    const notice = mountSubtitleNotice(player, 'Feedback');
+    await checkClearance(() => notice.host.shadowRoot.querySelector('[role=status]'));
+    notice.stop();
     player.addEventListener('click', () => { bubbled = true; });
 
-    const control = mountSubtitleButton(new AbortController().signal, () => {
+    const control = mountSubtitleButton(new AbortController().signal, async () => {
       if (overlay) {
         overlay.stop();
         overlay = undefined;
         control.update(false, true);
-        if (bubbled || !sizes || control.button.getAttribute('aria-pressed') !== 'false') {
+        if (bubbled || !retried || !sizes || control.button.getAttribute('aria-pressed') !== 'false') {
           throw new Error('Invalid toggle or unexpected player click');
         }
         output.textContent = 'PASS: trusted activation, click isolation, video hit test, ' + sizes;
@@ -43,11 +65,22 @@
         'bilingual',
       );
       control.update(true, true);
-      const line = overlay.host.shadowRoot.querySelector('div > div');
+      function visibleCue() {
+        const text = document.createTreeWalker(overlay.host.shadowRoot, NodeFilter.SHOW_TEXT);
+        while (text.nextNode()) {
+          if (text.currentNode.data !== 'English') continue;
+          const range = document.createRange();
+          range.selectNodeContents(text.currentNode);
+          return range;
+        }
+        throw new Error('Missing English cue');
+      }
+      await checkClearance(visibleCue);
+      const line = visibleCue();
       function measure(width) {
         player.style.width = width + 'px';
         if (!line.getBoundingClientRect().height) throw new Error('Missing visible cue');
-        return parseFloat(getComputedStyle(line).fontSize);
+        return parseFloat(getComputedStyle(line.startContainer.parentElement).fontSize);
       }
       const compact = measure(400);
       const wide = measure(1200);
@@ -59,7 +92,15 @@
       }
       if (control.button.getAttribute('aria-pressed') !== 'true') throw new Error('Toggle stayed off');
       sizes = `${compact}px → ${wide}px → ${restored}px`;
-      output.textContent = 'Press Enter on the toggle to turn subtitles off';
+      overlay.setFailure({ type: 'network' }, false, () => {
+        retried = true;
+        overlay.setFailure(undefined, false, () => {});
+        output.textContent = 'Turn off bilingual subtitles';
+      });
+      await checkClearance(() => overlay.host.shadowRoot.querySelector('[role=status]'));
+      overlay.host.shadowRoot.querySelector('button').click();
+      if (retried || bubbled) throw new Error('Scripted retry was accepted or propagated');
+      output.textContent = 'Click Retry';
     }, () => document.getElementById('movie_player'), () => overlay?.host);
     controls.replaceWith(controls.cloneNode(true));
     await new Promise(requestAnimationFrame);

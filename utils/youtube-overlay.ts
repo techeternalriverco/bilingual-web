@@ -89,7 +89,7 @@ export function mountSubtitleOverlay(
     button.disabled = busy;
     button.onclick = (event) => {
       event.stopPropagation();
-      retry();
+      if (event.isTrusted && navigator.userActivation.isActive) retry();
     };
     if (!bar.parentNode) container.append(bar);
   }

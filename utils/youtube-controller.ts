@@ -1,5 +1,5 @@
 import { type CaptionCue, parseCaptions } from './youtube-captions';
-import { inspectionEvent, isCaptionMessage, send } from './youtube-channel';
+import { inspectionEvent, isCaptionMessage, ownerEvent, send } from './youtube-channel';
 import type { Track } from './youtube-interceptor';
 import { watchVideo } from './youtube-navigation';
 
@@ -92,6 +92,7 @@ export function createCaptionController(signal: AbortSignal, onReset?: () => voi
     return { status: 'ready', videoId: id, track, cues };
   }
   if (window.top === window && location.origin === 'https://www.youtube.com') {
+    window.addEventListener(ownerEvent, (event) => event.preventDefault(), { signal });
     function disconnect() {
       reset();
       send({ kind: 'disconnect' });

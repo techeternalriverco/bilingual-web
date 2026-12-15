@@ -4,6 +4,7 @@ import { browser } from 'wxt/browser';
 import { ContentScriptContext } from 'wxt/utils/content-script-context';
 import background from '@/entrypoints/background';
 import content from '@/entrypoints/content';
+import youtube from '@/entrypoints/youtube.content';
 import { createFloatingButton } from './floating-button';
 import { chromeLanguageDetector } from './language-check';
 import { messages } from './messages';
@@ -599,11 +600,9 @@ it('stops on live English, blocks English clicks and clears feedback after five 
     expectNotice(messages.subtitleTargetAlreadyEnglish);
     expect(captions).toHaveBeenCalledOnce();
     expect(calls()).toHaveLength(1);
-    const status = notice()!.shadowRoot!.querySelector('section')!;
-    expect(status.style.bottom).toBe('88px');
-    player.classList.add('ytp-autohide');
-    await Promise.resolve();
-    expect(status.style.bottom).toBe('12px');
+    expect(notice()?.shadowRoot?.querySelector('[role=status]')?.textContent).toBe(
+      messages.subtitleTargetAlreadyEnglish,
+    );
     vi.advanceTimersByTime(4999);
     expect(notice()).not.toBeNull();
     vi.advanceTimersByTime(1);
@@ -616,9 +615,9 @@ it('stops on live English, blocks English clicks and clears feedback after five 
 
 it('keeps English on failure and isolates Retry from video playback', async () => {
   const fetchOriginal = window.fetch;
-  let fail = true;
+
   vi.spyOn(window, 'fetch').mockImplementation(async (input, init) => {
-    if (String(input).startsWith('https://openrouter.ai/') && fail)
+    if (String(input).startsWith('https://openrouter.ai/'))
       return new Response(null, { status: 429 });
     return fetchOriginal(input, init);
   });
@@ -635,14 +634,10 @@ it('keeps English on failure and isolates Retry from video playback', async () =
   host.addEventListener('click', clicked);
   const retry = status()!.querySelector('button')!;
   expect(retry.textContent).toBe('Retry');
-  fail = false;
   retry.click();
-  retry.click();
-  expect(retry.disabled).toBe(true);
   expect(clicked).not.toHaveBeenCalled();
-  await vi.waitFor(() => expect(overlay()?.textContent).toBe('你好'));
-  expect(calls()).toHaveLength(2);
-  expect(status()).toBeNull();
+  expect(calls()).toHaveLength(1);
+  expect(retry.disabled).toBe(false);
 });
 
 it('recovers a missing MAIN bridge once before triggering English captions', async () => {
@@ -651,7 +646,7 @@ it('recovers a missing MAIN bridge once before triggering English captions', asy
   await push({ model: 'changed' });
   lifetime = new AbortController();
   runtime.mockImplementationOnce(async () => {
-    startPlayerBridge(lifetime);
+    youtube.main(ctx);
     return true;
   });
   await session.toggle();
@@ -712,6 +707,60 @@ it('does not inject again when a confirmed bridge times out waiting for captions
     expectNotice(messages.subtitleReloadTab);
     expect(runtime).not.toHaveBeenCalledWith({ type: 'injectYouTubeBridge' });
     expect(calls()).toHaveLength(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('explains unavailable playback when controls arrive before video', async () => {
+  document.querySelector('video')!.remove();
+  await startSubtitles(ctx.signal)!.toggle();
+  expectNotice(messages.subtitleReloadTab);
+  expect(calls()).toHaveLength(0);
+  expect(captions).not.toHaveBeenCalled();
+});
+
+it('blocks subtitle batches while the English settings push is delayed', async () => {
+  captions.mockResolvedValueOnce({
+    events: [{ tStartMs: 200000, dDurationMs: 3000, segs: [{ utf8: 'Later' }] }],
+  });
+  const session = startSubtitles(ctx.signal)!;
+  await session.toggle();
+  expect(calls()).toHaveLength(0);
+  const pending = Promise.withResolvers<never[]>();
+  const query = vi.spyOn(browser.tabs, 'query').mockImplementation(async () => pending.promise);
+  const network = vi.spyOn(window, 'fetch');
+  await push({ targetLanguage: 'en' });
+  expect(query).toHaveBeenCalled();
+  expect(button()).toHaveAttribute('aria-pressed', 'true');
+  const video = document.querySelector('video')!;
+  video.currentTime = 200;
+  video.dispatchEvent(new Event('seeked'));
+  expect(calls()).toHaveLength(1);
+  await runtime.mock.results.at(-1)!.value;
+  expect(network).not.toHaveBeenCalled();
+  pending.resolve([]);
+});
+
+it('leaves no MAIN hooks when injection arrives after invalidation', async () => {
+  lifetime.abort();
+  const original = window.fetch;
+  const pushState = history.pushState;
+  const session = startSubtitles(ctx.signal)!;
+  await push({ model: 'changed' });
+  const pending = Promise.withResolvers<boolean>();
+  runtime.mockImplementationOnce(async () => pending.promise);
+  vi.useFakeTimers();
+  try {
+    const activation = session.toggle();
+    await vi.advanceTimersByTimeAsync(1000);
+    ctx.notifyInvalidated();
+    await vi.advanceTimersByTimeAsync(1);
+    youtube.main(ctx);
+    pending.resolve(true);
+    await activation;
+    expect(window.fetch).toBe(original);
+    expect(history.pushState).toBe(pushState);
   } finally {
     vi.useRealTimers();
   }
