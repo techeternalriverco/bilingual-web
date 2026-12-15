@@ -1,4 +1,4 @@
-Status: in_progress
+Status: completed
 # 02: Parse manual English json3 captions
 
 **What to build:** A pure manual English `json3` caption parser that converts YouTube timed-event payloads into clean, ordered, timestamped English cues while dropping empty events, normalizing line breaks and whitespace, and preserving natural cue boundaries and accurate timestamps.
