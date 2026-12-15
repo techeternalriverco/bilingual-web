@@ -61,12 +61,21 @@ export function startSubtitles(signal: AbortSignal) {
     if (signal.aborted) return;
     if (enabled) return stop();
     const version = ++generation;
-    if (!settings) await ready;
-    if (version !== generation || !settings) return;
-    if (!settings.hasApiKey) return requestOpenOptionsPage().catch(() => {});
     const player = watchPlayer();
-    const video = player && media(player);
-    if (!player?.contains(button) || !video) return;
+    if (!player?.contains(button)) return;
+    const video = media(player);
+    if (!settings) {
+      await ready;
+      if (
+        version !== generation ||
+        !settings ||
+        watchPlayer() !== player ||
+        media(player) !== video
+      )
+        return;
+    }
+    if (!settings.hasApiKey) return requestOpenOptionsPage().catch(() => {});
+    if (!video || !player.contains(button)) return;
     playback = { player, video };
     enabled = true;
     update(enabled, settings.hasApiKey);

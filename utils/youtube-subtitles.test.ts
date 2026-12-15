@@ -495,3 +495,31 @@ it('reacts to late player ID, control strip and CC classes without child inserti
   await Promise.resolve();
   expect(cc.nextElementSibling).toBe(button());
 });
+
+it.each(['video', '#movie_player'])(
+  'discards activation when %s changes during the initial settings read',
+  async (selector) => {
+    const stored = await browser.storage.local.get(null);
+    const pending = Promise.withResolvers<typeof stored>();
+    vi.spyOn(browser.storage.local, 'get').mockImplementationOnce(() => pending.promise);
+    const session = startSubtitles(ctx.signal)!;
+    const activation = session.toggle();
+    const original = document.querySelector(selector)!;
+    const replacement = original.cloneNode(true) as HTMLElement;
+    if (selector === '#movie_player') {
+      Object.assign(replacement, original);
+      replacement.querySelector('video')!.replaceWith(original.querySelector('video')!);
+    }
+    original.replaceWith(replacement);
+    await Promise.resolve();
+    pending.resolve(stored);
+    await activation;
+    expect(button()).toHaveAttribute('aria-pressed', 'false');
+    expect(captions).not.toHaveBeenCalled();
+    expect(calls()).toHaveLength(0);
+    expect(overlay()).toBeUndefined();
+    expect(
+      getComputedStyle(document.querySelector('.ytp-caption-window-container')!).visibility,
+    ).toBe('visible');
+  },
+);
