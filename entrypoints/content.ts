@@ -12,7 +12,7 @@ import {
 } from '@/utils/messaging';
 import { createPageTranslator } from '@/utils/page-translator';
 
-import { createCaptionController } from '@/utils/youtube-controller';
+import { startSubtitles } from '@/utils/youtube-subtitles';
 
 function waitForPrerenderActivation(
   document: Document,
@@ -54,7 +54,7 @@ export default defineContentScript({
       signal: ctx.signal,
     });
     if (topFrame) {
-      if (location.origin === 'https://www.youtube.com') createCaptionController(ctx.signal);
+      if (location.origin === 'https://www.youtube.com') startSubtitles(ctx.signal);
       createFloatingButton({
         document,
         translator,

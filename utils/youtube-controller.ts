@@ -10,7 +10,7 @@ interface Inspection {
   hasBufferedPayload?: boolean;
   reason?: string;
 }
-export function createCaptionController(signal: AbortSignal) {
+export function createCaptionController(signal: AbortSignal, onReset?: () => void) {
   let track: Track | null = null;
   let cues: CaptionCue[] = [];
   const pending = new Set<() => void>();
@@ -20,6 +20,7 @@ export function createCaptionController(signal: AbortSignal) {
     track = null;
     cues = [];
     for (const abort of pending) abort();
+    onReset?.();
   }
   const videoId = watchVideo(signal, reset);
   function inspect(action: Action, id: string) {

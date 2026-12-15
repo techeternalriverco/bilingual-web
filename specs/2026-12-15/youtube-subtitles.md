@@ -1,4 +1,4 @@
-Status: planned
+Status: completed
 # YouTube bilingual subtitles
 
 Issue: `https://github.com/techeternalriverco/bilingual-web/issues/6`

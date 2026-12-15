@@ -1,0 +1,525 @@
+import { IDBFactory } from 'fake-indexeddb';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { browser } from 'wxt/browser';
+import { ContentScriptContext } from 'wxt/utils/content-script-context';
+import background from '@/entrypoints/background';
+import content from '@/entrypoints/content';
+import { createFloatingButton } from './floating-button';
+import { chromeLanguageDetector } from './language-check';
+import { messages } from './messages';
+import {
+  listenForPageMessages,
+  requestOpenOptionsPage,
+  requestPageSettings,
+  requestTranslation,
+  saveFloatingButtonTop,
+  watchPageSettings,
+} from './messaging';
+import { createPageDisplay } from './page-display';
+import { createPageTranslator } from './page-translator';
+import { collectParagraphs, EXCLUDED_SELECTOR, paragraphAt } from './paragraph-collector';
+import { saveSettings } from './settings';
+import { DEFAULT_SETTINGS, type PageSettings, toPageSettings } from './settings-values';
+import {
+  currentObserver,
+  installFakeIntersectionObserver,
+  intersect,
+} from './testing/fake-intersection-observer';
+import type { TranslateRequest } from './translation-service';
+import { startPlayerBridge } from './youtube-player';
+import { startSubtitles } from './youtube-subtitles';
+
+let ctx: ContentScriptContext;
+let settings: PageSettings;
+let lifetime: AbortController;
+const observeRuntime = () => vi.spyOn(browser.runtime, 'sendMessage');
+let runtime: ReturnType<typeof observeRuntime>;
+function calls(): TranslateRequest[] {
+  return runtime.mock.calls.flatMap(([input]) => {
+    const message = input as unknown as { type: string; request: TranslateRequest };
+    return message.type === 'translateBatch' ? [message.request] : [];
+  });
+}
+const options = vi.fn();
+const captions = vi.fn();
+const button = () =>
+  document.querySelector<HTMLButtonElement>('button[aria-label="Bilingual subtitles"]')!;
+const overlay = () =>
+  document.querySelector('[data-bw-subtitles]')?.shadowRoot?.querySelector('div');
+const controls =
+  '<div class="ytp-right-controls"><button class="ytp-subtitles-button"></button></div>';
+beforeEach(async () => {
+  installFakeIntersectionObserver();
+  vi.stubGlobal('location', new URL('https://www.youtube.com/watch?v=A'));
+  document.title = 'Film - YouTube';
+  document.body.innerHTML = `<div id="movie_player" class="html5-video-player"><video></video><div class="ytp-caption-window-container"></div>${controls}</div>`;
+  settings = {
+    ...toPageSettings(DEFAULT_SETTINGS),
+    hasApiKey: true,
+    siteRules: { 'www.youtube.com': 'never' },
+    floatingButtonEnabled: false,
+  };
+  Object.defineProperty(navigator, 'userActivation', {
+    configurable: true,
+    value: { isActive: true },
+  });
+  vi.stubGlobal('indexedDB', new IDBFactory());
+  vi.spyOn(browser.runtime, 'openOptionsPage').mockImplementation(
+    options.mockReset().mockResolvedValue(undefined),
+  );
+  vi.spyOn(browser.storage.local, 'setAccessLevel').mockResolvedValue();
+  vi.spyOn(browser.commands.onCommand, 'addListener').mockImplementation(() => {});
+  vi.spyOn(window, 'postMessage').mockImplementation((data, origin) => {
+    if (origin === location.origin)
+      queueMicrotask(() =>
+        window.dispatchEvent(
+          new MessageEvent('message', { source: window, origin: location.origin, data }),
+        ),
+      );
+  });
+  captions
+    .mockReset()
+    .mockResolvedValue({ events: [{ tStartMs: 0, dDurationMs: 5000, segs: [{ utf8: 'Hello' }] }] });
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+    if (String(input).startsWith('/api/timedtext')) return Response.json(await captions());
+    if (String(input).startsWith('https://openrouter.ai/'))
+      return Response.json({ choices: [{ message: { content: '["你好"]' } }] });
+    throw new Error('Unexpected request');
+  });
+  Object.assign(document.getElementById('movie_player')!, {
+    getOption: () => [{ languageCode: 'en' }],
+    setOption: () =>
+      void fetch(`/api/timedtext?v=${new URLSearchParams(location.search).get('v')}&lang=en`),
+  });
+  lifetime = new AbortController();
+  startPlayerBridge(lifetime);
+  runtime = observeRuntime();
+  vi.spyOn(browser.tabs, 'sendMessage').mockImplementation(async (_tab, message) =>
+    browser.runtime.sendMessage(message),
+  );
+  await saveSettings({ ...DEFAULT_SETTINGS, ...settings, apiKey: 'test-key' });
+  background.main();
+  ctx = new ContentScriptContext('content');
+});
+afterEach(() => {
+  ctx.notifyInvalidated();
+  lifetime.abort();
+  Reflect.deleteProperty(navigator, 'userActivation');
+  document.body.replaceChildren();
+});
+
+it('inserts one manual toggle next to late CC and survives controls replacement', async () => {
+  const player = document.querySelector('.html5-video-player')!;
+  document.querySelector('.ytp-right-controls')!.remove();
+  content.main(ctx);
+  player.insertAdjacentHTML('beforeend', controls);
+  await vi.waitFor(() => expect(button()).not.toBeNull());
+  expect(button().previousElementSibling).toHaveClass('ytp-subtitles-button');
+  expect(button()).toHaveAttribute('aria-pressed', 'false');
+  expect(button().title).toBe('Turn on bilingual subtitles');
+  expect(captions).not.toHaveBeenCalled();
+  document.querySelector('.ytp-right-controls')!.outerHTML = controls;
+  await vi.waitFor(() =>
+    expect(document.querySelectorAll('[aria-label="Bilingual subtitles"]')).toHaveLength(1),
+  );
+  ctx.notifyInvalidated();
+  expect(button()).toBeNull();
+});
+
+it('translates on manual toggle even on a never site and restores CC on OFF', async () => {
+  const { toggle: activate } = startSubtitles(ctx.signal)!;
+  void activate();
+  await vi.waitFor(() => expect(overlay()?.textContent).toBe('Hello你好'));
+  expect(captions).toHaveBeenCalledOnce();
+  expect(calls()).toMatchObject([{ kind: 'subtitle', title: 'Film' }]);
+  expect(button()).toHaveAttribute('aria-pressed', 'true');
+  expect(button().title).toBe('Turn off bilingual subtitles');
+  activate();
+  expect(button()).toHaveAttribute('aria-pressed', 'false');
+  expect(overlay()).toBeUndefined();
+  expect(
+    getComputedStyle(document.querySelector('.ytp-caption-window-container')!).visibility,
+  ).toBe('visible');
+});
+
+async function push(changes: Partial<PageSettings>) {
+  settings = { ...settings, ...changes };
+  await saveSettings({ ...settings, apiKey: settings.hasApiKey ? 'test-key' : '' });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+}
+it('waits for settings, gates missing keys, and follows live mode, language, model and key removal', async () => {
+  await push({ hasApiKey: false });
+  const { toggle: activate } = startSubtitles(ctx.signal)!;
+  activate();
+  await vi.waitFor(() => expect(options).toHaveBeenCalledOnce());
+  expect(button().title).toBe('Set your OpenRouter API key to start translating.');
+  expect(captions).not.toHaveBeenCalled();
+  expect(calls()).toHaveLength(0);
+  await push({ hasApiKey: true });
+  activate();
+  await vi.waitFor(() => expect(overlay()?.textContent).toBe('Hello你好'));
+  await push({ displayMode: 'translationOnly' });
+  expect(overlay()?.textContent).toBe('你好');
+  expect(calls()).toHaveLength(1);
+  await push({ targetLanguage: 'ja' });
+  await push({ model: 'another-model' });
+  expect(calls()).toHaveLength(3);
+  await push({ hasApiKey: false });
+  expect(overlay()).toBeUndefined();
+  expect(button()).toHaveAttribute('aria-pressed', 'false');
+});
+
+it('resets active and pending sessions on navigation, leaving watch and invalidation', async () => {
+  const { toggle: activate } = startSubtitles(ctx.signal)!;
+  activate();
+  await vi.waitFor(() => expect(overlay()).toBeTruthy());
+  location.search = '?v=B';
+  window.dispatchEvent(new Event('bilingual-web-youtube-location'));
+  expect(button()).toHaveAttribute('aria-pressed', 'false');
+  expect(overlay()).toBeUndefined();
+  const late = Promise.withResolvers<object>();
+  captions.mockReturnValueOnce(late.promise);
+  activate();
+  await vi.waitFor(() => expect(captions).toHaveBeenCalledTimes(2));
+  location.search = '?v=C';
+  window.dispatchEvent(new Event('popstate'));
+  late.resolve({
+    events: [{ tStartMs: 0, dDurationMs: 5000, segs: [{ utf8: 'late' }] }],
+  });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(calls()).toHaveLength(1);
+  expect(overlay()).toBeUndefined();
+  expect(button()).toHaveAttribute('aria-pressed', 'false');
+  location.pathname = '/';
+  window.dispatchEvent(new Event('yt-navigate-finish'));
+  expect(button()).toBeNull();
+  location.pathname = '/watch';
+  window.dispatchEvent(new Event('yt-navigate-finish'));
+  activate();
+  await vi.waitFor(() => expect(overlay()).toBeTruthy());
+  ctx.notifyInvalidated();
+  expect(button()).toBeNull();
+  expect(overlay()).toBeUndefined();
+  expect(
+    getComputedStyle(document.querySelector('.ytp-caption-window-container')!).visibility,
+  ).toBe('visible');
+});
+
+it('stays off when settings are unavailable', async () => {
+  vi.spyOn(browser.storage.local, 'get').mockRejectedValue(new Error('unavailable'));
+  const { toggle: activate } = startSubtitles(ctx.signal)!;
+  activate();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(button().title).toBe('Turn on bilingual subtitles');
+  expect(button()).toHaveAttribute('aria-pressed', 'false');
+  expect(captions).not.toHaveBeenCalled();
+});
+
+it('does not auto-enable on always, rolls back empty and unavailable captures, and ignores a late OFF result', async () => {
+  await push({ siteRules: { 'www.youtube.com': 'always' } });
+  const { toggle: activate } = startSubtitles(ctx.signal)!;
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(captions).not.toHaveBeenCalled();
+  vi.spyOn(
+    document.getElementById('movie_player')! as HTMLElement & { getOption(): object[] },
+    'getOption',
+  ).mockReturnValueOnce([]);
+  activate();
+  await vi.waitFor(() => expect(button()).toHaveAttribute('aria-pressed', 'false'));
+  captions.mockResolvedValueOnce({ events: [] });
+  activate();
+  await vi.waitFor(() => expect(button()).toHaveAttribute('aria-pressed', 'false'));
+  expect(overlay()).toBeUndefined();
+  activate();
+  activate();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(overlay()).toBeUndefined();
+  expect(calls().filter((c) => c.kind === 'subtitle')).toHaveLength(0);
+});
+
+it('keeps the player UI out of page collection, hover and translation-only restore', async () => {
+  const { toggle: activate } = startSubtitles(ctx.signal)!;
+  activate();
+  await vi.waitFor(() => expect(overlay()).toBeTruthy());
+  const toggle = button();
+  const host = document.querySelector('[data-bw-subtitles]')!;
+  const controls = toggle.parentElement!;
+  controls.prepend('Page text');
+  toggle.insertAdjacentHTML('beforeend', '<span>Button text</span>');
+  host.insertAdjacentHTML('beforeend', '<p>Overlay text</p>');
+  expect(collectParagraphs(document.body).map((item) => item.text)).toEqual(['Page text']);
+  for (const element of [
+    toggle,
+    toggle.lastElementChild!,
+    host,
+    host.lastElementChild!,
+    overlay()!.firstElementChild!,
+  ]) {
+    expect(paragraphAt(element)).toBeUndefined();
+  }
+  expect(() => document.querySelector(`:not(${EXCLUDED_SELECTOR})`)).not.toThrow();
+  const display = createPageDisplay(document);
+  display.start({ mode: 'translationOnly', style: 'none' });
+  display.markTranslated(controls);
+  expect(getComputedStyle(toggle).display).not.toBe('none');
+  display.clear();
+  expect(button()).toBe(toggle);
+  expect(overlay()?.textContent).toBe('Hello你好');
+});
+
+it('defines all English player strings in the message catalog', () => {
+  expect(messages).toMatchObject({
+    subtitleLabel: 'Bilingual subtitles',
+    subtitleOn: 'Turn on bilingual subtitles',
+    subtitleOff: 'Turn off bilingual subtitles',
+    noApiKeyPrompt: 'Set your OpenRouter API key to start translating.',
+  });
+});
+
+it.each(['popup and Alt+A channel', 'floating button'])(
+  'translates and restores page text via the %s without touching subtitles',
+  async (source) => {
+    function mountWithFloatingButton() {
+      const signal = ctx.signal;
+      const deps = {
+        document,
+        signal,
+        getSettings: requestPageSettings,
+        watchSettings: watchPageSettings,
+      };
+      const translator = createPageTranslator({
+        ...deps,
+        hostname: location.hostname,
+        detector: chromeLanguageDetector,
+        translate: requestTranslation,
+      });
+      listenForPageMessages(translator, signal);
+      return createFloatingButton({
+        ...deps,
+        translator,
+        openOptions: requestOpenOptionsPage,
+        saveFloatingButtonTop,
+      }).button;
+    }
+    await push({ siteRules: {}, floatingButtonEnabled: true });
+    vi.spyOn(browser.i18n, 'detectLanguage').mockImplementation(async () => ({
+      isReliable: true,
+      languages: [{ language: 'en', percentage: 100 }],
+    }));
+    document.body.insertAdjacentHTML('afterbegin', '<p>Only page text.</p>');
+    const { toggle: activate } = startSubtitles(ctx.signal)!;
+    const floating = mountWithFloatingButton();
+    const toggle = button();
+    activate();
+    await vi.waitFor(() => expect(overlay()?.textContent).toBe('Hello你好'));
+    const box = overlay();
+    toggle.insertAdjacentHTML('beforeend', '<span>Not page text.</span>');
+    async function togglePage() {
+      if (source === 'floating button') floating.click();
+      else await browser.runtime.sendMessage({ type: 'togglePage' });
+    }
+    await togglePage();
+    await vi.waitFor(() => expect(currentObserver()).toBeDefined());
+    intersect(...currentObserver()!.observed);
+    await vi.waitFor(() => expect(document.querySelector('p')?.textContent).toContain('你好'));
+    expect(calls().flatMap((request) => request.paragraphs.map((p) => p.text))).toEqual([
+      'Hello',
+      'Only page text.',
+    ]);
+    await togglePage();
+    await vi.waitFor(() =>
+      expect(document.querySelector('p')?.textContent).toBe('Only page text.'),
+    );
+    expect(button()).toBe(toggle);
+    expect(overlay()).toBe(box);
+    expect(overlay()?.textContent).toBe('Hello你好');
+  },
+);
+
+it('rejects synthetic clicks before opening options or requesting captions', async () => {
+  content.main(ctx);
+  button().click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(captions).not.toHaveBeenCalled();
+  expect(button()).toHaveAttribute('aria-pressed', 'false');
+  await push({ hasApiKey: false });
+  button().click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(options).not.toHaveBeenCalled();
+});
+
+it('waits for the watch player rather than attaching to an earlier preview', async () => {
+  const player = document.getElementById('movie_player')!;
+  player.remove();
+  document.body.innerHTML = `<div class="html5-video-player"><video></video>${controls}</div>`;
+  const { toggle: activate } = startSubtitles(ctx.signal)!;
+  expect(button()).toBeNull();
+  document.body.append(player);
+  await vi.waitFor(() => expect(player).toContainElement(button()));
+  activate();
+  await vi.waitFor(() => expect(player.querySelector('[data-bw-subtitles]')).not.toBeNull());
+});
+
+it('keeps exactly one CC-adjacent button after cloning and cleans up', async () => {
+  content.main(ctx);
+  const strip = document.querySelector('.ytp-right-controls')!;
+  strip.replaceWith(strip.cloneNode(true));
+  await Promise.resolve();
+  expect(document.querySelectorAll('[data-bw-subtitle-button]')).toHaveLength(1);
+  expect(button().previousElementSibling).toHaveClass('ytp-subtitles-button');
+  ctx.notifyInvalidated();
+  expect(button()).toBeNull();
+});
+
+it.each(['video', '#movie_player'])(
+  'restores native CC and discards detached playback after replacing %s',
+  async (selector) => {
+    const { toggle: activate } = startSubtitles(ctx.signal)!;
+    activate();
+    await vi.waitFor(() => expect(overlay()?.textContent).toBe('Hello你好'));
+    const old = document.querySelector(selector)!;
+    old.replaceWith(old.cloneNode(true));
+    await Promise.resolve();
+    expect(button()).toHaveAttribute('aria-pressed', 'false');
+    expect(overlay()).toBeUndefined();
+    expect(document.querySelector('[data-bw-subtitles]')).toBeNull();
+    expect(
+      getComputedStyle(document.querySelector('.ytp-caption-window-container')!).visibility,
+    ).toBe('visible');
+  },
+);
+
+it('removes a delayed stale overlay after the original player disappeared', async () => {
+  const { toggle: activate } = startSubtitles(ctx.signal)!;
+  activate();
+  await vi.waitFor(() => expect(overlay()).toBeTruthy());
+  const player = document.getElementById('movie_player')!;
+  const clone = player.cloneNode(true);
+  player.remove();
+  await Promise.resolve();
+  document.body.append(clone);
+  await Promise.resolve();
+  expect(document.querySelector('[data-bw-subtitles]')).toBeNull();
+  expect(button()).toHaveAttribute('aria-pressed', 'false');
+  expect(
+    getComputedStyle(document.querySelector('.ytp-caption-window-container')!).visibility,
+  ).toBe('visible');
+});
+
+it('stops the session if the player removes its overlay alone', async () => {
+  const { toggle: activate } = startSubtitles(ctx.signal)!;
+  activate();
+  await vi.waitFor(() => expect(overlay()).toBeTruthy());
+  document.querySelector('[data-bw-subtitles]')!.remove();
+  await Promise.resolve();
+  expect(button()).toHaveAttribute('aria-pressed', 'false');
+  await push({ model: 'different' });
+  expect(calls()).toHaveLength(1);
+});
+
+it('keeps only the live button while two control strips overlap', async () => {
+  content.main(ctx);
+  const strip = document.querySelector('.ytp-right-controls')!;
+  strip.after(strip.cloneNode(true));
+  await Promise.resolve();
+  expect(document.querySelectorAll('[data-bw-subtitle-button]')).toHaveLength(1);
+  ctx.notifyInvalidated();
+  expect(button()).toBeNull();
+});
+
+it('cleans cloned controls and captions even when invalidated before the observer runs', async () => {
+  const { toggle } = startSubtitles(ctx.signal)!;
+  await toggle();
+  const player = document.getElementById('movie_player')!;
+  player.replaceWith(player.cloneNode(true));
+  ctx.notifyInvalidated();
+  expect(button()).toBeNull();
+  expect(document.querySelector('[data-bw-subtitles]')).toBeNull();
+});
+
+it('does not hide native captions or pay for a track with only zero-duration cues', async () => {
+  captions.mockResolvedValueOnce({
+    events: [{ tStartMs: 1000, segs: [{ utf8: 'Never visible' }] }],
+  });
+  const session = startSubtitles(ctx.signal)!;
+  await session.toggle();
+  expect(calls()).toHaveLength(0);
+  expect(button()).toHaveAttribute('aria-pressed', 'false');
+  expect(document.querySelector('[data-bw-subtitles]')).toBeNull();
+});
+
+it('removes copied controls and caption styles outside the watch player', async () => {
+  const session = startSubtitles(ctx.signal)!;
+  await session.toggle();
+  const player = document.getElementById('movie_player')!;
+  const preview = player.cloneNode(true) as HTMLElement;
+  preview.id = 'preview';
+  document.body.append(preview);
+  await Promise.resolve();
+  expect(document.querySelectorAll('[data-bw-subtitle-button]')).toHaveLength(1);
+  expect(document.querySelectorAll('[data-bw-subtitles]')).toHaveLength(1);
+  expect(getComputedStyle(preview.querySelector('.ytp-caption-window-container')!).visibility).toBe(
+    'visible',
+  );
+  expect(button()).toHaveAttribute('aria-pressed', 'true');
+  preview.append(button().cloneNode(true));
+  location.pathname = '/';
+  window.dispatchEvent(new Event('yt-navigate-finish'));
+  expect(button()).toBeNull();
+  expect(document.querySelector('[data-bw-subtitles]')).toBeNull();
+});
+
+it('reacts to late player ID, control strip and CC classes without child insertions', async () => {
+  const player = document.getElementById('movie_player')!;
+  const strip = player.querySelector('.ytp-right-controls')!;
+  const cc = strip.querySelector('.ytp-subtitles-button')!;
+  strip.append(document.createElement('span'));
+  player.id = 'pending';
+  strip.className = '';
+  cc.className = '';
+  content.main(ctx);
+  expect(button()).toBeNull();
+  player.id = 'movie_player';
+  await Promise.resolve();
+  strip.className = 'ytp-right-controls';
+  await Promise.resolve();
+  expect(button()).not.toBeNull();
+  expect(cc.nextElementSibling).not.toBe(button());
+  cc.className = 'ytp-subtitles-button';
+  await Promise.resolve();
+  expect(cc.nextElementSibling).toBe(button());
+  player.id = 'preview';
+  await Promise.resolve();
+  expect(button()).toBeNull();
+  player.id = 'movie_player';
+  await Promise.resolve();
+  expect(cc.nextElementSibling).toBe(button());
+});
+
+it.each(['video', '#movie_player'])(
+  'discards activation when %s changes during the initial settings read',
+  async (selector) => {
+    const stored = await browser.storage.local.get(null);
+    const pending = Promise.withResolvers<typeof stored>();
+    vi.spyOn(browser.storage.local, 'get').mockImplementationOnce(() => pending.promise);
+    const session = startSubtitles(ctx.signal)!;
+    const activation = session.toggle();
+    const original = document.querySelector(selector)!;
+    const replacement = original.cloneNode(true) as HTMLElement;
+    if (selector === '#movie_player') {
+      Object.assign(replacement, original);
+      replacement.querySelector('video')!.replaceWith(original.querySelector('video')!);
+    }
+    original.replaceWith(replacement);
+    await Promise.resolve();
+    pending.resolve(stored);
+    await activation;
+    expect(button()).toHaveAttribute('aria-pressed', 'false');
+    expect(captions).not.toHaveBeenCalled();
+    expect(calls()).toHaveLength(0);
+    expect(overlay()).toBeUndefined();
+    expect(
+      getComputedStyle(document.querySelector('.ytp-caption-window-container')!).visibility,
+    ).toBe('visible');
+  },
+);

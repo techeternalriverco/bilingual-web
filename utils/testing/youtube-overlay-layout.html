@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8">
+  <title>Subtitle control and overlay component test</title>
+  <style>
+    .html5-video-player { position: relative; height: 300px; width: 400px; }
+    video { width: 100%; height: 100%; }
+    button { width: 48px; }
+  </style>
+  <div id="movie_player" class="html5-video-player">
+    <video></video>
+    <div class="ytp-right-controls"><button class="ytp-subtitles-button">CC</button></div>
+  </div>
+  <output>Loading components</output>
+  <script type="module">
+    import { mountSubtitleButton } from '../youtube-subtitle-button.ts';
+    import { mountSubtitleOverlay } from '../youtube-overlay.ts';
+
+    const player = document.querySelector('.html5-video-player');
+    const video = player.querySelector('video');
+    const controls = document.querySelector('.ytp-right-controls');
+    const output = document.querySelector('output');
+    let overlay;
+    let bubbled = false;
+    let sizes;
+    player.addEventListener('click', () => { bubbled = true; });
+
+    const control = mountSubtitleButton(new AbortController().signal, () => {
+      if (overlay) {
+        overlay.stop();
+        overlay = undefined;
+        control.update(false, true);
+        if (bubbled || !sizes || control.button.getAttribute('aria-pressed') !== 'false') {
+          throw new Error('Invalid toggle or unexpected player click');
+        }
+        output.textContent = 'PASS: trusted activation, click isolation, video hit test, ' + sizes;
+        return;
+      }
+      overlay = mountSubtitleOverlay(
+        player,
+        video,
+        [{ startMs: 0, endMs: 5000, text: 'English' }],
+        'bilingual',
+      );
+      control.update(true, true);
+      const line = overlay.host.shadowRoot.querySelector('div > div');
+      function measure(width) {
+        player.style.width = width + 'px';
+        if (!line.getBoundingClientRect().height) throw new Error('Missing visible cue');
+        return parseFloat(getComputedStyle(line).fontSize);
+      }
+      const compact = measure(400);
+      const wide = measure(1200);
+      const restored = measure(400);
+      if (!(wide > compact && restored === compact)) throw new Error('Cue did not follow player width');
+      const rect = line.getBoundingClientRect();
+      if (document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) !== video) {
+        throw new Error('Visible cue blocked video input');
+      }
+      if (control.button.getAttribute('aria-pressed') !== 'true') throw new Error('Toggle stayed off');
+      sizes = `${compact}px → ${wide}px → ${restored}px`;
+      output.textContent = 'Press Enter on the toggle to turn subtitles off';
+    }, () => document.getElementById('movie_player'), () => overlay?.host);
+    controls.replaceWith(controls.cloneNode(true));
+    await new Promise(requestAnimationFrame);
+    const toggles = player.querySelectorAll('button[aria-label="Bilingual subtitles"]');
+    if (toggles.length !== 1 || toggles[0].previousElementSibling?.textContent !== 'CC') {
+      throw new Error('Replacement controls are missing a unique CC-adjacent toggle');
+    }
+    toggles[0].click();
+    if (overlay || bubbled) throw new Error('Scripted click bypassed the control');
+    output.textContent = 'Click Bilingual subtitles in the cloned strip';
+  </script>
+</html>
