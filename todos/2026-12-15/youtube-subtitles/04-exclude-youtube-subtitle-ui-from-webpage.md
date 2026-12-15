@@ -1,4 +1,4 @@
-Status: in_progress
+Status: completed
 # 04: Exclude YouTube subtitle UI from webpage translation and document rules
 
 **What to build:** Exclude the injected YouTube bilingual subtitle overlay and player control bar toggle button from webpage paragraph collection and hover targeting so webpage translation (`Alt+A`, popup, floating button, and hover) on YouTube never collects, wraps, or translates them and webpage restore leaves them intact, verify all new UI strings live in `utils/messages.ts` in English, and document the YouTube bilingual subtitle behavior and explicit `siteRules` carve-out in `docs/behavior.md`.
