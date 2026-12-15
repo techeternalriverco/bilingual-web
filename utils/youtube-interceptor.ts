@@ -30,7 +30,8 @@ export function interceptCaptions(
   onChange?: () => void,
   onReset?: () => void,
 ) {
-  const entries = new Map<string, unknown>();
+  let sequence = 0;
+  const entries = new Map<string, { order: number; payload: unknown }>();
   const readers = new Set<ReadableStreamDefaultReader<Uint8Array>>();
   function clear() {
     entries.clear();
@@ -60,17 +61,22 @@ export function interceptCaptions(
     clear();
     onReset?.();
   });
-  function store(request: NonNullable<ReturnType<typeof captionRequest>>, payload: unknown) {
+  function store(
+    request: NonNullable<ReturnType<typeof captionRequest>>,
+    order: number,
+    payload: unknown,
+  ) {
     if (
       !signal.aborted &&
       request.id === current() &&
       request.generation === generation &&
+      order > (entries.get(request.key)?.order ?? 0) &&
       payload &&
       typeof payload === 'object' &&
       'events' in payload &&
       Array.isArray(payload.events)
     ) {
-      entries.set(request.key, payload);
+      entries.set(request.key, { order, payload });
       onChange?.();
     }
   }
@@ -84,7 +90,7 @@ export function interceptCaptions(
         result
           .then(async (response) => {
             if (!signal.aborted && response.ok && request.generation === generation)
-              store(request, await readPayload(response));
+              store(request, ++sequence, await readPayload(response));
           })
           .catch(() => {});
     } catch {
@@ -101,26 +107,35 @@ export function interceptCaptions(
       const result = Reflect.apply(target, xhr, args);
       if (signal.aborted) return result;
       try {
-        const previous = listeners.get(xhr);
-        if (previous) xhr.removeEventListener('load', previous);
+        listeners.get(xhr)?.();
         const request = captionRequest(args[1], current(), generation);
         if (request) {
-          const load = async () => {
+          const detach = () => {
+            xhr.removeEventListener('readystatechange', complete, true);
+            xhr.removeEventListener('load', complete, true);
+            listeners.delete(xhr);
+          };
+          const complete = async (event: Event) => {
+            if (event.type === 'readystatechange' && xhr.readyState !== 4) return;
+            detach();
             if (xhr.status < 200 || xhr.status >= 300) return;
             try {
+              const order = ++sequence;
               const value = xhr.response;
               if (xhr.responseType === 'arraybuffer')
-                store(request, JSON.parse(new TextDecoder().decode(value)));
-              else if (xhr.responseType === 'blob') store(request, JSON.parse(await value.text()));
-              else if (xhr.responseType === 'json') store(request, structuredClone(value));
+                store(request, order, JSON.parse(new TextDecoder().decode(value)));
+              else if (xhr.responseType === 'blob')
+                store(request, order, JSON.parse(await value.text()));
+              else if (xhr.responseType === 'json') store(request, order, structuredClone(value));
               else if (!xhr.responseType || xhr.responseType === 'text')
-                store(request, JSON.parse(value));
+                store(request, order, JSON.parse(value));
             } catch {
               return;
             }
           };
-          listeners.set(xhr, load);
-          xhr.addEventListener('load', load, { once: true, signal });
+          listeners.set(xhr, detach);
+          xhr.addEventListener('readystatechange', complete, { capture: true, signal });
+          xhr.addEventListener('load', complete, { capture: true, signal });
         }
       } catch {
         return result;
@@ -137,6 +152,6 @@ export function interceptCaptions(
   return {
     current,
     hasPayload: () => entries.size > 0,
-    get: (track: Track) => entries.get(key(track)),
+    get: (track: Track) => entries.get(key(track))?.payload,
   };
 }

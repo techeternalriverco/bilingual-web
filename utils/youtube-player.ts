@@ -54,7 +54,12 @@ export function startPlayerBridge(lifetime: AbortController) {
         if (!player || (current && current !== id) || (responseId && responseId !== id))
           return reply({ reason: 'player-unavailable' });
         const listed = response?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
-        const live = player.getOption?.('captions', 'tracklist');
+        let live: CaptionTrack[] | undefined;
+        try {
+          live = player.getOption?.('captions', 'tracklist');
+        } catch {
+          if (!Array.isArray(listed)) return reply({ reason: 'player-unavailable' });
+        }
         if (!response && !Array.isArray(live)) return reply({ reason: 'player-unavailable' });
         const selection = selectEnglishTrack([
           ...(listed ?? []),

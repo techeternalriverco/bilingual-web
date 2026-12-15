@@ -388,6 +388,7 @@ it.each(['abort', 'navigation'])('releases a stalled fetch clone on %s', async (
 });
 
 class CaptionXHR extends EventTarget {
+  readyState = 0;
   status = 200;
   responseType = '';
   response: unknown;
@@ -419,4 +420,62 @@ it('avoids double-decoding JSON strings in JSON-mode XHR', () => {
   xhr.open('GET', url);
   xhr.dispatchEvent(new Event('load'));
   expect(buffer.hasPayload()).toBe(false);
+});
+
+it('does not let a slow Blob overwrite a newer valid response for the same track', async () => {
+  vi.stubGlobal('XMLHttpRequest', CaptionXHR);
+  const buffer = interceptCaptions(lifetime.signal);
+  const decoding = Promise.withResolvers<string>();
+  const older = new CaptionXHR();
+  older.open('GET', url);
+  older.responseType = 'blob';
+  older.response = { text: () => decoding.promise };
+  older.dispatchEvent(new Event('load'));
+  const newer = new CaptionXHR();
+  newer.open('GET', url);
+  newer.response = JSON.stringify(payload);
+  newer.dispatchEvent(new Event('load'));
+  expect(buffer.get(manual)).toEqual(payload);
+  decoding.resolve(JSON.stringify({ events: [] }));
+  await decoding.promise;
+  expect(buffer.get(manual)).toEqual(payload);
+});
+
+it('takes a snapshot at DONE before the player consumes mutable JSON', () => {
+  vi.stubGlobal('XMLHttpRequest', CaptionXHR);
+  const buffer = interceptCaptions(lifetime.signal);
+  const xhr = new CaptionXHR();
+  const data = structuredClone(payload);
+  xhr.responseType = 'json';
+  xhr.response = data;
+  xhr.addEventListener('readystatechange', () => {
+    if (xhr.readyState === 4) data.events.splice(0);
+  });
+  xhr.open('GET', url);
+  xhr.readyState = 3;
+  xhr.dispatchEvent(new Event('readystatechange'));
+  expect(buffer.hasPayload()).toBe(false);
+  xhr.readyState = 4;
+  xhr.dispatchEvent(new Event('readystatechange'));
+  xhr.dispatchEvent(new Event('load'));
+  expect(data.events).toEqual([]);
+  expect(buffer.get(manual)).toEqual(payload);
+});
+
+it('reuses buffered response tracks if the optional live track lookup throws', async () => {
+  const player = setupPlayer([manual]);
+  Object.assign(player, {
+    getOption: () => {
+      throw new Error('Captions module not loaded');
+    },
+  });
+  const controller = createCaptionController(lifetime.signal);
+  await fetch(url);
+  await vi.waitFor(async () =>
+    expect((await controller.getCaptionState()).hasBufferedPayload).toBe(true),
+  );
+  expect(await controller.requestEnglishCaptions()).toEqual(ready);
+  expect(player.setOption).not.toHaveBeenCalled();
+  Object.assign(player, { getPlayerResponse: undefined });
+  expect(await controller.requestEnglishCaptions()).toMatchObject({ reason: 'player-unavailable' });
 });
