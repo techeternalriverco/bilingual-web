@@ -382,6 +382,21 @@ describe('translation service', () => {
   });
 
   describe('cache', () => {
+    it.each([401, 402, 429, 500, 'network', 'badResponse'])(
+      'leaves no subtitle cache hits after %s',
+      async (failure) => {
+        vi.stubGlobal('fetch', async () => {
+          if (failure === 'network') throw new TypeError('offline');
+          return typeof failure === 'number'
+            ? new Response(null, { status: failure })
+            : completion('["partial"]');
+        });
+        await expect(service().translate(subtitle)).rejects.toThrow();
+        const fetchMock = stubFetch('["fresh A","fresh B"]');
+        expect(await service().translate(subtitle)).toEqual({ a: 'fresh A', b: 'fresh B' });
+        expect(fetchMock).toHaveBeenCalledOnce();
+      },
+    );
     it.each(['page', 'subtitle'] as const)(
       'isolates identical text when %s is cached first',
       async (first) => {

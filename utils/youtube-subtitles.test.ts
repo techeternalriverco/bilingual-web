@@ -599,7 +599,7 @@ it('stops on live English, blocks English clicks and clears feedback after five 
     expectNotice(messages.subtitleTargetAlreadyEnglish);
     expect(captions).toHaveBeenCalledOnce();
     expect(calls()).toHaveLength(1);
-    const status = notice()!.shadowRoot!.querySelector('div')!;
+    const status = notice()!.shadowRoot!.querySelector('section')!;
     expect(status.style.bottom).toBe('88px');
     player.classList.add('ytp-autohide');
     await Promise.resolve();
@@ -612,4 +612,35 @@ it('stops on live English, blocks English clicks and clears feedback after five 
   } finally {
     vi.useRealTimers();
   }
+});
+
+it('keeps English on failure and isolates Retry from video playback', async () => {
+  const fetchOriginal = window.fetch;
+  let fail = true;
+  vi.spyOn(window, 'fetch').mockImplementation(async (input, init) => {
+    if (String(input).startsWith('https://openrouter.ai/') && fail)
+      return new Response(null, { status: 429 });
+    return fetchOriginal(input, init);
+  });
+  const session = startSubtitles(ctx.signal)!;
+  await session.toggle();
+  const host = document.querySelector<HTMLElement>('[data-bw-subtitles]')!;
+  const status = () => host.shadowRoot!.querySelector('[role=status]');
+  await vi.waitFor(() => expect(status()?.textContent).toContain(messages.failureRateLimited));
+  expect(overlay()?.textContent).toBe('Hello');
+  await push({ displayMode: 'translationOnly' });
+  expect(overlay()?.textContent).toBe('Hello');
+  expect(button()).toHaveAttribute('aria-pressed', 'true');
+  const clicked = vi.fn();
+  host.addEventListener('click', clicked);
+  const retry = status()!.querySelector('button')!;
+  expect(retry.textContent).toBe('Retry');
+  fail = false;
+  retry.click();
+  retry.click();
+  expect(retry.disabled).toBe(true);
+  expect(clicked).not.toHaveBeenCalled();
+  await vi.waitFor(() => expect(overlay()?.textContent).toBe('你好'));
+  expect(calls()).toHaveLength(2);
+  expect(status()).toBeNull();
 });

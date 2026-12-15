@@ -19,7 +19,7 @@ function setup() {
   );
   const host = player.querySelector<HTMLElement>('[data-bw-subtitles]')!;
   const box = host.shadowRoot!.querySelector('div')!;
-  return { player, video, native, overlay, host, box };
+  return { player, video, native, overlay, host, box, container: box.parentElement! };
 }
 
 it('shows safe English above translations and follows playback and mode immediately', () => {
@@ -81,7 +81,7 @@ it('hides only main captions during ads and restores at the new playback time', 
 });
 
 it('lifts above visible controls and settles when they hide', async () => {
-  const { player, box, overlay } = setup();
+  const { player, container: box, overlay } = setup();
   expect(parseFloat(box.style.bottom)).toBeGreaterThanOrEqual(80);
   player.classList.add('ytp-autohide');
   await Promise.resolve();
@@ -89,5 +89,23 @@ it('lifts above visible controls and settles when they hide', async () => {
   player.classList.remove('ytp-autohide');
   await Promise.resolve();
   expect(box.style.bottom).toBe('88px');
+  overlay.stop();
+});
+
+it('hides interactive failure feedback with main captions during ads', async () => {
+  const { player, host, box, overlay } = setup();
+  overlay.setFailure({ type: 'http', status: 503 }, false, () => {});
+  const bar = host.shadowRoot!.querySelector<HTMLElement>('[role=status]')!;
+  expect(bar.textContent).toContain('OpenRouter error (HTTP 503).');
+  expect(bar.style.pointerEvents).toBe('auto');
+  expect(box.style.pointerEvents).toBe('none');
+  expect(host.style.pointerEvents).toBe('none');
+  player.classList.add('ad-showing');
+  await Promise.resolve();
+  expect(host.hidden).toBe(true);
+  player.classList.remove('ad-showing');
+  await Promise.resolve();
+  expect(host.hidden).toBe(false);
+  expect(bar.isConnected).toBe(true);
   overlay.stop();
 });

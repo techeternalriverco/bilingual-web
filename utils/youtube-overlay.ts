@@ -1,4 +1,6 @@
+import { failureMessage, messages } from './messages';
 import type { DisplayMode } from './settings-values';
+import type { Failure } from './translation-failure';
 import type { TranslateResponse } from './translation-service';
 import type { CaptionCue } from './youtube-captions';
 
@@ -6,7 +8,7 @@ function createLayer(player: HTMLElement, onChange?: () => void) {
   const host = document.createElement('div');
 
   host.style.cssText = 'pointer-events:none; position:absolute; inset:0; z-index: 50;';
-  const box = document.createElement('div');
+  const box = document.createElement('section');
   box.className = 'notranslate';
   box.style.cssText =
     'position:absolute; left:50%; transform:translateX(-50%); width:max-content; max-width:90%; text-align:center; background:rgba(0,0,0,.75); color:white; padding:.15em .4em; line-height:1.3; overflow-wrap:anywhere;';
@@ -50,11 +52,47 @@ export function mountSubtitleOverlay(
   mode: DisplayMode,
 ) {
   for (const stale of player.querySelectorAll('[data-bw-subtitles]')) stale.remove();
-  const { host, box, syncPlayer, observer } = createLayer(player, () => {
+  const {
+    host,
+    box: container,
+    syncPlayer,
+    observer,
+  } = createLayer(player, () => {
     host.hidden = player.classList.contains('ad-showing');
     if (!host.hidden) render();
   });
   host.dataset.bwSubtitles = '';
+  const box = document.createElement('div');
+  box.style.pointerEvents = 'none';
+  container.style.pointerEvents = 'none';
+  container.style.background = 'transparent';
+  box.style.background = 'rgba(0,0,0,.75)';
+  container.append(box);
+  const bar = document.createElement('aside');
+  bar.style.cssText =
+    'pointer-events:auto;background:rgba(0,0,0,.8);font-size:16px;padding:4px;width:fit-content;max-width:100%;margin:auto';
+  bar.setAttribute('role', 'status');
+  bar.setAttribute('aria-live', 'polite');
+  const label = document.createElement('span');
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = messages.retry;
+  button.style.cssText = 'cursor:pointer;margin-left:8px';
+  bar.append(label, button);
+  function setFailure(failure: Failure | undefined, busy: boolean, retry: () => void) {
+    if (!failure) {
+      bar.remove();
+      button.onclick = null;
+      return;
+    }
+    label.textContent = failureMessage(failure);
+    button.disabled = busy;
+    button.onclick = (event) => {
+      event.stopPropagation();
+      retry();
+    };
+    if (!bar.parentNode) container.append(bar);
+  }
   const style = document.createElement('style');
   style.textContent =
     '.html5-video-player:not(.ad-showing):has(> [data-bw-subtitles]) .ytp-caption-window-container {visibility:hidden !important; opacity:0 !important}';
@@ -82,6 +120,7 @@ export function mountSubtitleOverlay(
   syncPlayer();
   return {
     host,
+    setFailure,
     setMode(next: DisplayMode) {
       mode = next;
       render();

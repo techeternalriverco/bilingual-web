@@ -118,6 +118,7 @@ export function startSubtitles(signal: AbortSignal) {
       requestTranslation,
       overlay.setTranslations,
       player,
+      overlay.setFailure,
     );
   }
   function watchPlayer() {
