@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # YouTube bilingual subtitles
 
 Issue: `https://github.com/techeternalriverco/bilingual-web/issues/6`
