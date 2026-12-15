@@ -1,7 +1,7 @@
 {
   "name": "bilingual-web",
   "description": "Bilingual webpage translation in Chrome, powered by your own OpenRouter key.",
-  "version": "0.11.2",
+  "version": "0.12.0",
   "private": true,
   "type": "module",
   "scripts": {

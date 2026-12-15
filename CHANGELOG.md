@@ -2,6 +2,18 @@
 
 All notable changes to this component, newest first. One release per delivered change; versions are MAJOR.MINOR.PATCH, and each entry says what users can see.
 
+## [0.12.0] - 2026-12-15
+
+### Added
+
+- On YouTube watch pages, the extension passively captures the player's own English captions without adding new Chrome permissions or sending translation requests, prefers manual English tracks over auto-generated English tracks, merges fragmented auto-generated captions into clean sentence-level timestamped cues, and resets captured captions immediately when navigating to another video or reloading the extension.
+
+### Fixed
+
+- Restored the required Lucide ISC license notice in the built content script bundle.
+
+Brief: Capture and parse YouTube English captions with ASR sentence merging
+
 ## [0.11.2] - 2026-12-08
 
 ### Changed
