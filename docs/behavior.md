@@ -72,8 +72,44 @@ The options page offers a fixed list, each shown as its name followed by its cod
 - Permissions: `storage` for local settings and session-only tab translation marks, and the unchanged host permission `https://openrouter.ai/*` for background translation requests; `scripting` to inject the content script on demand; `activeTab` to grant access to the active tab after the user opens the popup or invokes the keyboard command. The new `scripting` and `activeTab` permissions add no install-time warning and do not broaden host permissions.
 - The content script runs on `http://*/*` and `https://*/*` at `document_idle`, so Chrome's install prompt warns that the extension can read and change data on all websites. Content scripts never call OpenRouter; the background service worker sends every request.
 - Opening the popup, clicking its translate button, or pressing `Alt+A` can inject `content-scripts/content.js` on demand into a tab opened before an install, update, or extension reload; no page reload is needed. Injection is only attempted when the active tab's first message rejects or returns an invalid page status. The retry policy is described in Toggle below; it does not inject into every open tab.
-- Only one content script instance stays live in a tab. WXT's `ContentScriptContext` invalidates the older instance when a newer one starts. Invalidation restores the page (every translation, error, spinner, wrapper, extension attribute, and stylesheet), disconnects observers, cancels timers, and removes runtime-message, settings-push, keyboard, and pointer listeners, including the floating button and its listeners. Work already in flight, including settings reads, automatic translation startup (from `always` or a tab mark), hover, and batch replies, starts nothing and inserts nothing afterwards. Accepted page-message requests settle as unavailable immediately on invalidation, without waiting for their pending settings read or toggle.
+- On `https://www.youtube.com/*`, a separate top-frame `MAIN` script starts at `document_start` without new install-time or host permissions. Invalidation of the isolated script disconnects both sides of caption capture. On-demand re-injection restores webpage translation, but caption capture returns `player-unavailable` on a watch page until a page reload reinstalls the early script.
+- Only one isolated content script instance stays live in a tab. WXT's `ContentScriptContext` invalidates the older instance when a newer one starts. Invalidation restores the page (every translation, error, spinner, wrapper, extension attribute, and stylesheet), disconnects observers, cancels timers, and removes runtime-message, settings-push, keyboard, and pointer listeners, including the floating button and its listeners. Work already in flight, including settings reads, automatic translation startup (from `always` or a tab mark), hover, and batch replies, starts nothing and inserts nothing afterwards. Accepted page-message requests settle as unavailable immediately on invalidation, without waiting for their pending settings read or toggle.
 - One-time upgrade limit: the version shipped before this invalidation cleanup keeps its old translations and listeners once after upgrading to this version; reload that tab to clear them. Later updates clean up on their own when the new instance starts.
+
+## YouTube English caption capture
+
+- Only top-frame `https://www.youtube.com/watch?v=<videoId>` pages capture captions. Other top-frame YouTube pages, including Shorts, report `unsupported-page` with a null video ID. Embedded frames have no responder.
+- The early script observes the player's own authenticated `fetch` and `XMLHttpRequest` responses at `/api/timedtext` without consuming the player's body. It keeps the latest successful (2xx) English `json3` object with an `events` array in memory per active video, kind and case-insensitive language code, even before the isolated script starts at `document_idle`. Empty or malformed bodies, mismatched `v`, non-English `lang` and translated `tlang` requests are ignored. A case-insensitive `kind=asr` means automatic captions; otherwise the payload is manual. Capture never fetches a track URL itself, requests translation or accesses extension storage.
+- On demand, inspect the active player's source tracks. Prefer manual English over ASR English, and within each group prefer exact `en` over `en-*`. Never substitute a different variant or kind. Reuse a matching buffer or ask the player to select the track and wait up to five seconds for its response.
+- Parsing drops empty events and normalizes whitespace and line breaks. Manual cues keep their natural boundaries, start times and durations. ASR joins adjacent fragments until terminal punctuation (`.`, `?`, `!`), a speech pause of at least 800 ms, or adding the next fragment would exceed 120 characters or 8 seconds. Keep all words, including in an oversized single fragment. Preserve monotonic start times and use the last merged fragment's end, trimming overlap with the next sentence.
+- On `yt-navigate-finish`, History API changes or back/forward navigation, a changed video ID or departure from a watch page clears raw payloads, parsed cues and the selected track. Pending requests abort; late responses from the old visit are discarded even after returning to the same video. Invalidation also cancels timers, removes listeners and restores or deactivates the network and history hooks.
+
+### Caption trigger
+
+From the YouTube page, send a same-window, same-origin `window.postMessage` request. This DevTools example logs one matching response; run it with either action:
+
+```js
+function captions(action) {
+  const source = 'bilingual-web-youtube-captions';
+  const requestId = crypto.randomUUID();
+  function receive(event) {
+    if (event.source !== window || event.origin !== location.origin) return;
+    const data = event.data;
+    if (data?.source !== source || data.kind !== 'response' ||
+        data.requestId !== requestId || data.action !== action) return;
+    window.removeEventListener('message', receive);
+    console.log(data.result);
+  }
+  window.addEventListener('message', receive);
+  window.postMessage({ source, kind: 'request', requestId, action }, location.origin);
+}
+captions('requestEnglishCaptions');
+```
+
+The response echoes the string `requestId`, `source` and `action` with `kind: 'response'` and a `result`. The isolated script's programmatic controller exposes the same two actions:
+
+- `requestEnglishCaptions` returns `{ status: 'ready', videoId, track, cues }` or `{ status: 'unavailable', videoId, reason }`. Reasons are `unsupported-page`, `player-unavailable` (missing bridge or unavailable player controls), `no-english-track`, `timeout` and `aborted`.
+- `getCaptionState` returns `{ videoId, hasBufferedPayload, track, cues }` without selecting a track or starting a load. The flag covers any buffered English payload; the last parsed `track` is `{ languageCode, kind }` with kind `manual` or `asr`. Each cue is `{ startMs, endMs, text }`. After reset, the flag is false, track is null and cues are empty.
 
 ## Page translation
 

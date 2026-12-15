@@ -1,0 +1,63 @@
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { expect, it } from 'vitest';
+
+const permissions = ['storage', 'scripting', 'activeTab'];
+const youtube = {
+  matches: ['https://www.youtube.com/*'],
+  world: 'MAIN',
+  run_at: 'document_start',
+  js: ['content-scripts/youtube.js'],
+};
+function check(overrides) {
+  const cwd = mkdtempSync(join(tmpdir(), 'caption-archive-'));
+  try {
+    mkdirSync(join(cwd, '.output'));
+    mkdirSync(join(cwd, 'content-scripts'));
+    writeFileSync(join(cwd, 'package.json'), JSON.stringify({ version: '1' }));
+    writeFileSync(
+      join(cwd, 'manifest.json'),
+      JSON.stringify({
+        version: '1',
+        manifest_version: 3,
+        permissions,
+        host_permissions: ['https://openrouter.ai/*'],
+        content_scripts: [youtube],
+        ...overrides,
+      }),
+    );
+    writeFileSync(
+      join(cwd, 'content-scripts/content.js'),
+      '@license Lucide languages icon Copyright (c) 2026 Lucide Icons and Contributors Permission to use, copy, modify, and/or distribute OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.',
+    );
+    writeFileSync(join(cwd, 'content-scripts/youtube.js'), '');
+    execFileSync('zip', ['-qr', '.output/test-chrome.zip', 'manifest.json', 'content-scripts'], {
+      cwd,
+    });
+    return spawnSync(process.execPath, [resolve('scripts/check-zip.mjs')], {
+      cwd,
+      encoding: 'utf8',
+    });
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+}
+it('accepts only the exact permission set regardless of order', () => {
+  expect(check({ permissions: [...permissions].reverse() }).status).toBe(0);
+  expect(check({ permissions: [...permissions, 'tabs'] }).status).toBe(1);
+  expect(check({ permissions: ['storage', 'scripting', 'storage'] }).status).toBe(1);
+});
+
+it('requires a top-frame YouTube MAIN script at document start', () => {
+  for (const change of [
+    { world: 'ISOLATED' },
+    { run_at: 'document_idle' },
+    { matches: ['<all_urls>'] },
+    { all_frames: true },
+    { js: ['missing.js'] },
+  ]) {
+    expect(check({ content_scripts: [{ ...youtube, ...change }] }).status).toBe(1);
+  }
+});
