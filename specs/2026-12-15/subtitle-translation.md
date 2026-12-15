@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # Subtitle translation
 
 Issue: `https://github.com/techeternalriverco/bilingual-web/issues/5`

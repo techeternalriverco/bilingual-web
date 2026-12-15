@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 02: Isolate subtitle cache keys in IndexedDB
 
 **What to build:** Partition IndexedDB translation cache keys by translation mode so `page` requests (with `kind` omitted or `'page'`) keep their exact existing cache keys while `subtitle` requests use a distinct mode-scoped cache namespace that never cross-hits `page` entries, hits cache with zero OpenRouter requests on repeated subtitle cues for the same model and target language (including across different titles, preceding context, and partial-hit batches), shares the 4-request concurrency limiter across `page` and `subtitle` batches, refuses to cache failed subtitle batches, and documents the cache key isolation rules in `docs/behavior.md`.
