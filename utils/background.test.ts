@@ -12,7 +12,7 @@ beforeEach(() => {
 });
 
 describe('background startup', () => {
-  it('injects one MAIN bridge per concurrent top-frame YouTube tab and rejects other senders', async () => {
+  it('injects one MAIN bridge per top-frame YouTube document and rejects other senders', async () => {
     const pending = Promise.withResolvers<never[]>();
     const inject = vi
       .spyOn(browser.scripting, 'executeScript')
@@ -24,6 +24,7 @@ describe('background startup', () => {
     const sender: Sender = {
       tab,
       frameId: 0,
+      documentId: 'original',
       url: 'https://www.youtube.com/watch?v=A',
       documentLifecycle: 'active',
     };
@@ -36,6 +37,9 @@ describe('background startup', () => {
       );
     for (const changes of [
       { frameId: 2 },
+      { documentId: undefined },
+      { documentId: '' },
+      { documentId: '   ' },
       { url: 'https://www.youtube.com.evil.test' },
       { url: 'invalid' },
       { documentLifecycle: 'cached' as const },
@@ -43,17 +47,24 @@ describe('background startup', () => {
     ])
       await request(changes);
     expect(inject).not.toHaveBeenCalled();
-    expect(reply.mock.calls).toEqual(Array(5).fill([false]));
+    expect(reply.mock.calls).toEqual(Array(8).fill([false]));
     reply.mockClear();
     await request();
     await request();
     expect(inject).toHaveBeenCalledExactlyOnceWith({
       world: 'MAIN',
-      target: { tabId: tab.id, frameIds: [0] },
+      target: { tabId: tab.id, documentIds: ['original'] },
+      files: ['content-scripts/youtube.js'],
+    });
+    await request({ documentId: 'replacement' });
+    expect(inject).toHaveBeenCalledTimes(2);
+    expect(inject).toHaveBeenLastCalledWith({
+      world: 'MAIN',
+      target: { tabId: tab.id, documentIds: ['replacement'] },
       files: ['content-scripts/youtube.js'],
     });
     pending.resolve([]);
-    await vi.waitFor(() => expect(reply.mock.calls).toEqual([[true], [true]]));
+    await vi.waitFor(() => expect(reply.mock.calls).toEqual([[true], [true], [true]]));
     inject.mockRejectedValueOnce(new Error('denied'));
     await request();
     await vi.waitFor(() => expect(reply).toHaveBeenLastCalledWith(false));

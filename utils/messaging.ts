@@ -45,11 +45,11 @@ export async function requestYouTubeBridge(): Promise<boolean> {
 }
 
 export function listenForYouTubeBridge() {
-  const pending = new Map<number, Promise<boolean>>();
-  async function inject(tabId: number) {
+  const pending = new Map<string, Promise<boolean>>();
+  async function inject(tabId: number, documentId: string) {
     try {
       await browser.scripting.executeScript({
-        target: { tabId, frameIds: [0] },
+        target: { tabId, documentIds: [documentId] },
         world: 'MAIN',
         files: ['content-scripts/youtube.js' as ScriptPublicPath],
       });
@@ -61,9 +61,12 @@ export function listenForYouTubeBridge() {
   browser.runtime.onMessage.addListener((message, sender, respond) => {
     if (message?.type !== 'injectYouTubeBridge') return;
     const tabId = sender?.tab?.id;
+    const documentId = sender?.documentId;
     if (
       tabId === undefined ||
       sender.frameId !== 0 ||
+      typeof documentId !== 'string' ||
+      !documentId.trim() ||
       (sender.documentLifecycle !== undefined && sender.documentLifecycle !== 'active') ||
       !sender.url ||
       !URL.canParse(sender.url) ||
@@ -72,10 +75,10 @@ export function listenForYouTubeBridge() {
       respond(false);
       return;
     }
-    let task = pending.get(tabId);
+    let task = pending.get(documentId);
     if (!task) {
-      task = inject(tabId).finally(() => pending.delete(tabId));
-      pending.set(tabId, task);
+      task = inject(tabId, documentId).finally(() => pending.delete(documentId));
+      pending.set(documentId, task);
     }
     void task.then(respond);
     return true;
