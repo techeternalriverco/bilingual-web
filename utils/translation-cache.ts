@@ -7,8 +7,11 @@ export async function translationCacheKey(
   text: string,
   model: string,
   targetLanguage: string,
+  kind: 'page' | 'subtitle' = 'page',
 ): Promise<string> {
-  const bytes = new TextEncoder().encode(JSON.stringify([text, model, targetLanguage]));
+  const parts = [text, model, targetLanguage];
+  if (kind === 'subtitle') parts.push(kind);
+  const bytes = new TextEncoder().encode(JSON.stringify(parts));
   const digest = await crypto.subtle.digest('SHA-256', bytes);
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }

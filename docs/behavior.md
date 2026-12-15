@@ -171,7 +171,7 @@ The response echoes the string `requestId`, `source` and `action` with `kind: 'r
 ### Batches and concurrency
 
 - Paragraphs to translate are grouped, in the order they become visible, into batches of at most 20 paragraphs and at most 2,000 characters of sent source text, including inline markers. A single paragraph longer than 2,000 characters is sent alone.
-- Each batch is one OpenRouter request. At most 4 requests run at once across all tabs: the background service worker holds one shared limiter, and queued batches start as earlier ones settle.
+- Each batch with cache misses sends one OpenRouter request. Page and subtitle batches share a single background limit of 4 requests across all tabs. Queued batches start as earlier ones settle, including failures. Fully cached batches bypass the limiter.
 - A failed batch shows an inline error on its own paragraphs only (see Errors) and frees its slot; other batches still insert their translations.
 
 ### Pending spinner
@@ -189,8 +189,9 @@ The response echoes the string `requestId`, `source` and `action` with `kind: 'r
 ### Translation cache
 
 - The background Translation service owns the cache. It lives in IndexedDB at the extension origin (database `bilingual-web`, store `translations`), so it survives page reloads and browser restarts and never touches the host page's storage.
-- Key: a SHA-256 hash of the source text + model + target language. Switching model or target language gets fresh translations.
-- The cache is looked up for every paragraph of a batch before the OpenRouter request. Cached paragraphs are answered from it and only the misses are sent; a batch that is fully cached sends no request and takes no concurrency slot.
+- Page mode keeps the original SHA-256 key over source text, model, and target language. Subtitle mode includes the mode in its SHA-256 key, so identical text never hits the other mode's entries. Switching model or target language gets fresh translations.
+- Repeated subtitle cues reuse translations across videos and preceding contexts. Neither the title nor preceding lines are cached or used as keys.
+- The service looks up each paragraph or cue before sending a batch. It sends only misses, with the current title and any subtitle context, then combines hits and fresh translations by ID. A fully cached batch sends no request and takes no concurrency slot.
 - Translations from a successful request are written after that batch. A failed batch writes nothing.
 - If the cache cannot be read or written, translation still works: a read failure counts as all misses, a write failure is ignored, and a failed or closed connection is reopened on next use.
 - Paragraphs with displayed line breaks now carry those breaks in their source text, so they miss the previous whitespace-collapsed cache entries once and are translated afresh. Existing cache entries are not cleared or migrated.
