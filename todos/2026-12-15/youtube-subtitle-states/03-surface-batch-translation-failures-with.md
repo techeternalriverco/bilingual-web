@@ -1,4 +1,4 @@
-Status: in_progress
+Status: completed
 # 03: Surface batch translation failures with failed-cue retry
 
 **What to build:** When any YouTube subtitle batch fails with a typed failure (`invalidKey`, `insufficientCredits`, `rateLimited`, `http`, `network`, or `badResponse`, including a reply missing a requested cue ID), write nothing to the IndexedDB cache, keep showing English original cues without interrupting playback, and display a non-intrusive English failure status bar with an interactive Retry button inside the overlay's Shadow DOM that lets the user retry only the failed cues.
