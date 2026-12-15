@@ -1,4 +1,4 @@
-Status: implementing
+Status: completed
 # YouTube caption capture
 
 Issue: `https://github.com/techeternalriverco/bilingual-web/issues/4`
