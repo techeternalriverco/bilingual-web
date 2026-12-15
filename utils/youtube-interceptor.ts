@@ -8,9 +8,7 @@ function key(track: Track) {
   return `${track.kind}:${track.languageCode.toLowerCase()}`;
 }
 
-function captionRequest(input: RequestInfo | URL, id: string | null, generation: number) {
-  if (!id) return;
-  const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+function captionRequest({ url, id, generation }: { url: URL; id: string; generation: number }) {
   if (url.origin !== location.origin || url.pathname !== '/api/timedtext') return;
   const params = url.searchParams;
   const languageCode = params.get('lang') ?? '';
@@ -80,12 +78,24 @@ export function interceptCaptions(
       onChange?.();
     }
   }
+  function snapshot(input: RequestInfo | URL) {
+    if (signal.aborted) return;
+    try {
+      const id = current();
+      if (!id) return;
+      const href = input instanceof Request ? input.url : String(input);
+      return { url: new URL(href, location.href), id, generation };
+    } catch {
+      return;
+    }
+  }
   const original = window.fetch;
   const observe: typeof fetch = (input, init) => {
+    const before = snapshot(input);
     const result = original(input, init);
-    if (signal.aborted) return result;
+    if (signal.aborted || !before || before.generation !== generation) return result;
     try {
-      const request = captionRequest(input, current(), generation);
+      const request = captionRequest(before);
       if (request)
         result
           .then(async (response) => {
@@ -105,21 +115,34 @@ export function interceptCaptions(
   const lastOpen = new WeakMap<XMLHttpRequest, symbol>();
   const observeOpen = new Proxy(open, {
     apply(target, xhr: XMLHttpRequest, args) {
+      const before = snapshot(args[1]);
+      if (signal.aborted) return Reflect.apply(target, xhr, args);
       const previous = lastOpen.get(xhr);
-      const result = Reflect.apply(target, xhr, args);
-      if (signal.aborted || lastOpen.get(xhr) !== previous) return result;
-      lastOpen.set(xhr, Symbol());
+      const token = Symbol();
+      lastOpen.set(xhr, token);
+      let result: ReturnType<typeof open>;
+      try {
+        result = Reflect.apply(target, xhr, args);
+      } catch (error) {
+        if (lastOpen.get(xhr) === token) {
+          if (previous) lastOpen.set(xhr, previous);
+          else lastOpen.delete(xhr);
+        }
+        throw error;
+      }
+      if (signal.aborted || lastOpen.get(xhr) !== token) return result;
       try {
         listeners.get(xhr)?.();
-        const request = captionRequest(args[1], current(), generation);
+        if (!before || before.generation !== generation) return result;
+        const request = captionRequest(before);
         if (request) {
           const detach = () => {
             xhr.removeEventListener('readystatechange', complete, true);
             xhr.removeEventListener('load', complete, true);
             listeners.delete(xhr);
           };
-          const complete = async (event: Event) => {
-            if (event.type === 'readystatechange' && xhr.readyState !== 4) return;
+          const complete = async () => {
+            if (lastOpen.get(xhr) !== token || xhr.readyState !== 4) return;
             detach();
             if (xhr.status < 200 || xhr.status >= 300) return;
             try {
@@ -136,6 +159,10 @@ export function interceptCaptions(
               return;
             }
           };
+          if (xhr.readyState === 4) {
+            void complete();
+            return result;
+          }
           listeners.set(xhr, detach);
           xhr.addEventListener('readystatechange', complete, { capture: true, signal });
           xhr.addEventListener('load', complete, { capture: true, signal });

@@ -69,6 +69,7 @@ it('observes XHR without replacing the player load handler', () => {
   xhr.open('GET', url);
   const onLoad = vi.fn();
   xhr.addEventListener('load', onLoad);
+  xhr.readyState = 4;
   xhr.dispatchEvent(new Event('load'));
   expect(onLoad).toHaveBeenCalledOnce();
   expect(xhr.response).toBe(JSON.stringify(payload));
@@ -392,7 +393,9 @@ class CaptionXHR extends EventTarget {
   status = 200;
   responseType = '';
   response: unknown;
-  open(_method: string, _url: string) {}
+  open(_method: string, _url: string | URL) {
+    this.readyState = 1;
+  }
 }
 it.each(['arraybuffer', 'blob'])(
   'captures binary XHR %s without changing player bytes',
@@ -405,6 +408,7 @@ it.each(['arraybuffer', 'blob'])(
     xhr.responseType = type;
     xhr.response = body;
     xhr.open('GET', url);
+    xhr.readyState = 4;
     xhr.dispatchEvent(new Event('load'));
     expect(xhr.response).toBe(body);
     await vi.waitFor(() => expect(buffer.get(manual)).toEqual(payload));
@@ -418,6 +422,7 @@ it('avoids double-decoding JSON strings in JSON-mode XHR', () => {
   xhr.responseType = 'json';
   xhr.response = JSON.stringify(payload);
   xhr.open('GET', url);
+  xhr.readyState = 4;
   xhr.dispatchEvent(new Event('load'));
   expect(buffer.hasPayload()).toBe(false);
 });
@@ -430,10 +435,12 @@ it('does not let a slow Blob overwrite a newer valid response for the same track
   older.open('GET', url);
   older.responseType = 'blob';
   older.response = { text: () => decoding.promise };
+  older.readyState = 4;
   older.dispatchEvent(new Event('load'));
   const newer = new CaptionXHR();
   newer.open('GET', url);
   newer.response = JSON.stringify(payload);
+  newer.readyState = 4;
   newer.dispatchEvent(new Event('load'));
   expect(buffer.get(manual)).toEqual(payload);
   decoding.resolve(JSON.stringify({ events: [] }));
@@ -535,3 +542,116 @@ it.each(['getPlayerResponse', 'getVideoData'])(
     expect(player.setOption).not.toHaveBeenCalled();
   },
 );
+
+it('keeps observing a reused XHR when the previous load fires before DONE', () => {
+  vi.stubGlobal('XMLHttpRequest', CaptionXHR);
+  const buffer = interceptCaptions(lifetime.signal);
+  const xhr = new CaptionXHR();
+  xhr.open('GET', '/previous');
+  xhr.readyState = 4;
+  xhr.addEventListener(
+    'readystatechange',
+    () => {
+      xhr.open('GET', url);
+      xhr.readyState = 1;
+      xhr.status = 0;
+    },
+    { once: true },
+  );
+  xhr.dispatchEvent(new Event('readystatechange'));
+  xhr.dispatchEvent(new Event('load'));
+  expect(buffer.hasPayload()).toBe(false);
+  xhr.status = 200;
+  xhr.response = JSON.stringify(payload);
+  xhr.readyState = 4;
+  xhr.dispatchEvent(new Event('load'));
+  expect(buffer.get(manual)).toEqual(payload);
+});
+
+it('classifies XHR by the mutable URL as it was before OPENED handlers ran', () => {
+  class OpeningXHR extends CaptionXHR {
+    override open(method: string, input: string | URL) {
+      super.open(method, input);
+      this.dispatchEvent(new Event('readystatechange'));
+    }
+  }
+  vi.stubGlobal('XMLHttpRequest', OpeningXHR);
+  const buffer = interceptCaptions(lifetime.signal);
+  const xhr = new OpeningXHR();
+  const input = new URL(`${url}&tlang=fr`, location.href);
+  xhr.addEventListener('readystatechange', () => input.searchParams.delete('tlang'));
+  xhr.open('GET', input);
+  xhr.readyState = 4;
+  xhr.response = JSON.stringify(payload);
+  xhr.dispatchEvent(new Event('load'));
+  expect(buffer.hasPayload()).toBe(false);
+});
+
+it('classifies fetch by the mutable URL before the underlying fetch changes it', async () => {
+  const input = new URL(url, location.href);
+  network.mockImplementationOnce(async () => {
+    input.searchParams.set('lang', 'fr');
+    return Response.json(payload);
+  });
+  const buffer = interceptCaptions(lifetime.signal);
+  await fetch(input);
+  await vi.waitFor(() => expect(buffer.get(manual)).toEqual(payload));
+});
+
+it.each(['complete', 'abort', 'navigate'])(
+  'handles synchronous XHR completion inside open: %s',
+  (mode) => {
+    class SynchronousXHR extends CaptionXHR {
+      override open(method: string, input: string | URL) {
+        super.open(method, input);
+        this.dispatchEvent(new Event('readystatechange'));
+      }
+      send() {
+        this.response = JSON.stringify(payload);
+        this.readyState = 4;
+        this.dispatchEvent(new Event('readystatechange'));
+        this.dispatchEvent(new Event('load'));
+      }
+    }
+    vi.stubGlobal('XMLHttpRequest', SynchronousXHR);
+    const buffer = interceptCaptions(lifetime.signal);
+    const xhr = new SynchronousXHR();
+    xhr.addEventListener(
+      'readystatechange',
+      () => {
+        xhr.send();
+        if (mode === 'abort') lifetime.abort();
+        if (mode === 'navigate') window.dispatchEvent(new Event('yt-navigate-finish'));
+      },
+      { once: true },
+    );
+    xhr.open('GET', url);
+    expect(xhr.readyState).toBe(4);
+    expect(buffer.get(manual)).toEqual(mode === 'complete' ? payload : undefined);
+  },
+);
+
+it('does not let a superseded listener capture a translated send inside open', () => {
+  class ReusedXHR extends CaptionXHR {
+    override open(method: string, input: string | URL) {
+      super.open(method, input);
+      this.dispatchEvent(new Event('readystatechange'));
+    }
+  }
+  vi.stubGlobal('XMLHttpRequest', ReusedXHR);
+  const buffer = interceptCaptions(lifetime.signal);
+  const xhr = new ReusedXHR();
+  xhr.open('GET', url);
+  xhr.addEventListener(
+    'readystatechange',
+    () => {
+      xhr.readyState = 4;
+      xhr.response = JSON.stringify(payload);
+      xhr.dispatchEvent(new Event('readystatechange'));
+      xhr.dispatchEvent(new Event('load'));
+    },
+    { once: true },
+  );
+  xhr.open('GET', `${url}&tlang=fr`);
+  expect(buffer.hasPayload()).toBe(false);
+});
