@@ -40,11 +40,14 @@ export function relayHistory(signal: AbortSignal) {
       previous.apply(this, args);
       if (!signal.aborted) window.dispatchEvent(new Event('bilingual-web-youtube-location'));
     };
-    history[name] = wrapped;
     signal.addEventListener('abort', () => {
-      if (history[name] !== wrapped) return;
-      if (own) history[name] = previous;
-      else Reflect.deleteProperty(history, name);
+      try {
+        if (history[name] !== wrapped) return;
+        if (own) history[name] = previous;
+        else Reflect.deleteProperty(history, name);
+      } catch {}
     });
+    history[name] = wrapped;
+    if (history[name] !== wrapped) throw new Error('History hook not installed');
   }
 }

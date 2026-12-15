@@ -1,4 +1,8 @@
 const source = 'bilingual-web-youtube-captions';
+export const ownerEvent = `${source}:owner`;
+export function hasCaptionOwner() {
+  return !window.dispatchEvent(new Event(ownerEvent, { cancelable: true }));
+}
 export function inspectionEvent(token: string) {
   return `${source}:pending:${token}`;
 }

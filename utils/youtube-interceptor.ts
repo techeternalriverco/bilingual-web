@@ -108,7 +108,14 @@ export function interceptCaptions(
     }
     return result;
   };
+  signal.addEventListener('abort', clear);
+  signal.addEventListener('abort', () => {
+    try {
+      if (window.fetch === observe) window.fetch = original;
+    } catch {}
+  });
   window.fetch = observe;
+  if (window.fetch !== observe) throw new Error('Fetch hook not installed');
   const prototype = XMLHttpRequest.prototype;
   const open = prototype.open;
   const listeners = new WeakMap<XMLHttpRequest, () => void>();
@@ -173,12 +180,13 @@ export function interceptCaptions(
       return result;
     },
   });
-  prototype.open = observeOpen;
   signal.addEventListener('abort', () => {
-    if (window.fetch === observe) window.fetch = original;
-    if (prototype.open === observeOpen) prototype.open = open;
-    clear();
+    try {
+      if (prototype.open === observeOpen) prototype.open = open;
+    } catch {}
   });
+  prototype.open = observeOpen;
+  if (prototype.open !== observeOpen) throw new Error('XHR hook not installed');
   return {
     current,
     hasPayload: () => entries.size > 0,

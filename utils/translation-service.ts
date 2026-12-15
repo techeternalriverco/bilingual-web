@@ -34,6 +34,7 @@ export function createTranslationService(deps: {
     async translate(request) {
       const settings = await deps.getSettings();
       if (!hasApiKey(settings)) throw new TranslationFailure({ type: 'invalidKey' });
+      if (request.kind === 'subtitle' && settings.targetLanguage === 'en') return {};
       const keys = await Promise.all(
         request.paragraphs.map((p) =>
           translationCacheKey(p.text, settings.model, settings.targetLanguage, request.kind),
@@ -46,8 +47,25 @@ export function createTranslationService(deps: {
       const result = [...cached];
       if (misses.length > 0) {
         const texts = misses.map((m) => m.text);
-        const content = await limiter.run(() =>
-          chatCompletion({
+        const content = await limiter.run<string | TranslateResponse>(async () => {
+          if (request.kind === 'subtitle') {
+            const current = await deps.getSettings();
+            if (
+              !hasApiKey(current) ||
+              current.model !== settings.model ||
+              current.targetLanguage !== settings.targetLanguage ||
+              current.targetLanguage === 'en'
+            )
+              return {};
+            if (current.apiKey !== settings.apiKey) {
+              return Object.fromEntries(
+                request.paragraphs.flatMap(({ id }, i) =>
+                  cached[i] === undefined ? [] : [[id, cached[i]]],
+                ),
+              );
+            }
+          }
+          return chatCompletion({
             apiKey: settings.apiKey,
             model: settings.model,
             messages: buildTranslationPrompt({
@@ -57,8 +75,9 @@ export function createTranslationService(deps: {
               title: request.title,
               texts,
             }),
-          }),
-        );
+          });
+        });
+        if (typeof content !== 'string') return content;
         const translations = parseOrFail(content, texts.length);
         misses.forEach((m, j) => {
           result[m.index] = translations[j];

@@ -1,4 +1,4 @@
-import { inspectionEvent, isCaptionMessage, send } from './youtube-channel';
+import { hasCaptionOwner, inspectionEvent, isCaptionMessage, send } from './youtube-channel';
 import { interceptCaptions } from './youtube-interceptor';
 import { relayHistory } from './youtube-navigation';
 import { type CaptionTrack, selectEnglishTrack } from './youtube-tracks';
@@ -23,7 +23,19 @@ function readMetadata<T>(read: () => T): T | undefined {
 }
 
 export function startPlayerBridge(lifetime: AbortController) {
+  if (lifetime.signal.aborted) return;
+  try {
+    installPlayerBridge(lifetime);
+  } catch {
+    lifetime.abort();
+  }
+}
+
+function installPlayerBridge(lifetime: AbortController) {
   const { signal } = lifetime;
+  const probe = 'bilingual-web-youtube-bridge-live';
+  if (!window.dispatchEvent(new Event(probe, { cancelable: true }))) return;
+  window.addEventListener(probe, (event) => event.preventDefault(), { signal });
   const waiting = new Map<string, { check: () => void; timer: ReturnType<typeof setTimeout> }>();
   function cancel(token: string) {
     clearTimeout(waiting.get(token)?.timer);
@@ -46,7 +58,7 @@ export function startPlayerBridge(lifetime: AbortController) {
     (event) => {
       if (!isCaptionMessage(event)) return;
       const { kind, token, id, action } = event.data;
-      if (kind === 'disconnect') return lifetime.abort();
+      if (kind === 'disconnect' && !hasCaptionOwner()) return lifetime.abort();
       if (typeof token !== 'string' || kind !== 'inspect' || !id || id !== buffer.current()) return;
       if (window.dispatchEvent(new Event(inspectionEvent(token), { cancelable: true }))) return;
       function reply(result: object) {

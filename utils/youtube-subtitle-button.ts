@@ -42,7 +42,7 @@ export function mountSubtitleButton(
     },
     { signal },
   );
-  const selector = '[data-bw-subtitle-button],[data-bw-subtitles]';
+  const selector = '[data-bw-subtitle-button],[data-bw-subtitles],[data-bw-subtitle-notice]';
   function removeCopy(node: Element) {
     if (node !== button && node !== getOverlay()) node.remove();
   }
