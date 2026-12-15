@@ -2,6 +2,19 @@
 
 All notable changes to this component, newest first. One release per delivered change; versions are MAJOR.MINOR.PATCH, and each entry says what users can see.
 
+## [0.14.0] - 2026-12-15
+
+### Added
+
+- YouTube watch pages now show a dedicated bilingual subtitles button in the player control bar next to native CC (OFF by default, resetting to OFF whenever you switch videos). Clicking it translates upcoming English captions ahead of playback and shows an in-player overlay with English on top and the translation below across normal, theater, and fullscreen views, following your target language and display mode live while hiding YouTube's native captions until you turn it off.
+- Without an OpenRouter API key, clicking the YouTube subtitles button opens the settings page instead of sending translation requests.
+
+### Changed
+
+- The YouTube player bilingual subtitles button remains available and works on click even when YouTube is set to "Never translate" or the webpage floating button is turned off, while webpage translation, hover translation, and the floating button continue following your site rules and skip the subtitle overlay and player button.
+
+Brief: Add YouTube player bilingual subtitle button, overlay, and lookahead translation
+
 ## [0.13.0] - 2026-12-15
 
 ### Added
