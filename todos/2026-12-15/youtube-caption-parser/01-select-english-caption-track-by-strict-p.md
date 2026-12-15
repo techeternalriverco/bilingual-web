@@ -1,4 +1,4 @@
-Status: ready_for_agent
+Status: in_progress
 # 01: Select English caption track by strict priority
 
 **What to build:** A pure, stateless English caption track selector that inspects a list of YouTube caption track descriptors and returns either the highest-priority English track (manual English first, auto-generated English second) or an explicit unavailable result when no English caption track exists.
@@ -16,3 +16,5 @@ Status: ready_for_agent
 - [ ] Automated tests verify track lists containing (a) both manual `en`/`en-*` and ASR `en`, (b) ASR `en` only, (c) non-English tracks only, and (d) empty lists and translated (`tlang`) tracks.
 
 **Validation:** Run `pnpm test -- <new track-selection test file>` to verify English track selection priority and exclusions, `pnpm compile` to verify TypeScript types, and `pnpm lint` to verify Biome formatting and lint rules.
+
+**Validation results:** `pnpm test utils/youtube-tracks.test.ts` passed (3 tests). `pnpm compile` and `pnpm lint` passed. The file filter uses no standalone `--` because Vitest treats it as the end of option parsing and runs all files.
