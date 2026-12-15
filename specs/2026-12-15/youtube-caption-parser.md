@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # YouTube caption parser
 
 Issue: `https://github.com/techeternalriverco/bilingual-web/issues/4`

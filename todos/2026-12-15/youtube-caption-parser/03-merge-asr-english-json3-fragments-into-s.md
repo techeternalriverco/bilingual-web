@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 03: Merge ASR English json3 fragments into sentences
 
 **What to build:** A pure auto-generated English (ASR) `json3` caption parser that omits empty events, normalizes whitespace, and merges adjacent fragmented ASR cues into sentence-coherent timestamped cues using terminal punctuation, speech pauses, and length and duration bounds while preserving accurate monotonic timestamps and losing zero words.
