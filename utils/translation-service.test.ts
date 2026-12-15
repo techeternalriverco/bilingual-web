@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS, type Settings } from './settings';
 import { createIndexedDbTranslationCache } from './translation-cache';
 import { createTranslationService } from './translation-service';
+import { scheduleSubtitles } from './youtube-scheduler';
 
 const settings: Settings = {
   ...DEFAULT_SETTINGS,
@@ -368,6 +369,8 @@ describe('translation service', () => {
 
     it.each([
       ['the target becomes English', { targetLanguage: 'en' }],
+      ['the target changes to Japanese', { targetLanguage: 'ja' }],
+      ['the model changes', { model: 'new-model' }],
       ['the key is removed', { apiKey: '' }],
       ['the key is replaced', { apiKey: 'replacement' }],
     ] as const)('skips queued subtitles without caching when %s', async (_, change) => {
@@ -379,17 +382,70 @@ describe('translation service', () => {
       const pages = Array.from({ length: 4 }, (_, n) => shared.translate(batch('a', n)));
       await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
       const cue = { ...batch('b', 5), kind: 'subtitle' as const };
-      const queued = shared.translate(cue);
+      const queued = shared.translate({
+        ...cue,
+        paragraphs: [subtitle.paragraphs[0]!, ...cue.paragraphs],
+      });
       await shared.translate(subtitle);
       Object.assign(current, change);
       fetchMock.mockImplementation(async () => completion('["stale"]'));
       for (const resolve of settle) resolve(completion('["page"]'));
       await Promise.all(pages);
-      await queued;
+      expect(await queued).toEqual('apiKey' in change && change.apiKey ? { a: 'cached A' } : {});
       expect(fetchMock).toHaveBeenCalledTimes(4);
       Object.assign(current, settings);
       stubFetch('["fresh"]');
       expect(await shared.translate(cue)).toEqual({ b5: 'fresh' });
+    });
+
+    it('retains a skipped retry for explicit resubmission with the replacement key', async () => {
+      const current = { ...settings };
+      const shared = service(current);
+      stubFetch('["cached A","cached B"]');
+      await shared.translate(subtitle);
+      const { fetchMock, settle } = pendingFetch();
+      const status = vi.fn();
+      const render = vi.fn();
+      const video = Object.assign(new EventTarget(), { currentTime: 0 });
+      const scheduler = scheduleSubtitles(
+        video,
+        [{ startMs: 0, endMs: 1000, text: 'Retry me' }],
+        'Film',
+        shared.translate,
+        render,
+        undefined,
+        status,
+      );
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+      settle[0]!(new Response(null, { status: 429 }));
+      await vi.waitFor(() =>
+        expect(status).toHaveBeenLastCalledWith(
+          { type: 'rateLimited' },
+          false,
+          expect.any(Function),
+        ),
+      );
+      const pages = Array.from({ length: 4 }, (_, n) => shared.translate(batch('a', n)));
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(5));
+      status.mock.lastCall![2]();
+      expect(status).toHaveBeenLastCalledWith({ type: 'rateLimited' }, true, expect.any(Function));
+      await shared.translate(subtitle);
+      current.apiKey = 'replacement';
+      fetchMock.mockImplementation(async () => completion('["fresh"]'));
+      for (const resolve of settle.slice(1)) resolve(completion('["page"]'));
+      await Promise.all(pages);
+      await vi.waitFor(() => expect(status.mock.lastCall![1]).toBe(false));
+      expect(status.mock.lastCall![0]).toEqual({ type: 'badResponse' });
+      video.dispatchEvent(new Event('seeked'));
+      expect(fetchMock).toHaveBeenCalledTimes(5);
+      status.mock.lastCall![2]();
+      await vi.waitFor(() => expect(render).toHaveBeenLastCalledWith({ 0: 'fresh' }));
+      expect(fetchMock).toHaveBeenCalledTimes(6);
+      expect(fetchMock.mock.lastCall![1]?.headers).toMatchObject({
+        Authorization: 'Bearer replacement',
+      });
+      expect(status).toHaveBeenLastCalledWith(undefined, false, expect.any(Function));
+      scheduler.stop();
     });
 
     it('frees the slot of a failed batch', async () => {

@@ -25,10 +25,6 @@ export interface TranslationService {
 
 export const MAX_CONCURRENT_REQUESTS = 4;
 
-function untranslated(request: TranslateRequest): TranslateResponse {
-  return Object.fromEntries(request.paragraphs.map(({ id }) => [id, '']));
-}
-
 export function createTranslationService(deps: {
   getSettings: () => Promise<Settings>;
   cache: TranslationCache;
@@ -38,8 +34,7 @@ export function createTranslationService(deps: {
     async translate(request) {
       const settings = await deps.getSettings();
       if (!hasApiKey(settings)) throw new TranslationFailure({ type: 'invalidKey' });
-      if (request.kind === 'subtitle' && settings.targetLanguage === 'en')
-        return untranslated(request);
+      if (request.kind === 'subtitle' && settings.targetLanguage === 'en') return {};
       const keys = await Promise.all(
         request.paragraphs.map((p) =>
           translationCacheKey(p.text, settings.model, settings.targetLanguage, request.kind),
@@ -52,15 +47,23 @@ export function createTranslationService(deps: {
       const result = [...cached];
       if (misses.length > 0) {
         const texts = misses.map((m) => m.text);
-        const content = await limiter.run(async () => {
+        const content = await limiter.run<string | TranslateResponse>(async () => {
           if (request.kind === 'subtitle') {
             const current = await deps.getSettings();
             if (
               !hasApiKey(current) ||
-              current.apiKey !== settings.apiKey ||
+              current.model !== settings.model ||
+              current.targetLanguage !== settings.targetLanguage ||
               current.targetLanguage === 'en'
             )
-              return;
+              return {};
+            if (current.apiKey !== settings.apiKey) {
+              return Object.fromEntries(
+                request.paragraphs.flatMap(({ id }, i) =>
+                  cached[i] === undefined ? [] : [[id, cached[i]]],
+                ),
+              );
+            }
           }
           return chatCompletion({
             apiKey: settings.apiKey,
@@ -74,7 +77,7 @@ export function createTranslationService(deps: {
             }),
           });
         });
-        if (content === undefined) return untranslated(request);
+        if (typeof content !== 'string') return content;
         const translations = parseOrFail(content, texts.length);
         misses.forEach((m, j) => {
           result[m.index] = translations[j];
