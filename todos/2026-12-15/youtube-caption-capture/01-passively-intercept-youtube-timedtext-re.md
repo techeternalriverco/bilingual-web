@@ -1,4 +1,4 @@
-Status: in_progress
+Status: completed
 # 01: Passively intercept YouTube timedtext responses in MAIN world
 
 **What to build:** A `MAIN`-world `document_start` content script on `https://www.youtube.com/*` (top frame only) that passively observes the YouTube player's own `/api/timedtext` (`json3`) responses across both `fetch` and `XMLHttpRequest`, buffering the latest valid English caption payload in memory for the active watch `videoId` without modifying the player's responses, issuing standalone caption fetches, sending translation requests, or adding any new Chrome permissions.
