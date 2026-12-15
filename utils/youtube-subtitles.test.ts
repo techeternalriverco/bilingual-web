@@ -270,6 +270,7 @@ it('keeps the player UI out of page collection, hover and translation-only resto
 it('defines all English player strings in the message catalog', () => {
   expect(messages).toMatchObject({
     subtitleLabel: 'Bilingual subtitles',
+    subtitleReloadTab: 'Reload this YouTube tab to enable bilingual subtitles.',
     subtitleOn: 'Turn on bilingual subtitles',
     subtitleOff: 'Turn off bilingual subtitles',
     noApiKeyPrompt: 'Set your OpenRouter API key to start translating.',
@@ -443,6 +444,7 @@ it('does not hide native captions or pay for a track with only zero-duration cue
   });
   const session = startSubtitles(ctx.signal)!;
   await session.toggle();
+  expectNotice(messages.subtitleNoEnglishCaptions);
   expect(calls()).toHaveLength(0);
   expect(button()).toHaveAttribute('aria-pressed', 'false');
   expect(document.querySelector('[data-bw-subtitles]')).toBeNull();
@@ -548,4 +550,66 @@ it('holds initial, seek and reset requests in ads and resumes at main time', asy
   await Promise.resolve();
   expect(overlay()).toBeUndefined();
   expect(calls()).toHaveLength(1);
+});
+
+const notice = () => document.querySelector<HTMLElement>('[data-bw-subtitle-notice]');
+function expectNotice(text: string) {
+  expect(button().title).toBe(text);
+  expect(button()).toHaveAttribute('aria-pressed', 'false');
+  expect(overlay()).toBeUndefined();
+  expect(
+    getComputedStyle(document.querySelector('.ytp-caption-window-container')!).visibility,
+  ).toBe('visible');
+  const status = notice()?.shadowRoot?.querySelector('[role=status]');
+  expect(status?.textContent).toBe(text);
+  expect(status?.getAttribute('aria-live')).toBe('polite');
+}
+it('explains missing English tracks without translating or hiding native CC', async () => {
+  const player = document.getElementById('movie_player')!;
+  Object.assign(player, { getOption: () => [] });
+  const session = startSubtitles(ctx.signal)!;
+  await session.toggle();
+  expectNotice('No English captions available for this video.');
+  expect(calls()).toHaveLength(0);
+  notice()!.insertAdjacentHTML('beforeend', '<p>Notice</p>');
+  expect(paragraphAt(notice()!.firstElementChild!)).toBeUndefined();
+  expect(collectParagraphs(document.body)).toHaveLength(0);
+  player.append(notice()!.cloneNode(true));
+  await Promise.resolve();
+  expect(document.querySelectorAll('[data-bw-subtitle-notice]')).toHaveLength(1);
+  player.replaceWith(player.cloneNode(true));
+  await Promise.resolve();
+  expect(notice()).toBeNull();
+  expect(button().title).toBe(messages.subtitleOn);
+});
+
+it('stops on live English, blocks English clicks and clears feedback after five seconds', async () => {
+  const session = startSubtitles(ctx.signal)!;
+  await session.toggle();
+  await push({ targetLanguage: 'en' });
+  expectNotice('Target language is already English.');
+  await push({ targetLanguage: 'ja' });
+  expect(notice()).toBeNull();
+  await push({ targetLanguage: 'en' });
+  const player = document.getElementById('movie_player')!;
+  player.classList.add('ad-showing');
+  vi.useFakeTimers();
+  try {
+    await session.toggle();
+    expectNotice(messages.subtitleTargetAlreadyEnglish);
+    expect(captions).toHaveBeenCalledOnce();
+    expect(calls()).toHaveLength(1);
+    const status = notice()!.shadowRoot!.querySelector('div')!;
+    expect(status.style.bottom).toBe('88px');
+    player.classList.add('ytp-autohide');
+    await Promise.resolve();
+    expect(status.style.bottom).toBe('12px');
+    vi.advanceTimersByTime(4999);
+    expect(notice()).not.toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(notice()).toBeNull();
+    expect(button().title).toBe(messages.subtitleOn);
+  } finally {
+    vi.useRealTimers();
+  }
 });

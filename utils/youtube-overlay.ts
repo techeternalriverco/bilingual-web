@@ -2,15 +2,9 @@ import type { DisplayMode } from './settings-values';
 import type { TranslateResponse } from './translation-service';
 import type { CaptionCue } from './youtube-captions';
 
-export function mountSubtitleOverlay(
-  player: HTMLElement,
-  video: HTMLVideoElement,
-  cues: CaptionCue[],
-  mode: DisplayMode,
-) {
-  for (const stale of player.querySelectorAll('[data-bw-subtitles]')) stale.remove();
+function createLayer(player: HTMLElement, onChange?: () => void) {
   const host = document.createElement('div');
-  host.dataset.bwSubtitles = '';
+
   host.style.cssText = 'pointer-events:none; position:absolute; inset:0; z-index: 50;';
   const box = document.createElement('div');
   box.className = 'notranslate';
@@ -22,6 +16,45 @@ export function mountSubtitleOverlay(
   host.attachShadow({ mode: 'open' }).append(box, motion);
   host.style.containerType = 'inline-size';
   box.style.fontSize = 'clamp(14px, 2.5cqw, 56px)';
+  function syncPlayer() {
+    box.style.bottom = player.classList.contains('ytp-autohide') ? '12px' : '88px';
+    onChange?.();
+  }
+  const observer = new MutationObserver(syncPlayer);
+  observer.observe(player, { attributeFilter: ['class'] });
+  return { host, box, syncPlayer, observer };
+}
+export function mountSubtitleNotice(player: HTMLElement, text: string) {
+  const { host, box, syncPlayer, observer } = createLayer(player);
+  host.dataset.bwSubtitleNotice = '';
+  box.setAttribute('role', 'status');
+  box.setAttribute('aria-live', 'polite');
+  box.style.fontSize = '16px';
+  box.style.borderRadius = '8px';
+  box.textContent = text;
+  player.append(host);
+  syncPlayer();
+  return {
+    host,
+    text,
+    stop() {
+      observer.disconnect();
+      host.remove();
+    },
+  };
+}
+export function mountSubtitleOverlay(
+  player: HTMLElement,
+  video: HTMLVideoElement,
+  cues: CaptionCue[],
+  mode: DisplayMode,
+) {
+  for (const stale of player.querySelectorAll('[data-bw-subtitles]')) stale.remove();
+  const { host, box, syncPlayer, observer } = createLayer(player, () => {
+    host.hidden = player.classList.contains('ad-showing');
+    if (!host.hidden) render();
+  });
+  host.dataset.bwSubtitles = '';
   const style = document.createElement('style');
   style.textContent =
     '.html5-video-player:not(.ad-showing):has(> [data-bw-subtitles]) .ytp-caption-window-container {visibility:hidden !important; opacity:0 !important}';
@@ -44,13 +77,6 @@ export function mountSubtitleOverlay(
     });
     box.hidden = !box.childElementCount;
   }
-  function syncPlayer() {
-    box.style.bottom = player.classList.contains('ytp-autohide') ? '12px' : '88px';
-    host.hidden = player.classList.contains('ad-showing');
-    if (!host.hidden) render();
-  }
-  const observer = new MutationObserver(syncPlayer);
-  observer.observe(player, { attributeFilter: ['class'] });
   video.addEventListener('timeupdate', render);
   video.addEventListener('seeked', render);
   syncPlayer();
