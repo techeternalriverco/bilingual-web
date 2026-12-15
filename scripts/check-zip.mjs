@@ -18,9 +18,13 @@ if (manifest.version !== packageVersion) {
     `manifest version "${manifest.version}" does not match package.json version "${packageVersion}"`,
   );
 }
-for (const permission of ['storage', 'scripting', 'activeTab']) {
-  if (!manifest.permissions?.includes(permission))
-    problems.push(`missing permission "${permission}"`);
+const permissions = ['storage', 'scripting', 'activeTab'];
+if (
+  !Array.isArray(manifest.permissions) ||
+  manifest.permissions.length !== permissions.length ||
+  !permissions.every((permission) => manifest.permissions.includes(permission))
+) {
+  problems.push('permissions must be exactly storage, scripting and activeTab');
 }
 if (JSON.stringify(manifest.host_permissions) !== JSON.stringify(['https://openrouter.ai/*'])) {
   problems.push('host_permissions must be exactly ["https://openrouter.ai/*"]');
@@ -28,6 +32,25 @@ if (JSON.stringify(manifest.host_permissions) !== JSON.stringify(['https://openr
 const entries = execFileSync('unzip', ['-Z1', `.output/${zips[0]}`], { encoding: 'utf8' }).split(
   '\n',
 );
+const youtube = 'content-scripts/youtube.js';
+const registrations =
+  manifest.content_scripts?.filter((script) => script.js?.includes(youtube)) ?? [];
+const [script] = registrations;
+if (
+  !entries.includes(youtube) ||
+  registrations.length !== 1 ||
+  script.world !== 'MAIN' ||
+  script.run_at !== 'document_start' ||
+  script.all_frames ||
+  script.exclude_matches?.length ||
+  script.exclude_globs?.length ||
+  script.include_globs ||
+  JSON.stringify(script.matches) !== JSON.stringify(['https://www.youtube.com/*'])
+) {
+  problems.push(
+    'expected exactly one unfiltered top-frame YouTube MAIN content script at document_start',
+  );
+}
 if (!entries.includes('content-scripts/content.js')) {
   problems.push('missing content script "content-scripts/content.js"');
 }
