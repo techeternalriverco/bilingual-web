@@ -2,6 +2,22 @@
 
 All notable changes to this component, newest first. One release per delivered change; versions are MAJOR.MINOR.PATCH, and each entry says what users can see.
 
+## [0.15.0] - 2026-12-15
+
+### Added
+
+- YouTube bilingual subtitles now hide automatically during pre-roll and mid-roll ads (leaving native captions visible and pausing lookahead translation) and restore seamlessly when the main video resumes.
+- YouTube bilingual subtitles, notices, and error messages now lift automatically above YouTube's bottom control bar when player controls are visible and settle back down when controls auto-hide.
+- Clicking the YouTube bilingual subtitles button on a video with no English captions, or while the target language is already set to English, now keeps native captions visible without sending translation requests and shows a clear status notice.
+- Failed YouTube subtitle translation batches now keep playing with English cues visible, cache nothing, and show a non-intrusive error bar with a Retry button to retry only the failed cues.
+- Clicking the YouTube bilingual subtitles button on a watch tab left open across an extension install, update, or reload now recovers caption capture automatically when permitted, or shows a clear reload prompt instead of failing silently.
+
+### Changed
+
+- Switching the target language to English while YouTube bilingual subtitles are active now stops subtitles immediately without sending further translation requests and shows a status notice.
+
+Brief: Harden YouTube bilingual subtitle playback states and edge cases
+
 ## [0.14.0] - 2026-12-15
 
 ### Added
