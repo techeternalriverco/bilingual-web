@@ -15,13 +15,16 @@ export function mountSubtitleOverlay(
   const box = document.createElement('div');
   box.className = 'notranslate';
   box.style.cssText =
-    'position:absolute; bottom:12%; left:50%; transform:translateX(-50%); width:max-content; max-width:90%; text-align:center; background:rgba(0,0,0,.75); color:white; padding:.15em .4em; line-height:1.3; overflow-wrap:anywhere;';
-  host.attachShadow({ mode: 'open' }).append(box);
+    'position:absolute; left:50%; transform:translateX(-50%); width:max-content; max-width:90%; text-align:center; background:rgba(0,0,0,.75); color:white; padding:.15em .4em; line-height:1.3; overflow-wrap:anywhere;';
+  const motion = document.createElement('style');
+  motion.textContent =
+    '@media (prefers-reduced-motion: no-preference) { .notranslate { transition: bottom 180ms ease } }';
+  host.attachShadow({ mode: 'open' }).append(box, motion);
   host.style.containerType = 'inline-size';
   box.style.fontSize = 'clamp(14px, 2.5cqw, 56px)';
   const style = document.createElement('style');
   style.textContent =
-    '.html5-video-player:has(> [data-bw-subtitles]) .ytp-caption-window-container {visibility:hidden !important; opacity:0 !important}';
+    '.html5-video-player:not(.ad-showing):has(> [data-bw-subtitles]) .ytp-caption-window-container {visibility:hidden !important; opacity:0 !important}';
   host.append(style);
   player.append(host);
   let translations: TranslateResponse = {};
@@ -41,9 +44,16 @@ export function mountSubtitleOverlay(
     });
     box.hidden = !box.childElementCount;
   }
+  function syncPlayer() {
+    box.style.bottom = player.classList.contains('ytp-autohide') ? '12px' : '88px';
+    host.hidden = player.classList.contains('ad-showing');
+    if (!host.hidden) render();
+  }
+  const observer = new MutationObserver(syncPlayer);
+  observer.observe(player, { attributeFilter: ['class'] });
   video.addEventListener('timeupdate', render);
   video.addEventListener('seeked', render);
-  render();
+  syncPlayer();
   return {
     host,
     setMode(next: DisplayMode) {
@@ -55,6 +65,7 @@ export function mountSubtitleOverlay(
       render();
     },
     stop() {
+      observer.disconnect();
       video.removeEventListener('timeupdate', render);
       video.removeEventListener('seeked', render);
       host.remove();

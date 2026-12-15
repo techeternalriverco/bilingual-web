@@ -12,6 +12,7 @@ function setup(seconds = 1, start = 0, offset = 0, firstDuration = seconds) {
   const requests: TranslateRequest[] = [];
   const batches: PromiseWithResolvers<TranslateResponse>[] = [];
   const render = vi.fn();
+  const player = document.createElement('div');
   const scheduler = scheduleSubtitles(
     video,
     cues,
@@ -23,12 +24,13 @@ function setup(seconds = 1, start = 0, offset = 0, firstDuration = seconds) {
       return batch.promise;
     },
     render,
+    player,
   );
   function move(time: number, type = 'timeupdate') {
     video.currentTime = time;
     video.dispatchEvent(new Event(type));
   }
-  return { requests, batches, render, scheduler, move };
+  return { player, requests, batches, render, scheduler, move };
 }
 
 it('slides a serial forty-cue window with preceding context', async () => {
@@ -135,4 +137,17 @@ it('keeps a revisited batch at the head even if timeupdate precedes seeked after
   move(0);
   move(0, 'seeked');
   expect(requests).toHaveLength(1);
+});
+
+it('holds follow-on work when a batch settles during an ad', async () => {
+  const { player, requests, batches, move } = setup();
+  player.classList.add('ad-showing');
+  move(70);
+  batches[0]!.resolve({});
+  await Promise.resolve();
+  expect(requests).toHaveLength(1);
+  move(50, 'seeked');
+  player.classList.remove('ad-showing');
+  await Promise.resolve();
+  expect(requests[1]?.paragraphs[0]?.id).toBe('50');
 });

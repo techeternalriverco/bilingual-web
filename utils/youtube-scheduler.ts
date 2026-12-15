@@ -7,12 +7,24 @@ export function scheduleSubtitles(
   title: string,
   translate: (request: TranslateRequest) => Promise<TranslateResponse>,
   render: (translations: TranslateResponse) => void,
+  player?: HTMLElement,
 ) {
   const cueAt = (i: number) => cues[i] as CaptionCue;
   const submitted = new Set<number>();
   const pending = new Set<number>();
   let translations: TranslateResponse = {};
+  const adPlaying = () => player?.classList.contains('ad-showing');
+  let paused = adPlaying();
+  const observer =
+    player &&
+    new MutationObserver(() => {
+      const wasPaused = paused;
+      paused = adPlaying();
+      if (wasPaused && !paused) void pump();
+    });
+  if (player) observer?.observe(player, { attributeFilter: ['class'] });
   async function pump() {
+    if (adPlaying()) return;
     const now = video.currentTime * 1000;
     const first = cues.findIndex((cue) => cue.endMs > now);
     if (first < 0) return;
@@ -64,6 +76,7 @@ export function scheduleSubtitles(
       void pump();
     },
     stop() {
+      observer?.disconnect();
       translations = {};
       pending.clear();
       video.removeEventListener('timeupdate', pump);

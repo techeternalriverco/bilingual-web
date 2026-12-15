@@ -85,7 +85,14 @@ export function startSubtitles(signal: AbortSignal) {
     if (!cues?.length || result.videoId !== videoId()) return stop();
     overlay = mountSubtitleOverlay(player, video, cues, settings.displayMode);
     const title = document.title.replace(/\s*-\s*YouTube\s*$/i, '').trim();
-    scheduler = scheduleSubtitles(video, cues, title, requestTranslation, overlay.setTranslations);
+    scheduler = scheduleSubtitles(
+      video,
+      cues,
+      title,
+      requestTranslation,
+      overlay.setTranslations,
+      player,
+    );
   }
   function watchPlayer() {
     return document.getElementById('movie_player');

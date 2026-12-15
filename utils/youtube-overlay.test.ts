@@ -64,3 +64,30 @@ it('keeps English readable when a translation is blank', () => {
   expect(box.textContent).toBe('<b>Hello</b>');
   overlay.stop();
 });
+
+it('hides only main captions during ads and restores at the new playback time', async () => {
+  const { player, video, native, overlay, host, box } = setup();
+  player.classList.add('ad-showing');
+  await Promise.resolve();
+  expect(host.hidden).toBe(true);
+  expect(getComputedStyle(native).visibility).toBe('visible');
+  video.currentTime = 2;
+  player.classList.remove('ad-showing');
+  await Promise.resolve();
+  expect(host.hidden).toBe(false);
+  expect(box.hidden).toBe(true);
+  expect(getComputedStyle(native).visibility).toBe('hidden');
+  overlay.stop();
+});
+
+it('lifts above visible controls and settles when they hide', async () => {
+  const { player, box, overlay } = setup();
+  expect(parseFloat(box.style.bottom)).toBeGreaterThanOrEqual(80);
+  player.classList.add('ytp-autohide');
+  await Promise.resolve();
+  expect(box.style.bottom).toBe('12px');
+  player.classList.remove('ytp-autohide');
+  await Promise.resolve();
+  expect(box.style.bottom).toBe('88px');
+  overlay.stop();
+});

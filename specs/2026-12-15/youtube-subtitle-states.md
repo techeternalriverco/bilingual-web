@@ -1,4 +1,4 @@
-Status: planned
+Status: implementing
 # YouTube subtitle playback states and edge cases
 
 Issue: `https://github.com/techeternalriverco/bilingual-web/issues/7`

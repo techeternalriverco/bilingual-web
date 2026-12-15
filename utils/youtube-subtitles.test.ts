@@ -523,3 +523,29 @@ it.each(['video', '#movie_player'])(
     ).toBe('visible');
   },
 );
+
+it('holds initial, seek and reset requests in ads and resumes at main time', async () => {
+  const player = document.getElementById('movie_player')!;
+  const video = player.querySelector('video')!;
+  player.classList.add('ad-showing');
+  const session = startSubtitles(ctx.signal)!;
+  await session.toggle();
+  expect(calls()).toHaveLength(0);
+  expect(document.querySelector('[data-bw-subtitles]')).toHaveAttribute('hidden');
+  video.dispatchEvent(new Event('seeked'));
+  await push({ model: 'new' });
+  expect(calls()).toHaveLength(0);
+  player.classList.remove('ad-showing');
+  await Promise.resolve();
+  expect(calls()).toHaveLength(1);
+  player.classList.add('ad-showing');
+  await push({ targetLanguage: 'ja' });
+  video.dispatchEvent(new Event('timeupdate'));
+  expect(calls()).toHaveLength(1);
+  expect(button()).toHaveAttribute('aria-pressed', 'true');
+  await session.toggle();
+  player.classList.remove('ad-showing');
+  await Promise.resolve();
+  expect(overlay()).toBeUndefined();
+  expect(calls()).toHaveLength(1);
+});
