@@ -2,6 +2,14 @@
 
 All notable changes to this component, newest first. One release per delivered change; versions are MAJOR.MINOR.PATCH, and each entry says what users can see.
 
+## [0.13.0] - 2026-12-15
+
+### Added
+
+- Background translation now supports a dedicated subtitle mode that translates spoken video captions naturally and concisely using the video title and optional preceding lines for context, with Taiwan vocabulary and punctuation for Traditional Chinese (Taiwan) and an isolated translation cache that never collides with webpage translations.
+
+Brief: Add subtitle translation mode and isolated cache to background translation service
+
 ## [0.12.0] - 2026-12-15
 
 ### Added
