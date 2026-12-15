@@ -1,4 +1,4 @@
-Status: in_progress
+Status: completed
 # 01: Schedule lookahead subtitle translations with seek prioritization
 
 **What to build:** A lookahead subtitle translation scheduler that translates only a sliding forward window of English cues around the current playback time via the background `subtitle` translation mode (with video title and preceding context lines), reprioritizes cues around the new playback time while discarding stale unsubmitted queued batches on `seeked`, skips already-handled cues per generation (including failed batches without infinite retry loops), and resets cleanly on cancel or live `targetLanguage`/`model` changes.
