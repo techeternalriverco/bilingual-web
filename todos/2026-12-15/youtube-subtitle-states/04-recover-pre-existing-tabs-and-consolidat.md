@@ -1,4 +1,4 @@
-Status: in_progress
+Status: completed
 # 04: Recover pre-existing tabs and consolidate behavior docs
 
 **What to build:** When the user clicks the bilingual subtitle button on a pre-existing open YouTube watch tab where the `MAIN`-world caption bridge is absent, request one on-demand `MAIN`-world bridge injection (`content-scripts/youtube.js`, `world: 'MAIN'`, `target: { tabId, documentIds: [sender.documentId] }`) through the background service worker (validating active top-frame `https://www.youtube.com` sender and deduplicating per document with no new manifest permissions) and retry caption capture once; fall back cleanly without unhandled errors to `messages.subtitleReloadTab` if injection fails or caption capture still cannot recover. Consolidate and verify `docs/behavior.md` so all YouTube bilingual subtitle rules and English UI strings match the implementation.
