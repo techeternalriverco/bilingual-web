@@ -7,11 +7,13 @@
     video { width: 100%; height: 100%; }
     button { width: 48px; }
   </style>
-  <div class="html5-video-player"><video></video></div>
-  <div class="ytp-right-controls"></div>
+  <div id="movie_player" class="html5-video-player">
+    <video></video>
+    <div class="ytp-right-controls"><button class="ytp-subtitles-button">CC</button></div>
+  </div>
   <output>Loading components</output>
   <script type="module">
-    import { createSubtitleButton } from '../youtube-subtitle-button.ts';
+    import { mountSubtitleButton } from '../youtube-subtitle-button.ts';
     import { mountSubtitleOverlay } from '../youtube-overlay.ts';
 
     const player = document.querySelector('.html5-video-player');
@@ -21,9 +23,9 @@
     let overlay;
     let bubbled = false;
     let sizes;
-    controls.addEventListener('click', () => { bubbled = true; });
+    player.addEventListener('click', () => { bubbled = true; });
 
-    const control = createSubtitleButton(new AbortController().signal, () => {
+    const control = mountSubtitleButton(new AbortController().signal, () => {
       if (overlay) {
         overlay.stop();
         overlay = undefined;
@@ -58,10 +60,15 @@
       if (control.button.getAttribute('aria-pressed') !== 'true') throw new Error('Toggle stayed off');
       sizes = `${compact}px → ${wide}px → ${restored}px`;
       output.textContent = 'Press Enter on the toggle to turn subtitles off';
-    });
-    controls.append(control.button);
-    control.button.click();
+    }, () => document.getElementById('movie_player'), () => overlay?.host);
+    controls.replaceWith(controls.cloneNode(true));
+    await new Promise(requestAnimationFrame);
+    const toggles = player.querySelectorAll('button[aria-label="Bilingual subtitles"]');
+    if (toggles.length !== 1 || toggles[0].previousElementSibling?.textContent !== 'CC') {
+      throw new Error('Replacement controls are missing a unique CC-adjacent toggle');
+    }
+    toggles[0].click();
     if (overlay || bubbled) throw new Error('Scripted click bypassed the control');
-    output.textContent = 'Click Bilingual subtitles to start';
+    output.textContent = 'Click Bilingual subtitles in the cloned strip';
   </script>
 </html>

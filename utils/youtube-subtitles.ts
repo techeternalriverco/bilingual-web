@@ -9,28 +9,27 @@ import { createCaptionController } from './youtube-controller';
 import { videoId } from './youtube-navigation';
 import { mountSubtitleOverlay } from './youtube-overlay';
 import { scheduleSubtitles } from './youtube-scheduler';
-import { createSubtitleButton } from './youtube-subtitle-button';
+import { mountSubtitleButton } from './youtube-subtitle-button';
 
 export function startSubtitles(signal: AbortSignal) {
   if (signal.aborted) return;
   const bridge = createCaptionController(signal, () => {
     if (signal.aborted) return;
     stop();
-    mount();
+    refresh();
   });
-  const { button, update } = createSubtitleButton(signal, toggle);
   let settings: PageSettings | undefined;
   let enabled = false;
   let playback: { player: HTMLElement; video: HTMLVideoElement } | undefined;
   let generation = 0;
   let overlay: ReturnType<typeof mountSubtitleOverlay> | undefined;
   let scheduler: ReturnType<typeof scheduleSubtitles> | undefined;
-  function removeCopies(root: ParentNode) {
-    for (const node of root.querySelectorAll('[data-bw-subtitle-button],[data-bw-subtitles]')) {
-      if (node !== button && node !== overlay?.host) node.remove();
-    }
-  }
-  removeCopies(document);
+  const { button, update, refresh } = mountSubtitleButton(
+    signal,
+    toggle,
+    currentPlayer,
+    () => overlay?.host,
+  );
   function stop() {
     generation++;
     enabled = false;
@@ -73,16 +72,11 @@ export function startSubtitles(signal: AbortSignal) {
     update(enabled, settings.hasApiKey);
     const result = await bridge.requestEnglishCaptions();
     if (version !== generation) return;
-    if (!result.cues?.length || result.videoId !== videoId()) return stop();
-    overlay = mountSubtitleOverlay(player, video, result.cues, settings.displayMode);
+    const cues = result.cues?.filter((cue) => cue.endMs > cue.startMs);
+    if (!cues?.length || result.videoId !== videoId()) return stop();
+    overlay = mountSubtitleOverlay(player, video, cues, settings.displayMode);
     const title = document.title.replace(/\s*-\s*YouTube\s*$/i, '').trim();
-    scheduler = scheduleSubtitles(
-      video,
-      result.cues,
-      title,
-      requestTranslation,
-      overlay.setTranslations,
-    );
+    scheduler = scheduleSubtitles(video, cues, title, requestTranslation, overlay.setTranslations);
   }
   function watchPlayer() {
     return document.getElementById('movie_player');
@@ -93,7 +87,7 @@ export function startSubtitles(signal: AbortSignal) {
       player.querySelector('video')
     );
   }
-  function mount() {
+  function currentPlayer() {
     const player = watchPlayer();
     if (
       playback &&
@@ -103,26 +97,13 @@ export function startSubtitles(signal: AbortSignal) {
     ) {
       stop();
     }
-    if (player) removeCopies(player);
-    if (!videoId()) return button.remove();
-    const controls = player?.querySelector('.ytp-right-controls');
-    if (!controls) return button.remove();
-    const cc = controls.querySelector('.ytp-subtitles-button');
-    if (cc) {
-      if (cc.nextElementSibling !== button) cc.after(button);
-    } else if (!controls.contains(button)) controls.append(button);
+    return videoId() ? player : null;
   }
-  const observer = new MutationObserver(mount);
-  observer.observe(document, { childList: true, subtree: true });
-  mount();
   signal.addEventListener(
     'abort',
     () => {
       unwatch();
-      observer.disconnect();
       stop();
-      button.remove();
-      removeCopies(document);
     },
     { once: true },
   );

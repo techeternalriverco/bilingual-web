@@ -1,6 +1,11 @@
 import { messages } from './messages';
 
-export function createSubtitleButton(signal: AbortSignal, activate: () => void) {
+export function mountSubtitleButton(
+  signal: AbortSignal,
+  activate: () => void,
+  getPlayer: () => HTMLElement | null,
+  getOverlay: () => HTMLElement | undefined,
+) {
   const button = document.createElement('button');
   button.type = 'button';
   button.dataset.bwSubtitleButton = '';
@@ -37,5 +42,46 @@ export function createSubtitleButton(signal: AbortSignal, activate: () => void) 
     },
     { signal },
   );
-  return { button, update };
+  const selector = '[data-bw-subtitle-button],[data-bw-subtitles]';
+  function removeCopy(node: Element) {
+    if (node !== button && node !== getOverlay()) node.remove();
+  }
+  function removeCopies(root: Document | Element) {
+    if (root instanceof Element && root.matches(selector)) removeCopy(root);
+    for (const node of root.querySelectorAll(selector)) removeCopy(node);
+  }
+  function refresh() {
+    removeCopies(document);
+    mount();
+  }
+  function mount() {
+    const player = getPlayer();
+    const controls = player?.querySelector('.ytp-right-controls');
+    if (!controls) return button.remove();
+    const cc = controls.querySelector('.ytp-subtitles-button');
+    if (cc) {
+      if (cc.nextElementSibling !== button) cc.after(button);
+    } else if (!controls.contains(button)) controls.append(button);
+  }
+  const observer = new MutationObserver((records) => {
+    for (const record of records) {
+      for (const node of record.addedNodes) {
+        if (node instanceof Element && node.isConnected) removeCopies(node);
+      }
+    }
+    mount();
+  });
+  observer.observe(document, { childList: true, subtree: true, attributeFilter: ['class', 'id'] });
+  refresh();
+
+  signal.addEventListener(
+    'abort',
+    () => {
+      observer.disconnect();
+      button.remove();
+      removeCopies(document);
+    },
+    { once: true },
+  );
+  return { button, update, refresh };
 }

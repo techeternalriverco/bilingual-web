@@ -360,14 +360,13 @@ it('waits for the watch player rather than attaching to an earlier preview', asy
   await vi.waitFor(() => expect(player.querySelector('[data-bw-subtitles]')).not.toBeNull());
 });
 
-it('replaces cloned buttons with exactly one working control and cleans up', async () => {
-  const { toggle: activate } = startSubtitles(ctx.signal)!;
+it('keeps exactly one CC-adjacent button after cloning and cleans up', async () => {
+  content.main(ctx);
   const strip = document.querySelector('.ytp-right-controls')!;
   strip.replaceWith(strip.cloneNode(true));
   await Promise.resolve();
   expect(document.querySelectorAll('[data-bw-subtitle-button]')).toHaveLength(1);
-  activate();
-  await vi.waitFor(() => expect(overlay()).toBeTruthy());
+  expect(button().previousElementSibling).toHaveClass('ytp-subtitles-button');
   ctx.notifyInvalidated();
   expect(button()).toBeNull();
 });
@@ -436,4 +435,63 @@ it('cleans cloned controls and captions even when invalidated before the observe
   ctx.notifyInvalidated();
   expect(button()).toBeNull();
   expect(document.querySelector('[data-bw-subtitles]')).toBeNull();
+});
+
+it('does not hide native captions or pay for a track with only zero-duration cues', async () => {
+  captions.mockResolvedValueOnce({
+    events: [{ tStartMs: 1000, segs: [{ utf8: 'Never visible' }] }],
+  });
+  const session = startSubtitles(ctx.signal)!;
+  await session.toggle();
+  expect(calls()).toHaveLength(0);
+  expect(button()).toHaveAttribute('aria-pressed', 'false');
+  expect(document.querySelector('[data-bw-subtitles]')).toBeNull();
+});
+
+it('removes copied controls and caption styles outside the watch player', async () => {
+  const session = startSubtitles(ctx.signal)!;
+  await session.toggle();
+  const player = document.getElementById('movie_player')!;
+  const preview = player.cloneNode(true) as HTMLElement;
+  preview.id = 'preview';
+  document.body.append(preview);
+  await Promise.resolve();
+  expect(document.querySelectorAll('[data-bw-subtitle-button]')).toHaveLength(1);
+  expect(document.querySelectorAll('[data-bw-subtitles]')).toHaveLength(1);
+  expect(getComputedStyle(preview.querySelector('.ytp-caption-window-container')!).visibility).toBe(
+    'visible',
+  );
+  expect(button()).toHaveAttribute('aria-pressed', 'true');
+  preview.append(button().cloneNode(true));
+  location.pathname = '/';
+  window.dispatchEvent(new Event('yt-navigate-finish'));
+  expect(button()).toBeNull();
+  expect(document.querySelector('[data-bw-subtitles]')).toBeNull();
+});
+
+it('reacts to late player ID, control strip and CC classes without child insertions', async () => {
+  const player = document.getElementById('movie_player')!;
+  const strip = player.querySelector('.ytp-right-controls')!;
+  const cc = strip.querySelector('.ytp-subtitles-button')!;
+  strip.append(document.createElement('span'));
+  player.id = 'pending';
+  strip.className = '';
+  cc.className = '';
+  content.main(ctx);
+  expect(button()).toBeNull();
+  player.id = 'movie_player';
+  await Promise.resolve();
+  strip.className = 'ytp-right-controls';
+  await Promise.resolve();
+  expect(button()).not.toBeNull();
+  expect(cc.nextElementSibling).not.toBe(button());
+  cc.className = 'ytp-subtitles-button';
+  await Promise.resolve();
+  expect(cc.nextElementSibling).toBe(button());
+  player.id = 'preview';
+  await Promise.resolve();
+  expect(button()).toBeNull();
+  player.id = 'movie_player';
+  await Promise.resolve();
+  expect(cc.nextElementSibling).toBe(button());
 });
