@@ -1,4 +1,4 @@
-import { forceCloseDatabase, IDBFactory, IDBObjectStore } from 'fake-indexeddb';
+import { forceCloseDatabase, IDBFactory } from 'fake-indexeddb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS, type Settings } from './settings';
 import { createIndexedDbTranslationCache } from './translation-cache';
@@ -437,22 +437,29 @@ describe('translation service', () => {
       expect(fetchMock).not.toHaveBeenCalled();
     });
 
-    it('ignores a failed subtitle write and reopens a closed database', async () => {
+    it('returns subtitles when the connection closes between the read and write', async () => {
+      const open = vi.spyOn(indexedDB, 'open');
+      const fetchMock = stubFetch('["fresh","translation"]');
+      fetchMock.mockImplementationOnce(async () => {
+        open.mock.results[0]!.value.result.close();
+        return completion('["one","two"]');
+      });
+      expect(await service().translate(subtitle)).toEqual({ a: 'one', b: 'two' });
+      expect(await service().translate(subtitle)).toEqual({ a: 'fresh', b: 'translation' });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('reopens the subtitle cache after an unexpected database close', async () => {
       const open = vi.spyOn(indexedDB, 'open');
       const shared = service();
       const fetchMock = stubFetch('["one","two"]');
-      vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementationOnce(() => {
-        throw new DOMException('quota exceeded');
-      });
-      expect(await shared.translate(subtitle)).toEqual({ a: 'one', b: 'two' });
       await shared.translate(subtitle);
-      expect(fetchMock).toHaveBeenCalledTimes(2);
       const db = open.mock.results[0]!.value.result;
       const closed = new Promise((resolve) => db.addEventListener('close', resolve));
       forceCloseDatabase(db);
       await closed;
       expect(await shared.translate(subtitle)).toEqual({ a: 'one', b: 'two' });
-      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(fetchMock).toHaveBeenCalledOnce();
     });
   });
 

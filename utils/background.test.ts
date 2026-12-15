@@ -133,6 +133,31 @@ describe('background startup', () => {
     expect(JSON.parse(messages[1].content)).toEqual([{ n: 1, text: 'Hello!' }]);
   });
 
+  it.each(['page', 'subtitle'] as const)(
+    'returns only translations or a typed failure in raw %s replies',
+    async (kind) => {
+      await saveSettings({ apiKey: 'sk-or-secret' });
+      background.main();
+      const fetchMock = vi.fn(async () =>
+        Response.json({ choices: [{ message: { content: '["你好！"]' } }] }),
+      );
+      fetchMock.mockResolvedValueOnce(new Response('sk-or-secret', { status: 401 }));
+      vi.stubGlobal('fetch', fetchMock);
+      const message = {
+        type: 'translateBatch',
+        request: { kind, title: 'Welcome', paragraphs: [{ id: 'a', text: 'Hello!' }] },
+      };
+      expect(await browser.runtime.sendMessage(message)).toStrictEqual({
+        ok: false,
+        failure: { type: 'invalidKey' },
+      });
+      expect(await browser.runtime.sendMessage(message)).toStrictEqual({
+        ok: true,
+        translations: { a: '你好！' },
+      });
+    },
+  );
+
   it('serves key-free settings to content scripts', async () => {
     await saveSettings({ apiKey: 'sk-or-secret' });
     background.main();
