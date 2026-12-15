@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 01: Hide subtitles on ads and clear bottom controls
 
 **What to build:** While YouTube plays an ad (`.html5-video-player.ad-showing`), automatically hide the main video's bilingual subtitle overlay, leave YouTube's native `.ytp-caption-window-container` unhidden, and pause all lookahead subtitle scheduling while keeping subtitles toggled ON; restore the overlay, native CC hiding, current-time cues, and lookahead scheduling immediately when `.ad-showing` is removed. Dynamically lift the subtitle overlay above YouTube's bottom control bar when `.ytp-autohide` is absent on `.html5-video-player` and settle it back to its resting offset when `.ytp-autohide` is present, with a smooth transition disabled under `prefers-reduced-motion: reduce`.
