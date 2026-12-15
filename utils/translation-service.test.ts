@@ -51,7 +51,32 @@ function sentBody(fetchMock: ReturnType<typeof stubFetch>) {
   };
 }
 
+const subtitle = { ...request, kind: 'subtitle' as const };
+
 describe('translation service', () => {
+  it('requests concise spoken subtitles and maps only the ordered cues from a fenced reply', async () => {
+    const fetchMock = stubFetch('```json\n["哈囉！","借用規則。"]\n```');
+    expect(await service().translate(subtitle)).toEqual({ a: '哈囉！', b: '借用規則。' });
+    const [system, user] = sentBody(fetchMock).messages;
+    expect(system?.content).toMatch(/spoken video captions.*zh-TW/);
+    expect(system?.content).toMatch(/naturally and concisely.*on-screen/);
+    expect(system?.content).toContain('Detect the source language');
+    expect(system?.content).toMatch(
+      /Traditional Chinese.*Taiwan vocabulary.*Taiwan punctuation.*，。「」/,
+    );
+    expect(system?.content).toMatch(/terminology and pronouns/);
+    expect(system?.content).toMatch(/Video title.*Rust ownership explained/);
+    expect(system?.content).toContain('context only');
+    expect(system?.content).not.toMatch(
+      /Preceding|<\/?aN>|<eN\/>|@mention|#hashtag|\$cashtag|URL|line breaks|blank lines/,
+    );
+    expect(system?.content).toMatch(/JSON array of strings.*same order.*exactly as many/);
+    expect(JSON.parse(user!.content)).toEqual([
+      { n: 1, text: 'Hello world.' },
+      { n: 2, text: 'Borrowing rules.' },
+    ]);
+  });
+
   it('calls OpenRouter chat completions with the saved key and model', async () => {
     const fetchMock = stubFetch('["你好，世界。", "借用規則。"]');
 
@@ -149,7 +174,56 @@ describe('translation service', () => {
     await expect(service().translate(request)).rejects.toThrow();
   });
 
-  describe('typed failures', () => {
+  it('omits blank preceding context and falls back to an unknown language code', async () => {
+    const fetchMock = stubFetch('["one","two"]');
+    await service({ targetLanguage: 'xyz' }).translate({ ...subtitle, context: ['', '  '] });
+    expect(sentBody(fetchMock).messages[0]?.content).toContain('into xyz.');
+    expect(sentBody(fetchMock).messages[0]?.content).not.toContain('Preceding');
+  });
+
+  it.each([undefined, 'page'] as const)(
+    'preserves the exact webpage messages and output for kind %s',
+    async (kind) => {
+      const fetchMock = stubFetch('```json\n["一","二"]\n```');
+      expect(await service().translate({ ...request, kind, context: ['ignored'] })).toEqual({
+        a: '一',
+        b: '二',
+      });
+      expect(sentBody(fetchMock).messages).toEqual([
+        {
+          role: 'system',
+          content: [
+            'You translate web page paragraphs into Traditional Chinese (Taiwan) (zh-TW).',
+            'Detect the source language of each paragraph yourself.',
+            'The text may contain <aN>…</aN> link markers and <eN/> emoji markers. Keep every marker exactly once.',
+            'Put each link marker around the translated words it belongs to, and keep each emoji marker at the matching place.',
+            'Leave text inside a link marker unchanged when it is an @mention, #hashtag, $cashtag, or URL.',
+            "Keep each paragraph's line breaks (\\n) and blank lines in the same places in its translation.",
+            'Write Traditional Chinese as used in Taiwan: use Taiwan vocabulary and Taiwan punctuation (full-width marks such as ，。「」).',
+            'The page title, for context only (do not translate it): "Rust ownership explained"',
+            'The user message is a JSON array of objects {"n": number, "text": string}.',
+            'Reply with only a JSON array of strings: the translation of each item, in the same order, with exactly as many items as the input.',
+          ].join('\n'),
+        },
+        {
+          role: 'user',
+          content: '[{"n":1,"text":"Hello world."},{"n":2,"text":"Borrowing rules."}]',
+        },
+      ]);
+    },
+  );
+
+  describe.each([
+    ['page', request],
+    ['subtitle', subtitle],
+  ] as const)('%s typed failures', (_, request) => {
+    it.each(['', '   '])('rejects key %j without sending a request', async (apiKey) => {
+      const fetchMock = stubFetch('[]');
+      await expect(service({ apiKey }).translate(request)).rejects.toMatchObject({
+        failure: { type: 'invalidKey' },
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
     it.each([
       [401, { type: 'invalidKey' }],
       [403, { type: 'invalidKey' }],
@@ -210,6 +284,9 @@ describe('translation service', () => {
     });
 
     it.each([
+      ['non-string items', completion('["one",2]')],
+      ['a JSON object', completion('{}')],
+      ['too many items', completion('["one","two","three"]')],
       ['too few items', completion('["你好，世界。"]')],
       ['not a JSON array', completion('Sorry, I cannot help.')],
       ['no message content', new Response(JSON.stringify({ choices: [] }), { status: 200 })],
@@ -281,13 +358,6 @@ describe('translation service', () => {
       await expect(first).rejects.toThrow();
       await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(5));
     });
-  });
-
-  it('sends no request without a key', async () => {
-    const fetchMock = stubFetch('[]');
-
-    await expect(service({ apiKey: ' ' }).translate(request)).rejects.toThrow();
-    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   describe('cache', () => {

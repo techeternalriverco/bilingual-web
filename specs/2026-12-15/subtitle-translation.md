@@ -1,4 +1,4 @@
-Status: planned
+Status: implementing
 # Subtitle translation
 
 Issue: `https://github.com/techeternalriverco/bilingual-web/issues/5`

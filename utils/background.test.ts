@@ -110,6 +110,29 @@ describe('background startup', () => {
     expect(browser.commands.onCommand.addListener).toHaveBeenCalledOnce();
   });
 
+  it('forwards nonblank subtitle context to OpenRouter and returns only cue translations', async () => {
+    await saveSettings({ apiKey: 'sk-or-secret', targetLanguage: 'de' });
+    background.main();
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+      Response.json({ choices: [{ message: { content: '["Hallo!"]' } }] }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const send = vi.spyOn(browser.runtime, 'sendMessage');
+    const request = {
+      kind: 'subtitle' as const,
+      title: 'An interview',
+      context: ['Meet Jane.', '  ', 'She smiles.'],
+      paragraphs: [{ id: 'c', text: 'Hello!' }],
+    };
+    expect(await requestTranslation(request)).toEqual({ c: 'Hallo!' });
+    expect(send).toHaveBeenCalledWith({ type: 'translateBatch', request });
+    const { messages } = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(messages[0].content).toContain('German (de)');
+    expect(messages[0].content).not.toContain('Taiwan');
+    expect(messages[0].content).toContain('Preceding captions: ["Meet Jane.","She smiles."]');
+    expect(JSON.parse(messages[1].content)).toEqual([{ n: 1, text: 'Hello!' }]);
+  });
+
   it('serves key-free settings to content scripts', async () => {
     await saveSettings({ apiKey: 'sk-or-secret' });
     background.main();

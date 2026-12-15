@@ -11,6 +11,8 @@ export interface SourceParagraph {
 }
 
 export interface TranslateRequest {
+  kind?: 'page' | 'subtitle';
+  context?: string[];
   title: string;
   paragraphs: SourceParagraph[];
 }
@@ -50,6 +52,8 @@ export function createTranslationService(deps: {
             model: settings.model,
             messages: buildTranslationPrompt({
               targetLanguage: settings.targetLanguage,
+              kind: request.kind,
+              context: request.context,
               title: request.title,
               texts,
             }),

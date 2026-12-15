@@ -111,6 +111,13 @@ The response echoes the string `requestId`, `source` and `action` with `kind: 'r
 - `requestEnglishCaptions` returns `{ status: 'ready', videoId, track, cues }` or `{ status: 'unavailable', videoId, reason }`. Reasons are `unsupported-page`, `player-unavailable` (missing bridge or unavailable player controls), `no-english-track`, `timeout` and `aborted`.
 - `getCaptionState` returns `{ videoId, hasBufferedPayload, track, cues }` without selecting a track or starting a load. The flag covers any buffered English payload; the last parsed `track` is `{ languageCode, kind }` with kind `manual` or `asr`. Each cue is `{ startMs, endMs, text }`. After reset, the flag is false, track is null and cues are empty.
 
+## Background translation modes
+
+- `translateBatch` defaults to `kind: 'page'` (see Prompt below). It ignores `context` in page mode. With `kind: 'subtitle'`, `title` is the video title and `paragraphs` holds ordered subtitle cues with IDs and text.
+- The subtitle prompt asks the model to detect the source language and translate spoken captions naturally and concisely for on-screen readability. It names the target language and, for `zh-TW` only, requests Traditional Chinese with Taiwan vocabulary and punctuation (，。「」). It omits the webpage link and emoji marker rules (`<aN>`, `<eN/>`) and line-break rules.
+- The video title and optional nonblank preceding lines (`context`) guide terminology and pronouns only. Neither is translated or returned. Only cues go into the numbered JSON array; the reply must contain exactly one JSON string per cue, in order, in a single array. Markdown fences are accepted. The service returns translations by cue ID.
+- Both modes use the same background key gate and typed failures (see Errors). A missing or blank key fails as `invalidKey` before any request. Content scripts receive translations or a failure, never the stored key.
+
 ## Page translation
 
 ### Toggle
@@ -330,7 +337,7 @@ The response echoes the string `requestId`, `source` and `action` with `kind: 'r
 
 ### Prompt
 
-- One fixed system prompt. It names the target language (name and code, for example "German (de)") and tells the model to detect each paragraph's source language itself; the user never picks a source language.
+- Page mode uses a fixed system prompt. It names the target language (name and code, for example "German (de)") and tells the model to detect each paragraph's source language itself; the user never picks a source language.
 - When the target is `zh-TW`, it asks for Traditional Chinese in Taiwan usage: Taiwan vocabulary and Taiwan punctuation.
 - It asks the model to keep each paragraph's line breaks (`\n`) and blank lines in the same places. A different returned line count is accepted as returned, with no retry or error; only the reply's paragraph count and format are validated.
 - It explains `<aN>…</aN>` link markers and `<eN/>` emoji markers: keep every marker exactly once, put link markers around their translated words and emoji markers at the matching place, and leave @mention, #hashtag, $cashtag, and URL link text unchanged.
