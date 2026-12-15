@@ -18,7 +18,14 @@ export function watchVideo(signal: AbortSignal, reset: () => void) {
     }
     return id;
   }
-  window.addEventListener('yt-navigate-finish', current, { capture: true, signal });
+  window.addEventListener(
+    'yt-navigate-finish',
+    () => {
+      id = videoId();
+      reset();
+    },
+    { capture: true, signal },
+  );
   window.addEventListener('bilingual-web-youtube-location', current, { signal });
   window.navigation?.addEventListener('currententrychange', current, { signal });
   window.addEventListener('popstate', current, { signal });

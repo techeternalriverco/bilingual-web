@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { createCaptionController } from './youtube-controller';
 import { interceptCaptions } from './youtube-interceptor';
 import { startPlayerBridge } from './youtube-player';
@@ -19,10 +20,15 @@ afterEach(() => {
 });
 
 it('captures a player fetch without consuming its body or making other requests', async () => {
+  const messages = vi.spyOn(fakeBrowser.runtime, 'sendMessage');
   const buffer = interceptCaptions(lifetime.signal);
   expect(await (await fetch(url)).json()).toEqual(payload);
   await vi.waitFor(() => expect(buffer.get(manual)).toEqual(payload));
   expect(network).toHaveBeenCalledTimes(1);
+  expect(messages).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'translateBatch' }));
+  lifetime.abort();
+  expect(buffer.hasPayload()).toBe(false);
+  expect(buffer.get(manual)).toBeUndefined();
 });
 
 it('rejects invalid, translated, foreign, off-video and unsupported responses and separates English variants', async () => {
@@ -54,15 +60,12 @@ it('rejects invalid, translated, foreign, off-video and unsupported responses an
 });
 
 it('observes XHR without replacing the player load handler', () => {
-  class PlayerXHR extends EventTarget {
-    status = 200;
-    responseType = 'text';
-    response = JSON.stringify(payload);
-    open() {}
-  }
-  vi.stubGlobal('XMLHttpRequest', PlayerXHR);
+  const messages = vi.spyOn(fakeBrowser.runtime, 'sendMessage');
+  vi.stubGlobal('XMLHttpRequest', CaptionXHR);
   const buffer = interceptCaptions(lifetime.signal);
-  const xhr = new XMLHttpRequest();
+  const xhr = new CaptionXHR();
+  xhr.responseType = 'text';
+  xhr.response = JSON.stringify(payload);
   xhr.open('GET', url);
   const onLoad = vi.fn();
   xhr.addEventListener('load', onLoad);
@@ -70,6 +73,8 @@ it('observes XHR without replacing the player load handler', () => {
   expect(onLoad).toHaveBeenCalledOnce();
   expect(xhr.response).toBe(JSON.stringify(payload));
   expect(buffer.get(manual)).toEqual(payload);
+  expect(messages).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'translateBatch' }));
+  expect(network).not.toHaveBeenCalled();
 });
 
 const source = 'bilingual-web-youtube-captions';
@@ -252,9 +257,24 @@ it('aborts pending selection immediately on History API navigation even with no 
 it('tears down both worlds when only the isolated script aborts; reinjection requires reload', async () => {
   const open = XMLHttpRequest.prototype.open;
   const push = history.pushState;
-  const player = setupPlayer([manual]);
+  const tracks = [{ languageCode: 'en-US' }];
+  const player = setupPlayer(tracks);
   const isolated = new AbortController();
   const controller = createCaptionController(isolated.signal);
+  await fetch(`${url}-US`);
+  await vi.waitFor(async () =>
+    expect((await controller.getCaptionState()).hasBufferedPayload).toBe(true),
+  );
+  expect(await controller.requestEnglishCaptions()).toMatchObject({
+    status: 'ready',
+    cues: ready.cues,
+  });
+  expect(await controller.getCaptionState()).toMatchObject({
+    hasBufferedPayload: true,
+    cues: ready.cues,
+    track: { languageCode: 'en-US' },
+  });
+  tracks.push(manual);
   const request = controller.requestEnglishCaptions();
   await vi.waitFor(() => expect(player.setOption).toHaveBeenCalledOnce());
   isolated.abort();
@@ -264,9 +284,26 @@ it('tears down both worlds when only the isolated script aborts; reinjection req
   expect(history.pushState).toBe(push);
   expect(await request).toEqual({ status: 'unavailable', videoId: 'A', reason: 'aborted' });
   expect(await controller.getCaptionState()).toEqual({ videoId: 'A', ...empty });
+  const publicRequest = {
+    source,
+    kind: 'request',
+    requestId: 'after',
+    action: 'requestEnglishCaptions',
+  };
+  const responses = () =>
+    vi
+      .mocked(window.postMessage)
+      .mock.calls.filter(
+        ([message]) => message.kind === 'response' && message.requestId === 'after',
+      );
+  window.postMessage(publicRequest, location.origin);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(responses()).toHaveLength(0);
   const reloaded = new AbortController();
-  const replacement = createCaptionController(reloaded.signal);
-  expect(await replacement.requestEnglishCaptions()).toEqual({
+  createCaptionController(reloaded.signal);
+  window.postMessage(publicRequest, location.origin);
+  await vi.waitFor(() => expect(responses()).toHaveLength(1), { timeout: 2000 });
+  expect(responses()[0]?.[0].result).toEqual({
     status: 'unavailable',
     videoId: 'A',
     reason: 'player-unavailable',
@@ -284,4 +321,102 @@ it('deactivates even a fetch hook retained by a later page wrapper', async () =>
   lifetime.abort();
   expect(await saved(url)).toBe(response);
   expect(clone).not.toHaveBeenCalled();
+});
+
+it.each(['navigation', 'invalidation'])(
+  'does not drive the player for queued inspections cancelled by %s',
+  async (reason) => {
+    const player = setupPlayer([manual]);
+    const isolated = new AbortController();
+    const pending = createCaptionController(isolated.signal).requestEnglishCaptions();
+    if (reason === 'navigation') {
+      for (const id of ['B', 'A']) {
+        location.search = `?v=${id}`;
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      }
+    } else isolated.abort();
+    expect(await pending).toMatchObject({ reason: 'aborted' });
+    expect(player.setOption).not.toHaveBeenCalled();
+    isolated.abort();
+  },
+);
+
+it('clears a populated buffer and parsed cues on a same-video navigation finish', async () => {
+  setupPlayer([manual]);
+  const controller = createCaptionController(lifetime.signal);
+  await fetch(url);
+  await vi.waitFor(async () =>
+    expect((await controller.getCaptionState()).hasBufferedPayload).toBe(true),
+  );
+  expect(await controller.requestEnglishCaptions()).toEqual(ready);
+  document.dispatchEvent(new Event('yt-navigate-finish'));
+  expect(await controller.getCaptionState()).toEqual({ videoId: 'A', ...empty });
+});
+
+it('prioritizes the live manual track over ASR in the player response', async () => {
+  const player = setupPlayer([{ kind: 'asr', languageCode: 'en' }]);
+  Object.assign(player, { getOption: () => [manual] });
+  player.setOption.mockImplementation(() => fetch(url));
+  const controller = createCaptionController(lifetime.signal);
+  const pending = controller.requestEnglishCaptions();
+  await vi.waitFor(() =>
+    expect(player.setOption).toHaveBeenCalledWith('captions', 'track', manual),
+  );
+  expect(await pending).toEqual(ready);
+});
+
+it('keeps player requests and track selection working without URL.parse', async () => {
+  vi.stubGlobal('URL', Object.defineProperty(class extends URL {}, 'parse', { value: undefined }));
+  const player = setupPlayer([manual]);
+  expect(await (await fetch('/youtubei/v1/player')).json()).toEqual(payload);
+  const xhr = new XMLHttpRequest();
+  expect(() => xhr.open('GET', 'https://www.youtube.com/youtubei/v1/player')).not.toThrow();
+  player.setOption.mockImplementation(() => fetch(url));
+  expect(await createCaptionController(lifetime.signal).requestEnglishCaptions()).toEqual(ready);
+});
+
+it.each(['abort', 'navigation'])('releases a stalled fetch clone on %s', async (reason) => {
+  const cancel = vi.fn();
+  network.mockResolvedValueOnce(new Response(new ReadableStream({ cancel })));
+  interceptCaptions(lifetime.signal);
+  const response = await fetch(url);
+  const cancelled = response.body?.cancel();
+  if (reason === 'abort') lifetime.abort();
+  else window.dispatchEvent(new Event('yt-navigate-finish'));
+  await vi.waitFor(() => expect(cancel).toHaveBeenCalledOnce());
+  await cancelled;
+});
+
+class CaptionXHR extends EventTarget {
+  status = 200;
+  responseType = '';
+  response: unknown;
+  open(_method: string, _url: string) {}
+}
+it.each(['arraybuffer', 'blob'])(
+  'captures binary XHR %s without changing player bytes',
+  async (type) => {
+    vi.stubGlobal('XMLHttpRequest', CaptionXHR);
+    const buffer = interceptCaptions(lifetime.signal);
+    const xhr = new CaptionXHR();
+    const bytes = new TextEncoder().encode(JSON.stringify(payload));
+    const body = type === 'blob' ? new Blob([bytes]) : bytes.buffer;
+    xhr.responseType = type;
+    xhr.response = body;
+    xhr.open('GET', url);
+    xhr.dispatchEvent(new Event('load'));
+    expect(xhr.response).toBe(body);
+    await vi.waitFor(() => expect(buffer.get(manual)).toEqual(payload));
+  },
+);
+
+it('avoids double-decoding JSON strings in JSON-mode XHR', () => {
+  vi.stubGlobal('XMLHttpRequest', CaptionXHR);
+  const buffer = interceptCaptions(lifetime.signal);
+  const xhr = new CaptionXHR();
+  xhr.responseType = 'json';
+  xhr.response = JSON.stringify(payload);
+  xhr.open('GET', url);
+  xhr.dispatchEvent(new Event('load'));
+  expect(buffer.hasPayload()).toBe(false);
 });

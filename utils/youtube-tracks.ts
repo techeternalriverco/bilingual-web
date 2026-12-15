@@ -10,8 +10,12 @@ type Selection<T> = { kind: 'manual' | 'asr'; track: T } | { kind: 'unavailable'
 
 function isSourceEnglish(track: CaptionTrack) {
   if (!/^en(?:-|$)/i.test(track.languageCode) || track.tlang) return false;
-  const url = URL.parse(track.baseUrl ?? '', 'https://www.youtube.com');
-  return !url?.searchParams.getAll('tlang').some(Boolean);
+  try {
+    const url = new URL(track.baseUrl ?? '', 'https://www.youtube.com');
+    return !url.searchParams.getAll('tlang').some(Boolean);
+  } catch {
+    return true;
+  }
 }
 
 export function selectEnglishTrack<T extends CaptionTrack>(

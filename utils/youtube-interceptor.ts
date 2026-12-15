@@ -10,8 +10,8 @@ function key(track: Track) {
 
 function captionRequest(input: RequestInfo | URL, id: string | null, generation: number) {
   if (!id) return;
-  const url = URL.parse(input instanceof Request ? input.url : String(input), location.href);
-  if (url?.origin !== location.origin || url.pathname !== '/api/timedtext') return;
+  const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+  if (url.origin !== location.origin || url.pathname !== '/api/timedtext') return;
   const params = url.searchParams;
   const languageCode = params.get('lang') ?? '';
   if (params.get('v') !== id || params.has('tlang') || !/^en(?:-.+)?$/i.test(languageCode)) return;
@@ -31,10 +31,33 @@ export function interceptCaptions(
   onReset?: () => void,
 ) {
   const entries = new Map<string, unknown>();
+  const readers = new Set<ReadableStreamDefaultReader<Uint8Array>>();
+  function clear() {
+    entries.clear();
+    for (const reader of readers) void reader.cancel().catch(() => {});
+    readers.clear();
+  }
+  async function readPayload(response: Response) {
+    const reader = response.clone().body?.getReader();
+    if (!reader) return;
+    readers.add(reader);
+    try {
+      const decoder = new TextDecoder();
+      let text = '';
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) return JSON.parse(text + decoder.decode());
+        text += decoder.decode(value, { stream: true });
+      }
+    } finally {
+      readers.delete(reader);
+      reader.releaseLock();
+    }
+  }
   let generation = 0;
   const current = watchVideo(signal, () => {
     generation++;
-    entries.clear();
+    clear();
     onReset?.();
   });
   function store(request: NonNullable<ReturnType<typeof captionRequest>>, payload: unknown) {
@@ -55,14 +78,18 @@ export function interceptCaptions(
   const observe: typeof fetch = (input, init) => {
     const result = original(input, init);
     if (signal.aborted) return result;
-    const request = captionRequest(input, current(), generation);
-    if (request)
-      result
-        .then(async (response) => {
-          if (!signal.aborted && response.ok && request.generation === generation)
-            store(request, await response.clone().json());
-        })
-        .catch(() => {});
+    try {
+      const request = captionRequest(input, current(), generation);
+      if (request)
+        result
+          .then(async (response) => {
+            if (!signal.aborted && response.ok && request.generation === generation)
+              store(request, await readPayload(response));
+          })
+          .catch(() => {});
+    } catch {
+      return result;
+    }
     return result;
   };
   window.fetch = observe;
@@ -73,21 +100,30 @@ export function interceptCaptions(
     apply(target, xhr: XMLHttpRequest, args) {
       const result = Reflect.apply(target, xhr, args);
       if (signal.aborted) return result;
-      const previous = listeners.get(xhr);
-      if (previous) xhr.removeEventListener('load', previous);
-      const request = captionRequest(args[1], current(), generation);
-      if (request) {
-        const load = () => {
-          if (xhr.status < 200 || xhr.status >= 300) return;
-          try {
-            const value = xhr.response;
-            store(request, typeof value === 'string' ? JSON.parse(value) : structuredClone(value));
-          } catch {
-            return;
-          }
-        };
-        listeners.set(xhr, load);
-        xhr.addEventListener('load', load, { once: true, signal });
+      try {
+        const previous = listeners.get(xhr);
+        if (previous) xhr.removeEventListener('load', previous);
+        const request = captionRequest(args[1], current(), generation);
+        if (request) {
+          const load = async () => {
+            if (xhr.status < 200 || xhr.status >= 300) return;
+            try {
+              const value = xhr.response;
+              if (xhr.responseType === 'arraybuffer')
+                store(request, JSON.parse(new TextDecoder().decode(value)));
+              else if (xhr.responseType === 'blob') store(request, JSON.parse(await value.text()));
+              else if (xhr.responseType === 'json') store(request, structuredClone(value));
+              else if (!xhr.responseType || xhr.responseType === 'text')
+                store(request, JSON.parse(value));
+            } catch {
+              return;
+            }
+          };
+          listeners.set(xhr, load);
+          xhr.addEventListener('load', load, { once: true, signal });
+        }
+      } catch {
+        return result;
       }
       return result;
     },
@@ -96,7 +132,7 @@ export function interceptCaptions(
   signal.addEventListener('abort', () => {
     if (window.fetch === observe) window.fetch = original;
     if (prototype.open === observeOpen) prototype.open = open;
-    entries.clear();
+    clear();
   });
   return {
     current,

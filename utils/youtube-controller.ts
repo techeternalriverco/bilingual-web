@@ -1,5 +1,5 @@
 import { type CaptionCue, parseCaptions } from './youtube-captions';
-import { isCaptionMessage, send } from './youtube-channel';
+import { inspectionEvent, isCaptionMessage, send } from './youtube-channel';
 import type { Track } from './youtube-interceptor';
 import { watchVideo } from './youtube-navigation';
 
@@ -30,8 +30,13 @@ export function createCaptionController(signal: AbortSignal) {
         finish({ reason: 'aborted' });
       }
       pending.add(abort);
+      function confirm(event: Event) {
+        event.preventDefault();
+      }
+      window.addEventListener(inspectionEvent(token), confirm, { signal, once: true });
       function finish(result: Inspection) {
         pending.delete(abort);
+        window.removeEventListener(inspectionEvent(token), confirm);
         clearTimeout(timer);
         window.removeEventListener('message', receive);
         resolve(result);

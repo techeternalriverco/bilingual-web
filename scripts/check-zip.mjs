@@ -33,18 +33,23 @@ const entries = execFileSync('unzip', ['-Z1', `.output/${zips[0]}`], { encoding:
   '\n',
 );
 const youtube = 'content-scripts/youtube.js';
+const registrations =
+  manifest.content_scripts?.filter((script) => script.js?.includes(youtube)) ?? [];
+const [script] = registrations;
 if (
   !entries.includes(youtube) ||
-  !manifest.content_scripts?.some(
-    (script) =>
-      script.world === 'MAIN' &&
-      script.run_at === 'document_start' &&
-      !script.all_frames &&
-      JSON.stringify(script.matches) === JSON.stringify(['https://www.youtube.com/*']) &&
-      script.js?.includes(youtube),
-  )
+  registrations.length !== 1 ||
+  script.world !== 'MAIN' ||
+  script.run_at !== 'document_start' ||
+  script.all_frames ||
+  script.exclude_matches?.length ||
+  script.exclude_globs?.length ||
+  script.include_globs ||
+  JSON.stringify(script.matches) !== JSON.stringify(['https://www.youtube.com/*'])
 ) {
-  problems.push('missing top-frame YouTube MAIN content script at document_start');
+  problems.push(
+    'expected exactly one unfiltered top-frame YouTube MAIN content script at document_start',
+  );
 }
 if (!entries.includes('content-scripts/content.js')) {
   problems.push('missing content script "content-scripts/content.js"');

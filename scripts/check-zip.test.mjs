@@ -61,3 +61,20 @@ it('requires a top-frame YouTube MAIN script at document start', () => {
     expect(check({ content_scripts: [{ ...youtube, ...change }] }).status).toBe(1);
   }
 });
+
+it('rejects filters that narrow the YouTube registration', () => {
+  for (const filter of [
+    { exclude_matches: ['https://www.youtube.com/watch*'] },
+    { exclude_globs: ['*watch*'] },
+    { include_globs: ['*shorts*'] },
+  ]) {
+    expect(check({ content_scripts: [{ ...youtube, ...filter }] }).status).toBe(1);
+  }
+});
+
+it('rejects a second registration of the same script on other sites', () => {
+  expect(
+    check({ content_scripts: [youtube, { ...youtube, matches: ['<all_urls>'], all_frames: true }] })
+      .status,
+  ).toBe(1);
+});

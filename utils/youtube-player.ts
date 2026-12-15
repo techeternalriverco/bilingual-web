@@ -1,4 +1,4 @@
-import { isCaptionMessage, send } from './youtube-channel';
+import { inspectionEvent, isCaptionMessage, send } from './youtube-channel';
 import { interceptCaptions } from './youtube-interceptor';
 import { relayHistory } from './youtube-navigation';
 import { type CaptionTrack, selectEnglishTrack } from './youtube-tracks';
@@ -40,6 +40,7 @@ export function startPlayerBridge(lifetime: AbortController) {
       const { kind, token, id, action } = event.data;
       if (kind === 'disconnect') return lifetime.abort();
       if (typeof token !== 'string' || kind !== 'inspect' || !id || id !== buffer.current()) return;
+      if (window.dispatchEvent(new Event(inspectionEvent(token), { cancelable: true }))) return;
       function reply(result: object) {
         send({ kind: 'inspection', token, id, ...result });
       }
@@ -52,11 +53,13 @@ export function startPlayerBridge(lifetime: AbortController) {
         const responseId = response?.videoDetails?.videoId;
         if (!player || (current && current !== id) || (responseId && responseId !== id))
           return reply({ reason: 'player-unavailable' });
-        const tracks =
-          response?.captions?.playerCaptionsTracklistRenderer?.captionTracks ??
-          player.getOption?.('captions', 'tracklist');
-        if (!response && !Array.isArray(tracks)) return reply({ reason: 'player-unavailable' });
-        const selection = selectEnglishTrack(tracks);
+        const listed = response?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
+        const live = player.getOption?.('captions', 'tracklist');
+        if (!response && !Array.isArray(live)) return reply({ reason: 'player-unavailable' });
+        const selection = selectEnglishTrack([
+          ...(listed ?? []),
+          ...(Array.isArray(live) ? live : []),
+        ]);
         if (selection.kind === 'unavailable') return reply({ reason: 'no-english-track' });
         const track = { languageCode: selection.track.languageCode, kind: selection.kind };
         function deliver() {
