@@ -1,4 +1,4 @@
-Status: in_progress
+Status: completed
 # 01: Add subtitle translation mode and prompt
 
 **What to build:** Extend the background translation request contract and runtime messaging to support an optional `kind` mode (`'page'` by default, or `'subtitle'`) and optional preceding `context` lines for `subtitle` requests, build a dedicated spoken-caption system prompt for `subtitle` batches without webpage marker rules, preserve exact existing `page` mode prompts and output handling, enforce the shared background API key gate and typed failure contract for subtitle batches without exposing `apiKey`, and document the subtitle translation mode and prompt rules in `docs/behavior.md`.
