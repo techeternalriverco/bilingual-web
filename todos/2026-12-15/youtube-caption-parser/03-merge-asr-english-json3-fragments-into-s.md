@@ -1,4 +1,4 @@
-Status: ready_for_agent
+Status: completed
 # 03: Merge ASR English json3 fragments into sentences
 
 **What to build:** A pure auto-generated English (ASR) `json3` caption parser that omits empty events, normalizes whitespace, and merges adjacent fragmented ASR cues into sentence-coherent timestamped cues using terminal punctuation, speech pauses, and length and duration bounds while preserving accurate monotonic timestamps and losing zero words.
@@ -16,3 +16,5 @@ Status: ready_for_agent
 - [ ] Automated tests with representative ASR English `json3` fixtures (including overlapping rolling-display durations, newline append events, punctuation boundaries, speech pauses, and long unpunctuated runs) verify sentence merging, timestamp monotonicity and accuracy, and zero dropped words.
 
 **Validation:** Run `pnpm test -- <caption parser test files>` to verify track selection, manual parsing, and ASR sentence merging, `pnpm compile` to verify TypeScript types, and `pnpm lint` to verify Biome formatting and lint rules.
+
+**Validation results:** `pnpm test utils/youtube-*.test.ts` passed (12 tests). `pnpm compile` and `pnpm lint` passed. The file filter uses no standalone `--` because Vitest treats it as the end of option parsing and runs all files.

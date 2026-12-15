@@ -1,4 +1,4 @@
-Status: ready_for_agent
+Status: completed
 # 02: Parse manual English json3 captions
 
 **What to build:** A pure manual English `json3` caption parser that converts YouTube timed-event payloads into clean, ordered, timestamped English cues while dropping empty events, normalizing line breaks and whitespace, and preserving natural cue boundaries and accurate timestamps.
@@ -17,3 +17,5 @@ Status: ready_for_agent
 - [ ] Automated tests with representative manual English `json3` fixtures verify empty-event omission, whitespace/newline normalization, natural boundary preservation, invalid-payload handling, and monotonic accurate timestamps.
 
 **Validation:** Run `pnpm test -- <new caption parser test file>` to verify manual `json3` parsing against representative fixtures, `pnpm compile` to verify TypeScript types, and `pnpm lint` to verify Biome formatting and lint rules.
+
+**Validation results:** `pnpm test utils/youtube-captions.test.ts` passed (3 tests). `pnpm compile` and `pnpm lint` passed. The file filter uses no standalone `--` because Vitest treats it as the end of option parsing and runs all files.
