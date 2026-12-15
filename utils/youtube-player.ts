@@ -1,5 +1,6 @@
 import { isCaptionMessage, send } from './youtube-channel';
-import { interceptCaptions, videoId } from './youtube-interceptor';
+import { interceptCaptions } from './youtube-interceptor';
+import { relayHistory } from './youtube-navigation';
 import { type CaptionTrack, selectEnglishTrack } from './youtube-tracks';
 
 interface Player extends HTMLElement {
@@ -20,18 +21,25 @@ export function startPlayerBridge(lifetime: AbortController) {
     clearTimeout(waiting.get(token)?.timer);
     waiting.delete(token);
   }
-  signal.addEventListener('abort', () => {
+  relayHistory(signal);
+  function clearWaits() {
     for (const token of waiting.keys()) cancel(token);
-  });
-  const buffer = interceptCaptions(signal, () => {
-    for (const item of waiting.values()) item.check();
-  });
+  }
+  signal.addEventListener('abort', clearWaits);
+  const buffer = interceptCaptions(
+    signal,
+    () => {
+      for (const item of waiting.values()) item.check();
+    },
+    clearWaits,
+  );
   window.addEventListener(
     'message',
     (event) => {
       if (!isCaptionMessage(event)) return;
       const { kind, token, id, action } = event.data;
-      if (typeof token !== 'string' || kind !== 'inspect' || !id || id !== videoId()) return;
+      if (kind === 'disconnect') return lifetime.abort();
+      if (typeof token !== 'string' || kind !== 'inspect' || !id || id !== buffer.current()) return;
       function reply(result: object) {
         send({ kind: 'inspection', token, id, ...result });
       }

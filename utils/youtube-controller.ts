@@ -1,6 +1,7 @@
 import { type CaptionCue, parseCaptions } from './youtube-captions';
 import { isCaptionMessage, send } from './youtube-channel';
-import { type Track, videoId } from './youtube-interceptor';
+import type { Track } from './youtube-interceptor';
+import { watchVideo } from './youtube-navigation';
 
 type Action = 'getCaptionState' | 'requestEnglishCaptions';
 interface Inspection {
@@ -12,11 +13,25 @@ interface Inspection {
 export function createCaptionController(signal: AbortSignal) {
   let track: Track | null = null;
   let cues: CaptionCue[] = [];
+  const pending = new Set<() => void>();
+  let generation = 0;
+  function reset() {
+    generation++;
+    track = null;
+    cues = [];
+    for (const abort of pending) abort();
+  }
+  const videoId = watchVideo(signal, reset);
   function inspect(action: Action, id: string) {
     return new Promise<Inspection>((resolve) => {
       const token = crypto.randomUUID();
       let timer = setTimeout(() => finish({ reason: 'player-unavailable' }), 1000);
+      function abort() {
+        finish({ reason: 'aborted' });
+      }
+      pending.add(abort);
       function finish(result: Inspection) {
+        pending.delete(abort);
         clearTimeout(timer);
         window.removeEventListener('message', receive);
         resolve(result);
@@ -42,19 +57,32 @@ export function createCaptionController(signal: AbortSignal) {
   }
   async function getCaptionState() {
     const id = videoId();
-    const info = id ? await inspect('getCaptionState', id) : null;
+    const version = generation;
+    const info = id && !signal.aborted ? await inspect('getCaptionState', id) : null;
+    const now = videoId();
+    if (generation !== version) return { videoId: now, hasBufferedPayload: false, track, cues };
     return { videoId: id, hasBufferedPayload: info?.hasBufferedPayload === true, track, cues };
   }
   async function requestEnglishCaptions() {
     const id = videoId();
+    if (signal.aborted) return { status: 'unavailable', videoId: id, reason: 'aborted' };
     if (!id) return { status: 'unavailable', videoId: id, reason: 'unsupported-page' };
+    const version = generation;
     const info = await inspect('requestEnglishCaptions', id);
+    if (videoId() !== id || generation !== version)
+      return { status: 'unavailable', videoId: id, reason: 'aborted' };
     if (!info.track) return { status: 'unavailable', videoId: id, reason: info.reason };
     track = info.track;
     cues = parseCaptions(info.payload, track.kind);
     return { status: 'ready', videoId: id, track, cues };
   }
   if (window.top === window && location.origin === 'https://www.youtube.com') {
+    function disconnect() {
+      reset();
+      send({ kind: 'disconnect' });
+    }
+    if (signal.aborted) disconnect();
+    else signal.addEventListener('abort', disconnect, { once: true });
     window.addEventListener(
       'message',
       async (event) => {

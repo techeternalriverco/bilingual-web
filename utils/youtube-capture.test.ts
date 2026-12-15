@@ -206,3 +206,82 @@ it('loads ASR from the player track list when no player response is exposed', as
   expect(await controller.requestEnglishCaptions()).toEqual({ ...ready, track: asr });
   expect(network).toHaveBeenCalledOnce();
 });
+
+const empty = { hasBufferedPayload: false, track: null, cues: [] };
+it('drops raw and parsed captions across SPA changes, including late fetches after returning to A', async () => {
+  setupPlayer([manual]);
+  const controller = createCaptionController(lifetime.signal);
+  await fetch(url);
+  await vi.waitFor(async () =>
+    expect((await controller.getCaptionState()).hasBufferedPayload).toBe(true),
+  );
+  expect(await controller.requestEnglishCaptions()).toEqual(ready);
+  const late = Promise.withResolvers<Response>();
+  network.mockReturnValueOnce(late.promise);
+  const old = fetch(url);
+  location.href = 'https://www.youtube.com/watch?v=B';
+  document.dispatchEvent(new Event('yt-navigate-finish'));
+  expect(await controller.getCaptionState()).toEqual({ videoId: 'B', ...empty });
+  location.href = 'https://www.youtube.com/shorts/B';
+  window.dispatchEvent(new PopStateEvent('popstate'));
+  expect(await controller.getCaptionState()).toEqual({ videoId: null, ...empty });
+  location.href = 'https://www.youtube.com/watch?v=A';
+  window.dispatchEvent(new PopStateEvent('popstate'));
+  late.resolve(Response.json(payload));
+  await old;
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(await controller.getCaptionState()).toEqual({ videoId: 'A', ...empty });
+});
+
+it('aborts pending selection immediately on History API navigation even with no YouTube event', async () => {
+  vi.spyOn(history, 'pushState').mockImplementation((_state, _title, path) => {
+    location.href = new URL(String(path), location.href).href;
+  });
+  const player = setupPlayer([manual]);
+  const controller = createCaptionController(lifetime.signal);
+  const requested = controller.requestEnglishCaptions();
+  await vi.waitFor(() => expect(player.setOption).toHaveBeenCalledOnce());
+  history.pushState({}, '', '/watch?v=B');
+  const aborted = await Promise.race([
+    requested,
+    new Promise((resolve) => setTimeout(resolve, 50)),
+  ]);
+  expect(aborted).toEqual({ status: 'unavailable', videoId: 'A', reason: 'aborted' });
+});
+
+it('tears down both worlds when only the isolated script aborts; reinjection requires reload', async () => {
+  const open = XMLHttpRequest.prototype.open;
+  const push = history.pushState;
+  const player = setupPlayer([manual]);
+  const isolated = new AbortController();
+  const controller = createCaptionController(isolated.signal);
+  const request = controller.requestEnglishCaptions();
+  await vi.waitFor(() => expect(player.setOption).toHaveBeenCalledOnce());
+  isolated.abort();
+  await Promise.resolve();
+  expect(fetch).toBe(network);
+  expect(XMLHttpRequest.prototype.open).toBe(open);
+  expect(history.pushState).toBe(push);
+  expect(await request).toEqual({ status: 'unavailable', videoId: 'A', reason: 'aborted' });
+  expect(await controller.getCaptionState()).toEqual({ videoId: 'A', ...empty });
+  const reloaded = new AbortController();
+  const replacement = createCaptionController(reloaded.signal);
+  expect(await replacement.requestEnglishCaptions()).toEqual({
+    status: 'unavailable',
+    videoId: 'A',
+    reason: 'player-unavailable',
+  });
+  reloaded.abort();
+  expect(player.setOption).toHaveBeenCalledOnce();
+});
+
+it('deactivates even a fetch hook retained by a later page wrapper', async () => {
+  interceptCaptions(lifetime.signal);
+  const saved = window.fetch;
+  const response = Response.json(payload);
+  const clone = vi.spyOn(response, 'clone');
+  network.mockResolvedValueOnce(response);
+  lifetime.abort();
+  expect(await saved(url)).toBe(response);
+  expect(clone).not.toHaveBeenCalled();
+});

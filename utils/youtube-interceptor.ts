@@ -1,3 +1,4 @@
+import { watchVideo } from './youtube-navigation';
 export interface Track {
   kind: 'manual' | 'asr';
   languageCode: string;
@@ -7,18 +8,7 @@ function key(track: Track) {
   return `${track.kind}:${track.languageCode.toLowerCase()}`;
 }
 
-export function videoId() {
-  if (
-    window.top !== window ||
-    location.origin !== 'https://www.youtube.com' ||
-    location.pathname !== '/watch'
-  )
-    return null;
-  return new URLSearchParams(location.search).get('v') || null;
-}
-
-function captionRequest(input: RequestInfo | URL) {
-  const id = videoId();
+function captionRequest(input: RequestInfo | URL, id: string | null, generation: number) {
   if (!id) return;
   const url = URL.parse(input instanceof Request ? input.url : String(input), location.href);
   if (url?.origin !== location.origin || url.pathname !== '/api/timedtext') return;
@@ -27,6 +17,7 @@ function captionRequest(input: RequestInfo | URL) {
   if (params.get('v') !== id || params.has('tlang') || !/^en(?:-.+)?$/i.test(languageCode)) return;
   return {
     id,
+    generation,
     key: key({
       languageCode,
       kind: params.get('kind')?.toLowerCase() === 'asr' ? 'asr' : 'manual',
@@ -34,12 +25,23 @@ function captionRequest(input: RequestInfo | URL) {
   };
 }
 
-export function interceptCaptions(signal: AbortSignal, onChange?: () => void) {
+export function interceptCaptions(
+  signal: AbortSignal,
+  onChange?: () => void,
+  onReset?: () => void,
+) {
   const entries = new Map<string, unknown>();
+  let generation = 0;
+  const current = watchVideo(signal, () => {
+    generation++;
+    entries.clear();
+    onReset?.();
+  });
   function store(request: NonNullable<ReturnType<typeof captionRequest>>, payload: unknown) {
     if (
       !signal.aborted &&
-      request.id === videoId() &&
+      request.id === current() &&
+      request.generation === generation &&
       payload &&
       typeof payload === 'object' &&
       'events' in payload &&
@@ -52,11 +54,13 @@ export function interceptCaptions(signal: AbortSignal, onChange?: () => void) {
   const original = window.fetch;
   const observe: typeof fetch = (input, init) => {
     const result = original(input, init);
-    const request = captionRequest(input);
+    if (signal.aborted) return result;
+    const request = captionRequest(input, current(), generation);
     if (request)
       result
         .then(async (response) => {
-          if (response.ok) store(request, await response.clone().json());
+          if (!signal.aborted && response.ok && request.generation === generation)
+            store(request, await response.clone().json());
         })
         .catch(() => {});
     return result;
@@ -68,10 +72,11 @@ export function interceptCaptions(signal: AbortSignal, onChange?: () => void) {
   const observeOpen = new Proxy(open, {
     apply(target, xhr: XMLHttpRequest, args) {
       const result = Reflect.apply(target, xhr, args);
+      if (signal.aborted) return result;
       const previous = listeners.get(xhr);
       if (previous) xhr.removeEventListener('load', previous);
-      const request = captionRequest(args[1]);
-      if (request && !signal.aborted) {
+      const request = captionRequest(args[1], current(), generation);
+      if (request) {
         const load = () => {
           if (xhr.status < 200 || xhr.status >= 300) return;
           try {
@@ -93,5 +98,9 @@ export function interceptCaptions(signal: AbortSignal, onChange?: () => void) {
     if (prototype.open === observeOpen) prototype.open = open;
     entries.clear();
   });
-  return { hasPayload: () => entries.size > 0, get: (track: Track) => entries.get(key(track)) };
+  return {
+    current,
+    hasPayload: () => entries.size > 0,
+    get: (track: Track) => entries.get(key(track)),
+  };
 }
