@@ -1,4 +1,4 @@
-import { IDBFactory } from 'fake-indexeddb';
+import { forceCloseDatabase, IDBFactory } from 'fake-indexeddb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS, type Settings } from './settings';
 import { createIndexedDbTranslationCache } from './translation-cache';
@@ -51,7 +51,32 @@ function sentBody(fetchMock: ReturnType<typeof stubFetch>) {
   };
 }
 
+const subtitle = { ...request, kind: 'subtitle' as const };
+
 describe('translation service', () => {
+  it('requests concise spoken subtitles and maps only the ordered cues from a fenced reply', async () => {
+    const fetchMock = stubFetch('```json\n["哈囉！","借用規則。"]\n```');
+    expect(await service().translate(subtitle)).toEqual({ a: '哈囉！', b: '借用規則。' });
+    const [system, user] = sentBody(fetchMock).messages;
+    expect(system?.content).toMatch(/spoken video captions.*zh-TW/);
+    expect(system?.content).toMatch(/naturally and concisely.*on-screen/);
+    expect(system?.content).toContain('Detect the source language');
+    expect(system?.content).toMatch(
+      /Traditional Chinese.*Taiwan vocabulary.*Taiwan punctuation.*，。「」/,
+    );
+    expect(system?.content).toMatch(/terminology and pronouns/);
+    expect(system?.content).toMatch(/Video title.*Rust ownership explained/);
+    expect(system?.content).toContain('context only');
+    expect(system?.content).not.toMatch(
+      /Preceding|<\/?aN>|<eN\/>|@mention|#hashtag|\$cashtag|URL|line breaks|blank lines/,
+    );
+    expect(system?.content).toMatch(/JSON array of strings.*same order.*exactly as many/);
+    expect(JSON.parse(user!.content)).toEqual([
+      { n: 1, text: 'Hello world.' },
+      { n: 2, text: 'Borrowing rules.' },
+    ]);
+  });
+
   it('calls OpenRouter chat completions with the saved key and model', async () => {
     const fetchMock = stubFetch('["你好，世界。", "借用規則。"]');
 
@@ -149,7 +174,56 @@ describe('translation service', () => {
     await expect(service().translate(request)).rejects.toThrow();
   });
 
-  describe('typed failures', () => {
+  it('omits blank preceding context and falls back to an unknown language code', async () => {
+    const fetchMock = stubFetch('["one","two"]');
+    await service({ targetLanguage: 'xyz' }).translate({ ...subtitle, context: ['', '  '] });
+    expect(sentBody(fetchMock).messages[0]?.content).toContain('into xyz.');
+    expect(sentBody(fetchMock).messages[0]?.content).not.toContain('Preceding');
+  });
+
+  it.each([undefined, 'page'] as const)(
+    'preserves the exact webpage messages and output for kind %s',
+    async (kind) => {
+      const fetchMock = stubFetch('```json\n["一","二"]\n```');
+      expect(await service().translate({ ...request, kind, context: ['ignored'] })).toEqual({
+        a: '一',
+        b: '二',
+      });
+      expect(sentBody(fetchMock).messages).toEqual([
+        {
+          role: 'system',
+          content: [
+            'You translate web page paragraphs into Traditional Chinese (Taiwan) (zh-TW).',
+            'Detect the source language of each paragraph yourself.',
+            'The text may contain <aN>…</aN> link markers and <eN/> emoji markers. Keep every marker exactly once.',
+            'Put each link marker around the translated words it belongs to, and keep each emoji marker at the matching place.',
+            'Leave text inside a link marker unchanged when it is an @mention, #hashtag, $cashtag, or URL.',
+            "Keep each paragraph's line breaks (\\n) and blank lines in the same places in its translation.",
+            'Write Traditional Chinese as used in Taiwan: use Taiwan vocabulary and Taiwan punctuation (full-width marks such as ，。「」).',
+            'The page title, for context only (do not translate it): "Rust ownership explained"',
+            'The user message is a JSON array of objects {"n": number, "text": string}.',
+            'Reply with only a JSON array of strings: the translation of each item, in the same order, with exactly as many items as the input.',
+          ].join('\n'),
+        },
+        {
+          role: 'user',
+          content: '[{"n":1,"text":"Hello world."},{"n":2,"text":"Borrowing rules."}]',
+        },
+      ]);
+    },
+  );
+
+  describe.each([
+    ['page', request],
+    ['subtitle', subtitle],
+  ] as const)('%s typed failures', (_, request) => {
+    it.each(['', '   '])('rejects key %j without sending a request', async (apiKey) => {
+      const fetchMock = stubFetch('[]');
+      await expect(service({ apiKey }).translate(request)).rejects.toMatchObject({
+        failure: { type: 'invalidKey' },
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
     it.each([
       [401, { type: 'invalidKey' }],
       [403, { type: 'invalidKey' }],
@@ -210,6 +284,9 @@ describe('translation service', () => {
     });
 
     it.each([
+      ['non-string items', completion('["one",2]')],
+      ['a JSON object', completion('{}')],
+      ['too many items', completion('["one","two","three"]')],
       ['too few items', completion('["你好，世界。"]')],
       ['not a JSON array', completion('Sorry, I cannot help.')],
       ['no message content', new Response(JSON.stringify({ choices: [] }), { status: 200 })],
@@ -268,6 +345,27 @@ describe('translation service', () => {
       await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(5));
     });
 
+    it('serves cached subtitles while page slots are full and starts a queued cue after failure', async () => {
+      const shared = service();
+      stubFetch('["cached A","cached B"]');
+      await shared.translate(subtitle);
+      const { fetchMock, settle } = pendingFetch();
+      const pages = Array.from({ length: 4 }, (_, n) => shared.translate(batch('a', n)));
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+      const queued = shared.translate({ ...batch('b', 5), kind: 'subtitle' });
+      expect(
+        await shared.translate({ ...subtitle, title: 'Different', context: ['Earlier'] }),
+      ).toEqual({ a: 'cached A', b: 'cached B' });
+      expect(fetchMock).toHaveBeenCalledTimes(4);
+      const failed = Promise.all(pages);
+      settle[0]!(new Response(null, { status: 429 }));
+      await expect(failed).rejects.toMatchObject({ failure: { type: 'rateLimited' } });
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(5));
+      for (const resolve of settle.slice(1)) resolve(completion('["translated"]'));
+      expect(await queued).toEqual({ b5: 'translated' });
+      await Promise.allSettled(pages);
+    });
+
     it('frees the slot of a failed batch', async () => {
       const { fetchMock, settle } = pendingFetch();
       const shared = service();
@@ -283,14 +381,92 @@ describe('translation service', () => {
     });
   });
 
-  it('sends no request without a key', async () => {
-    const fetchMock = stubFetch('[]');
+  describe('cache', () => {
+    it.each(['page', 'subtitle'] as const)(
+      'isolates identical text when %s is cached first',
+      async (first) => {
+        const second = first === 'page' ? 'subtitle' : 'page';
+        const shared = service();
+        stubFetch('["first A","first B"]');
+        await shared.translate({ ...request, kind: first });
+        const fetchMock = stubFetch('["second A","second B"]');
+        expect(await shared.translate({ ...request, kind: second })).toEqual({
+          a: 'second A',
+          b: 'second B',
+        });
+        expect(await service().translate({ ...request, kind: first })).toEqual({
+          a: 'first A',
+          b: 'first B',
+        });
+        expect(fetchMock).toHaveBeenCalledOnce();
+      },
+    );
 
-    await expect(service({ apiKey: ' ' }).translate(request)).rejects.toThrow();
-    expect(fetchMock).not.toHaveBeenCalled();
+    it.each([undefined, 'page'] as const)(
+      'reads legacy SHA-256 entries for kind %s',
+      async (kind) => {
+        const cache = createIndexedDbTranslationCache({ indexedDB });
+        await cache.setMany([
+          ['1f25423b6eb43dbd91540d6bd3d3f9a14e02208d27c630276100c1527821b922', 'legacy'],
+        ]);
+        const fetchMock = stubFetch('[]');
+        expect(
+          await service().translate({ ...request, kind, paragraphs: [request.paragraphs[0]!] }),
+        ).toEqual({ a: 'legacy' });
+        expect(fetchMock).not.toHaveBeenCalled();
+      },
+    );
+
+    it('merges subtitle hits by ID and sends only misses with current context', async () => {
+      stubFetch('["first"]');
+      await service().translate({ ...subtitle, paragraphs: [request.paragraphs[0]!] });
+      const fetchMock = stubFetch('["second"]');
+      const result = await service().translate({
+        ...subtitle,
+        title: 'Next episode',
+        context: ['Prior line'],
+        paragraphs: [request.paragraphs[1]!, { id: 'new', text: 'Hello world.' }],
+      });
+      expect(result).toEqual({ b: 'second', new: 'first' });
+      const [system, user] = sentBody(fetchMock).messages;
+      expect(system?.content).toContain('Next episode');
+      expect(system?.content).toContain('Prior line');
+      expect(JSON.parse(user!.content)).toEqual([{ n: 1, text: 'Borrowing rules.' }]);
+      fetchMock.mockClear();
+      expect(await service().translate(subtitle)).toEqual({ a: 'first', b: 'second' });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('returns subtitles when the connection closes between the read and write', async () => {
+      const open = vi.spyOn(indexedDB, 'open');
+      const fetchMock = stubFetch('["fresh","translation"]');
+      fetchMock.mockImplementationOnce(async () => {
+        open.mock.results[0]!.value.result.close();
+        return completion('["one","two"]');
+      });
+      expect(await service().translate(subtitle)).toEqual({ a: 'one', b: 'two' });
+      expect(await service().translate(subtitle)).toEqual({ a: 'fresh', b: 'translation' });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('reopens the subtitle cache after an unexpected database close', async () => {
+      const open = vi.spyOn(indexedDB, 'open');
+      const shared = service();
+      const fetchMock = stubFetch('["one","two"]');
+      await shared.translate(subtitle);
+      const db = open.mock.results[0]!.value.result;
+      const closed = new Promise((resolve) => db.addEventListener('close', resolve));
+      forceCloseDatabase(db);
+      await closed;
+      expect(await shared.translate(subtitle)).toEqual({ a: 'one', b: 'two' });
+      expect(fetchMock).toHaveBeenCalledOnce();
+    });
   });
 
-  describe('cache', () => {
+  describe.each([
+    ['page', request],
+    ['subtitle', subtitle],
+  ] as const)('%s cache', (_, request) => {
     it('serves a repeated paragraph from the cache, even after a reload', async () => {
       const fetchMock = stubFetch('["你好，世界。", "借用規則。"]');
       await service().translate(request);
@@ -317,7 +493,7 @@ describe('translation service', () => {
 
     it('sends only the uncached paragraphs of a mixed batch', async () => {
       stubFetch('["你好，世界。"]');
-      await service().translate({ title: 'T', paragraphs: [request.paragraphs[0]!] });
+      await service().translate({ ...request, title: 'T', paragraphs: [request.paragraphs[0]!] });
       const fetchMock = stubFetch('["借用規則。"]');
 
       const translations = await service().translate(request);
@@ -355,12 +531,13 @@ describe('translation service', () => {
     });
 
     it('caches nothing from a failed batch', async () => {
-      stubFetch('Sorry, I cannot help.');
-      await expect(service().translate(request)).rejects.toThrow();
+      stubFetch('["partial"]');
+      await expect(service().translate(request)).rejects.toMatchObject({
+        failure: { type: 'badResponse' },
+      });
       const fetchMock = stubFetch('["你好，世界。", "借用規則。"]');
 
-      await service().translate(request);
-
+      expect(await service().translate(request)).toEqual({ a: '你好，世界。', b: '借用規則。' });
       expect(fetchMock).toHaveBeenCalledTimes(1);
     });
   });

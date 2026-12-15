@@ -11,6 +11,8 @@ export interface SourceParagraph {
 }
 
 export interface TranslateRequest {
+  kind?: 'page' | 'subtitle';
+  context?: string[];
   title: string;
   paragraphs: SourceParagraph[];
 }
@@ -34,7 +36,7 @@ export function createTranslationService(deps: {
       if (!hasApiKey(settings)) throw new TranslationFailure({ type: 'invalidKey' });
       const keys = await Promise.all(
         request.paragraphs.map((p) =>
-          translationCacheKey(p.text, settings.model, settings.targetLanguage),
+          translationCacheKey(p.text, settings.model, settings.targetLanguage, request.kind),
         ),
       );
       const cached = await deps.cache.getMany(keys).catch(() => keys.map(() => undefined));
@@ -50,6 +52,8 @@ export function createTranslationService(deps: {
             model: settings.model,
             messages: buildTranslationPrompt({
               targetLanguage: settings.targetLanguage,
+              kind: request.kind,
+              context: request.context,
               title: request.title,
               texts,
             }),
