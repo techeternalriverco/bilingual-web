@@ -65,35 +65,24 @@ it('keeps English readable when a translation is blank', () => {
   overlay.stop();
 });
 
-it('hides only main captions during ads and restores at the new playback time', async () => {
-  const { player, video, native, overlay, host, box } = setup();
+it('restores native captions during ads and redraws at the new playback time', async () => {
+  const { player, video, native, overlay, host } = setup();
   player.classList.add('ad-showing');
   await Promise.resolve();
-  expect(host.hidden).toBe(true);
   expect(getComputedStyle(native).visibility).toBe('visible');
   video.currentTime = 2;
   player.classList.remove('ad-showing');
   await Promise.resolve();
-  expect(host.hidden).toBe(false);
-  expect(box.hidden).toBe(true);
+  expect(host.shadowRoot!.textContent).not.toContain('<b>Hello</b>');
   expect(getComputedStyle(native).visibility).toBe('hidden');
   overlay.stop();
 });
 
-it('hides interactive failure feedback with main captions during ads', async () => {
-  const { player, host, box, overlay } = setup();
+it('reports HTTP failures in a polite status', () => {
+  const { host, overlay } = setup();
   overlay.setFailure({ type: 'http', status: 503 }, false, () => {});
-  const bar = host.shadowRoot!.querySelector<HTMLElement>('[role=status]')!;
-  expect(bar.textContent).toContain('OpenRouter error (HTTP 503).');
-  expect(bar.style.pointerEvents).toBe('auto');
-  expect(box.style.pointerEvents).toBe('none');
-  expect(host.style.pointerEvents).toBe('none');
-  player.classList.add('ad-showing');
-  await Promise.resolve();
-  expect(host.hidden).toBe(true);
-  player.classList.remove('ad-showing');
-  await Promise.resolve();
-  expect(host.hidden).toBe(false);
-  expect(bar.isConnected).toBe(true);
+  const status = host.shadowRoot!.querySelector('[role=status]');
+  expect(status?.textContent).toContain('OpenRouter error (HTTP 503).');
+  expect(status?.getAttribute('aria-live')).toBe('polite');
   overlay.stop();
 });

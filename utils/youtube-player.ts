@@ -23,6 +23,15 @@ function readMetadata<T>(read: () => T): T | undefined {
 }
 
 export function startPlayerBridge(lifetime: AbortController) {
+  if (lifetime.signal.aborted) return;
+  try {
+    installPlayerBridge(lifetime);
+  } catch {
+    lifetime.abort();
+  }
+}
+
+function installPlayerBridge(lifetime: AbortController) {
   const { signal } = lifetime;
   const probe = 'bilingual-web-youtube-bridge-live';
   if (!window.dispatchEvent(new Event(probe, { cancelable: true }))) return;

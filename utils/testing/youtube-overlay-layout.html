@@ -58,6 +58,7 @@
         output.textContent = 'PASS: trusted activation, click isolation, video hit test, ' + sizes;
         return;
       }
+      player.classList.add('ad-showing');
       overlay = mountSubtitleOverlay(
         player,
         video,
@@ -65,7 +66,7 @@
         'bilingual',
       );
       control.update(true, true);
-      function visibleCue() {
+      function findCue() {
         const text = document.createTreeWalker(overlay.host.shadowRoot, NodeFilter.SHOW_TEXT);
         while (text.nextNode()) {
           if (text.currentNode.data !== 'English') continue;
@@ -73,8 +74,26 @@
           range.selectNodeContents(text.currentNode);
           return range;
         }
-        throw new Error('Missing English cue');
       }
+      function visibleCue() {
+        const range = findCue();
+        if (!range?.getBoundingClientRect().height || !visible(range.startContainer.parentElement)) {
+          throw new Error('Missing visible English cue');
+        }
+        return range;
+      }
+      function visible(element) {
+        return element?.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ?? false;
+      }
+      const status = () => overlay.host.shadowRoot.querySelector('[role=status]');
+      function checkAd() {
+        const cue = findCue();
+        if ((cue?.getBoundingClientRect().height && visible(cue.startContainer.parentElement)) ||
+            visible(status())) throw new Error('Main video content visible over ad');
+      }
+      checkAd();
+      player.classList.remove('ad-showing');
+      await new Promise(requestAnimationFrame);
       await checkClearance(visibleCue);
       const line = visibleCue();
       function measure(width) {
@@ -86,10 +105,6 @@
       const wide = measure(1200);
       const restored = measure(400);
       if (!(wide > compact && restored === compact)) throw new Error('Cue did not follow player width');
-      const rect = line.getBoundingClientRect();
-      if (document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) !== video) {
-        throw new Error('Visible cue blocked video input');
-      }
       if (control.button.getAttribute('aria-pressed') !== 'true') throw new Error('Toggle stayed off');
       sizes = `${compact}px → ${wide}px → ${restored}px`;
       overlay.setFailure({ type: 'network' }, false, () => {
@@ -97,8 +112,28 @@
         overlay.setFailure(undefined, false, () => {});
         output.textContent = 'Turn off bilingual subtitles';
       });
-      await checkClearance(() => overlay.host.shadowRoot.querySelector('[role=status]'));
-      overlay.host.shadowRoot.querySelector('button').click();
+      await checkClearance(status);
+      player.classList.add('ad-showing');
+      await new Promise(requestAnimationFrame);
+      checkAd();
+      player.classList.remove('ad-showing');
+      await new Promise(requestAnimationFrame);
+      const restoredStatus = status();
+      if (!visible(restoredStatus) || !restoredStatus.textContent.includes('Network error.')) {
+        throw new Error('Failure message did not return after ad');
+      }
+      const rect = visibleCue().getBoundingClientRect();
+      if (document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) !== video) {
+        throw new Error('Visible cue blocked video input');
+      }
+      const bar = restoredStatus.getBoundingClientRect();
+      const hit = overlay.host.shadowRoot.elementFromPoint(bar.x + bar.width / 2, bar.y + bar.height / 2);
+      if (!restoredStatus.contains(hit)) throw new Error('Failure bar did not receive input');
+      const retry = restoredStatus.querySelector('button');
+      const button = retry.getBoundingClientRect();
+      const target = overlay.host.shadowRoot.elementFromPoint(button.x + button.width / 2, button.y + button.height / 2);
+      if (!retry.contains(target)) throw new Error('Retry did not receive input');
+      retry.click();
       if (retried || bubbled) throw new Error('Scripted retry was accepted or propagated');
       output.textContent = 'Click Retry';
     }, () => document.getElementById('movie_player'), () => overlay?.host);

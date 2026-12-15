@@ -25,6 +25,10 @@ export interface TranslationService {
 
 export const MAX_CONCURRENT_REQUESTS = 4;
 
+function untranslated(request: TranslateRequest): TranslateResponse {
+  return Object.fromEntries(request.paragraphs.map(({ id }) => [id, '']));
+}
+
 export function createTranslationService(deps: {
   getSettings: () => Promise<Settings>;
   cache: TranslationCache;
@@ -35,7 +39,7 @@ export function createTranslationService(deps: {
       const settings = await deps.getSettings();
       if (!hasApiKey(settings)) throw new TranslationFailure({ type: 'invalidKey' });
       if (request.kind === 'subtitle' && settings.targetLanguage === 'en')
-        return Object.fromEntries(request.paragraphs.map(({ id }) => [id, '']));
+        return untranslated(request);
       const keys = await Promise.all(
         request.paragraphs.map((p) =>
           translationCacheKey(p.text, settings.model, settings.targetLanguage, request.kind),
@@ -48,8 +52,10 @@ export function createTranslationService(deps: {
       const result = [...cached];
       if (misses.length > 0) {
         const texts = misses.map((m) => m.text);
-        const content = await limiter.run(() =>
-          chatCompletion({
+        const content = await limiter.run(async () => {
+          if (request.kind === 'subtitle' && (await deps.getSettings()).targetLanguage === 'en')
+            return;
+          return chatCompletion({
             apiKey: settings.apiKey,
             model: settings.model,
             messages: buildTranslationPrompt({
@@ -59,8 +65,9 @@ export function createTranslationService(deps: {
               title: request.title,
               texts,
             }),
-          }),
-        );
+          });
+        });
+        if (content === undefined) return untranslated(request);
         const translations = parseOrFail(content, texts.length);
         misses.forEach((m, j) => {
           result[m.index] = translations[j];

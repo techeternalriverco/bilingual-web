@@ -108,6 +108,12 @@ export function interceptCaptions(
     }
     return result;
   };
+  signal.addEventListener('abort', clear);
+  signal.addEventListener('abort', () => {
+    try {
+      if (window.fetch === observe) window.fetch = original;
+    } catch {}
+  });
   window.fetch = observe;
   const prototype = XMLHttpRequest.prototype;
   const open = prototype.open;
@@ -173,12 +179,12 @@ export function interceptCaptions(
       return result;
     },
   });
-  prototype.open = observeOpen;
   signal.addEventListener('abort', () => {
-    if (window.fetch === observe) window.fetch = original;
-    if (prototype.open === observeOpen) prototype.open = open;
-    clear();
+    try {
+      if (prototype.open === observeOpen) prototype.open = open;
+    } catch {}
   });
+  prototype.open = observeOpen;
   return {
     current,
     hasPayload: () => entries.size > 0,

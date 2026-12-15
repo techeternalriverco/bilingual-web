@@ -366,6 +366,28 @@ describe('translation service', () => {
       await Promise.allSettled(pages);
     });
 
+    it('skips queued subtitles without caching when the target becomes English', async () => {
+      const current = { ...settings };
+      const shared = service(current);
+      stubFetch('["cached A","cached B"]');
+      await shared.translate(subtitle);
+      const { fetchMock, settle } = pendingFetch();
+      const pages = Array.from({ length: 4 }, (_, n) => shared.translate(batch('a', n)));
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+      const cue = { ...batch('b', 5), kind: 'subtitle' as const };
+      const queued = shared.translate(cue);
+      await shared.translate(subtitle);
+      current.targetLanguage = 'en';
+      fetchMock.mockImplementation(async () => completion('["stale"]'));
+      for (const resolve of settle) resolve(completion('["page"]'));
+      await Promise.all(pages);
+      await queued;
+      expect(fetchMock).toHaveBeenCalledTimes(4);
+      current.targetLanguage = 'zh-TW';
+      stubFetch('["fresh"]');
+      expect(await shared.translate(cue)).toEqual({ b5: 'fresh' });
+    });
+
     it('frees the slot of a failed batch', async () => {
       const { fetchMock, settle } = pendingFetch();
       const shared = service();
