@@ -34,7 +34,7 @@ function captionRequest(input: RequestInfo | URL) {
   };
 }
 
-export function interceptCaptions(signal: AbortSignal) {
+export function interceptCaptions(signal: AbortSignal, onChange?: () => void) {
   const entries = new Map<string, unknown>();
   function store(request: NonNullable<ReturnType<typeof captionRequest>>, payload: unknown) {
     if (
@@ -44,8 +44,10 @@ export function interceptCaptions(signal: AbortSignal) {
       typeof payload === 'object' &&
       'events' in payload &&
       Array.isArray(payload.events)
-    )
+    ) {
       entries.set(request.key, payload);
+      onChange?.();
+    }
   }
   const original = window.fetch;
   const observe: typeof fetch = (input, init) => {
@@ -91,5 +93,5 @@ export function interceptCaptions(signal: AbortSignal) {
     if (prototype.open === observeOpen) prototype.open = open;
     entries.clear();
   });
-  return { get: (track: Track) => entries.get(key(track)) };
+  return { hasPayload: () => entries.size > 0, get: (track: Track) => entries.get(key(track)) };
 }

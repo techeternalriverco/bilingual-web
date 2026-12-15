@@ -1,4 +1,4 @@
-import { interceptCaptions } from '@/utils/youtube-interceptor';
+import { startPlayerBridge } from '@/utils/youtube-player';
 
 export default defineContentScript({
   matches: ['https://www.youtube.com/*'],
@@ -6,6 +6,6 @@ export default defineContentScript({
   world: 'MAIN',
   allFrames: false,
   main() {
-    interceptCaptions(new AbortController().signal);
+    startPlayerBridge(new AbortController());
   },
 });

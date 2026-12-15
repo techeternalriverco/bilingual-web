@@ -12,6 +12,8 @@ import {
 } from '@/utils/messaging';
 import { createPageTranslator } from '@/utils/page-translator';
 
+import { createCaptionController } from '@/utils/youtube-controller';
+
 function waitForPrerenderActivation(
   document: Document,
   signal: AbortSignal,
@@ -52,6 +54,7 @@ export default defineContentScript({
       signal: ctx.signal,
     });
     if (topFrame) {
+      if (location.origin === 'https://www.youtube.com') createCaptionController(ctx.signal);
       createFloatingButton({
         document,
         translator,

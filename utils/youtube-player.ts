@@ -1,0 +1,81 @@
+import { isCaptionMessage, send } from './youtube-channel';
+import { interceptCaptions, videoId } from './youtube-interceptor';
+import { type CaptionTrack, selectEnglishTrack } from './youtube-tracks';
+
+interface Player extends HTMLElement {
+  getVideoData?(): { video_id?: string };
+  getOption?(module: string, key: string): CaptionTrack[] | undefined;
+  loadModule?(name: string): void;
+  setOption?(module: string, option: string, track: CaptionTrack): void;
+  getPlayerResponse?(): {
+    videoDetails?: { videoId?: string };
+    captions?: { playerCaptionsTracklistRenderer?: { captionTracks?: CaptionTrack[] } };
+  };
+}
+
+export function startPlayerBridge(lifetime: AbortController) {
+  const { signal } = lifetime;
+  const waiting = new Map<string, { check: () => void; timer: ReturnType<typeof setTimeout> }>();
+  function cancel(token: string) {
+    clearTimeout(waiting.get(token)?.timer);
+    waiting.delete(token);
+  }
+  signal.addEventListener('abort', () => {
+    for (const token of waiting.keys()) cancel(token);
+  });
+  const buffer = interceptCaptions(signal, () => {
+    for (const item of waiting.values()) item.check();
+  });
+  window.addEventListener(
+    'message',
+    (event) => {
+      if (!isCaptionMessage(event)) return;
+      const { kind, token, id, action } = event.data;
+      if (typeof token !== 'string' || kind !== 'inspect' || !id || id !== videoId()) return;
+      function reply(result: object) {
+        send({ kind: 'inspection', token, id, ...result });
+      }
+      if (action === 'getCaptionState') return reply({ hasBufferedPayload: buffer.hasPayload() });
+      if (action !== 'requestEnglishCaptions') return;
+      const player = document.getElementById('movie_player') as Player | null;
+      try {
+        const response = player?.getPlayerResponse?.();
+        const current = player?.getVideoData?.()?.video_id;
+        const responseId = response?.videoDetails?.videoId;
+        if (!player || (current && current !== id) || (responseId && responseId !== id))
+          return reply({ reason: 'player-unavailable' });
+        const tracks =
+          response?.captions?.playerCaptionsTracklistRenderer?.captionTracks ??
+          player.getOption?.('captions', 'tracklist');
+        if (!response && !Array.isArray(tracks)) return reply({ reason: 'player-unavailable' });
+        const selection = selectEnglishTrack(tracks);
+        if (selection.kind === 'unavailable') return reply({ reason: 'no-english-track' });
+        const track = { languageCode: selection.track.languageCode, kind: selection.kind };
+        function deliver() {
+          const payload = buffer.get(track);
+          if (!payload) return false;
+          cancel(token);
+          reply({ track, payload });
+          return true;
+        }
+        if (deliver()) return;
+        if (!player?.setOption) return reply({ reason: 'player-unavailable' });
+        cancel(token);
+        waiting.set(token, {
+          check: deliver,
+          timer: setTimeout(() => {
+            cancel(token);
+            reply({ reason: 'timeout' });
+          }, 5000),
+        });
+        reply({ waiting: true });
+        player.loadModule?.('captions');
+        player.setOption('captions', 'track', selection.track);
+      } catch {
+        cancel(token);
+        reply({ reason: 'player-unavailable' });
+      }
+    },
+    { signal },
+  );
+}
