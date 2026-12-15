@@ -1,4 +1,4 @@
-Status: in_progress
+Status: completed
 # 02: Show notices for missing English captions and en target
 
 **What to build:** Define the new English subtitle status strings in `utils/messages.ts` (`subtitleNoEnglishCaptions`, `subtitleTargetAlreadyEnglish`, and `subtitleReloadTab`) and surface a non-intrusive, pointer-transparent Shadow DOM status notice inside `.html5-video-player` (and mirrored temporarily in the player button tooltip) whenever clicking the bilingual subtitle button hits a video without English captions (or zero displayable cues) or when `targetLanguage === 'en'`, while sending zero OpenRouter requests, keeping native CC unhidden, excluding the notice from webpage translation, and stopping active subtitles cleanly if `targetLanguage` switches to `'en'` live.
