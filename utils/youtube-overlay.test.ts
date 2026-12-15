@@ -46,10 +46,8 @@ it('shows safe English above translations and follows playback and mode immediat
   expect(host.isConnected).toBe(false);
 });
 
-it('scales with the player and hides existing and future native captions only while mounted', () => {
-  const { player, native, host, box, overlay } = setup();
-  expect(host.style.containerType).toBe('inline-size');
-  expect(box.style.fontSize).toContain('cqw');
+it('hides existing and future native captions only while mounted', () => {
+  const { player, native, overlay } = setup();
   expect(getComputedStyle(native).visibility).toBe('hidden');
   const later = native.cloneNode() as HTMLElement;
   player.append(later);
@@ -58,4 +56,12 @@ it('scales with the player and hides existing and future native captions only wh
   expect(getComputedStyle(native).visibility).toBe('visible');
   expect(getComputedStyle(later).visibility).toBe('visible');
   expect(player.querySelector('style')).toBeNull();
+});
+
+it('keeps English readable when a translation is blank', () => {
+  const { box, overlay } = setup();
+  overlay.setMode('translationOnly');
+  overlay.setTranslations({ 0: '  ' });
+  expect(box.textContent).toBe('<b>Hello</b>');
+  overlay.stop();
 });

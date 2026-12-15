@@ -35,7 +35,7 @@ export function mountSubtitleOverlay(
     box.replaceChildren();
     cues.forEach((cue, i) => {
       if (cue.startMs > now || cue.endMs <= now) return;
-      const translation = translations[i];
+      const translation = translations[i]?.trim();
       if (!translation || mode === 'bilingual') line(cue.text);
       if (translation) line(translation);
     });

@@ -2,11 +2,11 @@ import { expect, it, vi } from 'vitest';
 import type { TranslateRequest, TranslateResponse } from './translation-service';
 import { scheduleSubtitles } from './youtube-scheduler';
 
-function setup(seconds = 1) {
-  const video = document.createElement('video');
+function setup(seconds = 1, start = 0, offset = 0, firstDuration = seconds) {
+  const video = Object.assign(new EventTarget(), { currentTime: start });
   const cues = Array.from({ length: 100 }, (_, i) => ({
-    startMs: i * seconds * 1000,
-    endMs: (i + 1) * seconds * 1000,
+    startMs: (offset + i * seconds) * 1000,
+    endMs: (offset + (i === 0 ? firstDuration : (i + 1) * seconds)) * 1000,
     text: `line ${i}`,
   }));
   const requests: TranslateRequest[] = [];
@@ -83,4 +83,27 @@ it('seeks immediately past queued work and ignores stale generations', async () 
   move(0, 'seeked');
   expect(render).toHaveBeenCalledTimes(2);
   expect(requests).toHaveLength(3);
+});
+
+it('counts active and upcoming captions, not expired overlaps, toward forty', async () => {
+  const { requests, batches } = setup(1, 55, 0, 100);
+  expect(requests[0]!.paragraphs.slice(0, 2).map((p) => p.id)).toEqual(['0', '55']);
+  batches[0]!.resolve({});
+  await Promise.resolve();
+  expect(requests[1]!.paragraphs.at(-1)?.id).toBe('93');
+  batches[1]!.resolve({});
+  await Promise.resolve();
+  expect(requests).toHaveLength(2);
+});
+
+it('keeps follow-on work local when seeking just before the first pending cue', async () => {
+  const { requests, batches, move } = setup(1, 0, 200);
+  move(199);
+  move(199, 'seeked');
+  expect(requests).toHaveLength(1);
+  move(270, 'seeked');
+  expect(requests[1]!.paragraphs[0]!.id).toBe('70');
+  batches[0]!.resolve({});
+  await Promise.resolve();
+  expect(requests).toHaveLength(2);
 });

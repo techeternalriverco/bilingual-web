@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8">
+  <title>Subtitle overlay component layout test</title>
+  <div class="html5-video-player" style="position:relative;height:300px"><video></video></div>
+  <output>Running</output>
+  <script type="module">
+    import { mountSubtitleOverlay } from '../youtube-overlay.ts';
+
+    const player = document.querySelector('.html5-video-player');
+    const video = player.querySelector('video');
+    const overlay = mountSubtitleOverlay(
+      player,
+      video,
+      [{ startMs: 0, endMs: 5000, text: 'English' }],
+      'bilingual',
+    );
+    const line = player.querySelector('[data-bw-subtitles]').shadowRoot.querySelector('div > div');
+    function measure(width) {
+      player.style.width = width + 'px';
+      if (!line.getBoundingClientRect().height) throw new Error('Missing visible cue');
+      return parseFloat(getComputedStyle(line).fontSize);
+    }
+    const compact = measure(400);
+    const wide = measure(1200);
+    const restored = measure(400);
+    overlay.stop();
+    if (!(wide > compact && restored === compact)) throw new Error('Cue did not follow player width');
+    document.querySelector('output').textContent = `PASS: ${compact}px → ${wide}px → ${restored}px`;
+  </script>
+</html>

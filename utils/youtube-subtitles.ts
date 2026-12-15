@@ -38,6 +38,7 @@ export function startSubtitles(signal: AbortSignal) {
     stale.remove();
   let settings: PageSettings | undefined;
   let enabled = false;
+  let playback: { player: HTMLElement; video: HTMLVideoElement } | undefined;
   let generation = 0;
   let overlay: ReturnType<typeof mountSubtitleOverlay> | undefined;
   let scheduler: ReturnType<typeof scheduleSubtitles> | undefined;
@@ -54,6 +55,7 @@ export function startSubtitles(signal: AbortSignal) {
   function stop() {
     generation++;
     enabled = false;
+    playback = undefined;
     scheduler?.stop();
     scheduler = undefined;
     overlay?.stop();
@@ -81,20 +83,21 @@ export function startSubtitles(signal: AbortSignal) {
     'click',
     async (event) => {
       event.stopPropagation();
+      if (!event.isTrusted || !navigator.userActivation.isActive) return;
       if (enabled) return stop();
       const version = ++generation;
       if (!settings) await ready;
       if (version !== generation || !settings) return;
       if (!settings.hasApiKey) return requestOpenOptionsPage().catch(() => {});
+      const player = watchPlayer();
+      const video = player && media(player);
+      if (!player?.contains(button) || !video) return;
+      playback = { player, video };
       enabled = true;
       update();
       const result = await bridge.requestEnglishCaptions();
       if (version !== generation) return;
-      const player = button.closest<HTMLElement>('.html5-video-player');
-      const video =
-        player?.querySelector<HTMLVideoElement>('video.html5-main-video') ??
-        player?.querySelector('video');
-      if (!player || !video || !result.cues?.length || result.videoId !== videoId()) return stop();
+      if (!result.cues?.length || result.videoId !== videoId()) return stop();
       overlay = mountSubtitleOverlay(player, video, result.cues, settings.displayMode);
       const title = document.title.replace(/\s*-\s*YouTube\s*$/i, '').trim();
       scheduler = scheduleSubtitles(
@@ -107,12 +110,27 @@ export function startSubtitles(signal: AbortSignal) {
     },
     { signal },
   );
+  function watchPlayer() {
+    return document.getElementById('movie_player');
+  }
+  function media(player: HTMLElement) {
+    return (
+      player.querySelector<HTMLVideoElement>('video.html5-main-video') ??
+      player.querySelector('video')
+    );
+  }
   function mount() {
+    const player = watchPlayer();
+    if (playback && (player !== playback.player || media(player) !== playback.video)) {
+      stop();
+      for (const stale of player?.querySelectorAll('[data-bw-subtitles]') ?? []) stale.remove();
+    }
     if (!videoId()) return button.remove();
-    if (button.isConnected && button.previousElementSibling?.matches('.ytp-subtitles-button'))
-      return;
-    const controls = document.querySelector('.html5-video-player .ytp-right-controls');
-    if (!controls) return;
+    const controls = player?.querySelector('.ytp-right-controls');
+    if (!controls) return button.remove();
+    for (const copy of controls.querySelectorAll('[data-bw-subtitle-button]')) {
+      if (copy !== button) copy.remove();
+    }
     const cc = controls.querySelector('.ytp-subtitles-button');
     if (cc) {
       if (cc.nextElementSibling !== button) cc.after(button);

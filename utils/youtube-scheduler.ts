@@ -2,7 +2,7 @@ import type { TranslateRequest, TranslateResponse } from './translation-service'
 import type { CaptionCue } from './youtube-captions';
 
 export function scheduleSubtitles(
-  video: HTMLVideoElement,
+  video: EventTarget & { readonly currentTime: number },
   cues: CaptionCue[],
   title: string,
   translate: (request: TranslateRequest) => Promise<TranslateResponse>,
@@ -18,9 +18,12 @@ export function scheduleSubtitles(
     const first = cues.findIndex((cue) => cue.endMs > now);
     if (first < 0) return;
     const indices: number[] = [];
-    for (let i = first; i < Math.min(first + 40, cues.length) && indices.length < 20; i++) {
+    let remaining = 40;
+    for (let i = first; i < cues.length && remaining && indices.length < 20; i++) {
       if (cueAt(i).startMs > now + 180000) break;
-      if (cueAt(i).endMs > now && !submitted.has(i)) indices.push(i);
+      if (cueAt(i).endMs <= now) continue;
+      remaining--;
+      if (!submitted.has(i)) indices.push(i);
     }
     if (!indices.length) return;
     active = indices;
@@ -46,7 +49,12 @@ export function scheduleSubtitles(
   }
   function seek() {
     const now = video.currentTime * 1000;
-    if (active?.some((i) => cueAt(i).startMs <= now && now < cueAt(i).endMs)) return;
+    if (active) {
+      const first = cues.findIndex(
+        (cue, i) => cue.endMs > now && (!submitted.has(i) || active?.includes(i)),
+      );
+      if (active.includes(first)) return;
+    }
     active = undefined;
     void pump();
   }
