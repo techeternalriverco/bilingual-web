@@ -1,4 +1,4 @@
-Status: in_progress
+Status: completed
 # 01: Select English caption track by strict priority
 
 **What to build:** A pure, stateless English caption track selector that inspects a list of YouTube caption track descriptors and returns either the highest-priority English track (manual English first, auto-generated English second) or an explicit unavailable result when no English caption track exists.
