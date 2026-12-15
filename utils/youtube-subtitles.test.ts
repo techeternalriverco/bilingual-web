@@ -8,6 +8,7 @@ import { createFloatingButton } from './floating-button';
 import { chromeLanguageDetector } from './language-check';
 import { messages } from './messages';
 import {
+  listenForPageMessages,
   requestOpenOptionsPage,
   requestPageSettings,
   requestTranslation,
@@ -39,16 +40,6 @@ function calls(): TranslateRequest[] {
     return message.type === 'translateBatch' ? [message.request] : [];
   });
 }
-function activate() {
-  const target = button();
-  const label = document.createElement('label');
-  target.id = 'subtitle-toggle';
-  label.htmlFor = target.id;
-  document.body.append(label);
-  label.click();
-  label.remove();
-}
-
 const options = vi.fn();
 const captions = vi.fn();
 const button = () =>
@@ -135,12 +126,9 @@ it('inserts one manual toggle next to late CC and survives controls replacement'
   expect(button()).toBeNull();
 });
 
-it('translates only on click even on a never site and restores CC on OFF', async () => {
-  content.main(ctx);
-  const hostClick = vi.fn();
-  button().parentElement!.addEventListener('click', hostClick);
-  activate();
-  expect(hostClick).not.toHaveBeenCalled();
+it('translates on manual toggle even on a never site and restores CC on OFF', async () => {
+  const { toggle: activate } = startSubtitles(ctx.signal)!;
+  void activate();
   await vi.waitFor(() => expect(overlay()?.textContent).toBe('Hello你好'));
   expect(captions).toHaveBeenCalledOnce();
   expect(calls()).toMatchObject([{ kind: 'subtitle', title: 'Film' }]);
@@ -161,7 +149,7 @@ async function push(changes: Partial<PageSettings>) {
 }
 it('waits for settings, gates missing keys, and follows live mode, language, model and key removal', async () => {
   await push({ hasApiKey: false });
-  content.main(ctx);
+  const { toggle: activate } = startSubtitles(ctx.signal)!;
   activate();
   await vi.waitFor(() => expect(options).toHaveBeenCalledOnce());
   expect(button().title).toBe('Set your OpenRouter API key to start translating.');
@@ -182,7 +170,7 @@ it('waits for settings, gates missing keys, and follows live mode, language, mod
 });
 
 it('resets active and pending sessions on navigation, leaving watch and invalidation', async () => {
-  content.main(ctx);
+  const { toggle: activate } = startSubtitles(ctx.signal)!;
   activate();
   await vi.waitFor(() => expect(overlay()).toBeTruthy());
   location.search = '?v=B';
@@ -219,7 +207,7 @@ it('resets active and pending sessions on navigation, leaving watch and invalida
 
 it('stays off when settings are unavailable', async () => {
   vi.spyOn(browser.storage.local, 'get').mockRejectedValue(new Error('unavailable'));
-  content.main(ctx);
+  const { toggle: activate } = startSubtitles(ctx.signal)!;
   activate();
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(button().title).toBe('Turn on bilingual subtitles');
@@ -229,7 +217,7 @@ it('stays off when settings are unavailable', async () => {
 
 it('does not auto-enable on always, rolls back empty and unavailable captures, and ignores a late OFF result', async () => {
   await push({ siteRules: { 'www.youtube.com': 'always' } });
-  content.main(ctx);
+  const { toggle: activate } = startSubtitles(ctx.signal)!;
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(captions).not.toHaveBeenCalled();
   vi.spyOn(
@@ -250,7 +238,7 @@ it('does not auto-enable on always, rolls back empty and unavailable captures, a
 });
 
 it('keeps the player UI out of page collection, hover and translation-only restore', async () => {
-  content.main(ctx);
+  const { toggle: activate } = startSubtitles(ctx.signal)!;
   activate();
   await vi.waitFor(() => expect(overlay()).toBeTruthy());
   const toggle = button();
@@ -293,7 +281,6 @@ it.each(['popup and Alt+A channel', 'floating button'])(
   async (source) => {
     function mountWithFloatingButton() {
       const signal = ctx.signal;
-      startSubtitles(signal);
       const deps = {
         document,
         signal,
@@ -306,6 +293,7 @@ it.each(['popup and Alt+A channel', 'floating button'])(
         detector: chromeLanguageDetector,
         translate: requestTranslation,
       });
+      listenForPageMessages(translator, signal);
       return createFloatingButton({
         ...deps,
         translator,
@@ -319,15 +307,15 @@ it.each(['popup and Alt+A channel', 'floating button'])(
       languages: [{ language: 'en', percentage: 100 }],
     }));
     document.body.insertAdjacentHTML('afterbegin', '<p>Only page text.</p>');
-    const floating = source === 'floating button' ? mountWithFloatingButton() : undefined;
-    if (!floating) content.main(ctx);
+    const { toggle: activate } = startSubtitles(ctx.signal)!;
+    const floating = mountWithFloatingButton();
     const toggle = button();
     activate();
     await vi.waitFor(() => expect(overlay()?.textContent).toBe('Hello你好'));
     const box = overlay();
     toggle.insertAdjacentHTML('beforeend', '<span>Not page text.</span>');
     async function togglePage() {
-      if (floating) floating.click();
+      if (source === 'floating button') floating.click();
       else await browser.runtime.sendMessage({ type: 'togglePage' });
     }
     await togglePage();
@@ -364,7 +352,7 @@ it('waits for the watch player rather than attaching to an earlier preview', asy
   const player = document.getElementById('movie_player')!;
   player.remove();
   document.body.innerHTML = `<div class="html5-video-player"><video></video>${controls}</div>`;
-  content.main(ctx);
+  const { toggle: activate } = startSubtitles(ctx.signal)!;
   expect(button()).toBeNull();
   document.body.append(player);
   await vi.waitFor(() => expect(player).toContainElement(button()));
@@ -373,7 +361,7 @@ it('waits for the watch player rather than attaching to an earlier preview', asy
 });
 
 it('replaces cloned buttons with exactly one working control and cleans up', async () => {
-  content.main(ctx);
+  const { toggle: activate } = startSubtitles(ctx.signal)!;
   const strip = document.querySelector('.ytp-right-controls')!;
   strip.replaceWith(strip.cloneNode(true));
   await Promise.resolve();
@@ -387,7 +375,7 @@ it('replaces cloned buttons with exactly one working control and cleans up', asy
 it.each(['video', '#movie_player'])(
   'restores native CC and discards detached playback after replacing %s',
   async (selector) => {
-    content.main(ctx);
+    const { toggle: activate } = startSubtitles(ctx.signal)!;
     activate();
     await vi.waitFor(() => expect(overlay()?.textContent).toBe('Hello你好'));
     const old = document.querySelector(selector)!;
@@ -401,3 +389,51 @@ it.each(['video', '#movie_player'])(
     ).toBe('visible');
   },
 );
+
+it('removes a delayed stale overlay after the original player disappeared', async () => {
+  const { toggle: activate } = startSubtitles(ctx.signal)!;
+  activate();
+  await vi.waitFor(() => expect(overlay()).toBeTruthy());
+  const player = document.getElementById('movie_player')!;
+  const clone = player.cloneNode(true);
+  player.remove();
+  await Promise.resolve();
+  document.body.append(clone);
+  await Promise.resolve();
+  expect(document.querySelector('[data-bw-subtitles]')).toBeNull();
+  expect(button()).toHaveAttribute('aria-pressed', 'false');
+  expect(
+    getComputedStyle(document.querySelector('.ytp-caption-window-container')!).visibility,
+  ).toBe('visible');
+});
+
+it('stops the session if the player removes its overlay alone', async () => {
+  const { toggle: activate } = startSubtitles(ctx.signal)!;
+  activate();
+  await vi.waitFor(() => expect(overlay()).toBeTruthy());
+  document.querySelector('[data-bw-subtitles]')!.remove();
+  await Promise.resolve();
+  expect(button()).toHaveAttribute('aria-pressed', 'false');
+  await push({ model: 'different' });
+  expect(calls()).toHaveLength(1);
+});
+
+it('keeps only the live button while two control strips overlap', async () => {
+  content.main(ctx);
+  const strip = document.querySelector('.ytp-right-controls')!;
+  strip.after(strip.cloneNode(true));
+  await Promise.resolve();
+  expect(document.querySelectorAll('[data-bw-subtitle-button]')).toHaveLength(1);
+  ctx.notifyInvalidated();
+  expect(button()).toBeNull();
+});
+
+it('cleans cloned controls and captions even when invalidated before the observer runs', async () => {
+  const { toggle } = startSubtitles(ctx.signal)!;
+  await toggle();
+  const player = document.getElementById('movie_player')!;
+  player.replaceWith(player.cloneNode(true));
+  ctx.notifyInvalidated();
+  expect(button()).toBeNull();
+  expect(document.querySelector('[data-bw-subtitles]')).toBeNull();
+});

@@ -45,6 +45,7 @@ export function mountSubtitleOverlay(
   video.addEventListener('seeked', render);
   render();
   return {
+    host,
     setMode(next: DisplayMode) {
       mode = next;
       render();

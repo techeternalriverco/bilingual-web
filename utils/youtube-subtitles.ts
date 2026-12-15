@@ -1,4 +1,3 @@
-import { messages } from './messages';
 import {
   requestOpenOptionsPage,
   requestPageSettings,
@@ -10,6 +9,7 @@ import { createCaptionController } from './youtube-controller';
 import { videoId } from './youtube-navigation';
 import { mountSubtitleOverlay } from './youtube-overlay';
 import { scheduleSubtitles } from './youtube-scheduler';
+import { createSubtitleButton } from './youtube-subtitle-button';
 
 export function startSubtitles(signal: AbortSignal) {
   if (signal.aborted) return;
@@ -18,40 +18,19 @@ export function startSubtitles(signal: AbortSignal) {
     stop();
     mount();
   });
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.dataset.bwSubtitleButton = '';
-  button.className = 'ytp-button';
-  button.setAttribute('aria-label', messages.subtitleLabel);
-  button.setAttribute('aria-pressed', 'false');
-  button.title = messages.subtitleOn;
-  const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  icon.setAttribute('viewBox', '0 0 36 36');
-  icon.setAttribute('aria-hidden', 'true');
-  const lines = document.createElementNS(icon.namespaceURI, 'path');
-  lines.setAttribute('fill', 'currentColor');
-  lines.setAttribute('d', 'M6 9h24v18H6z M8 11v14h20V11z M11 15h14v2H11z M13 20h10v2H13z');
-  lines.setAttribute('fill-rule', 'evenodd');
-  icon.append(lines);
-  button.append(icon);
-  for (const stale of document.querySelectorAll('[data-bw-subtitle-button],[data-bw-subtitles]'))
-    stale.remove();
+  const { button, update } = createSubtitleButton(signal, toggle);
   let settings: PageSettings | undefined;
   let enabled = false;
   let playback: { player: HTMLElement; video: HTMLVideoElement } | undefined;
   let generation = 0;
   let overlay: ReturnType<typeof mountSubtitleOverlay> | undefined;
   let scheduler: ReturnType<typeof scheduleSubtitles> | undefined;
-  function update() {
-    button.setAttribute('aria-pressed', String(enabled));
-    button.title =
-      settings?.hasApiKey === false
-        ? messages.noApiKeyPrompt
-        : enabled
-          ? messages.subtitleOff
-          : messages.subtitleOn;
-    button.style.boxShadow = enabled ? 'inset 0 -3px #f33' : '';
+  function removeCopies(root: ParentNode) {
+    for (const node of root.querySelectorAll('[data-bw-subtitle-button],[data-bw-subtitles]')) {
+      if (node !== button && node !== overlay?.host) node.remove();
+    }
   }
+  removeCopies(document);
   function stop() {
     generation++;
     enabled = false;
@@ -60,12 +39,12 @@ export function startSubtitles(signal: AbortSignal) {
     scheduler = undefined;
     overlay?.stop();
     overlay = undefined;
-    update();
+    update(enabled, settings?.hasApiKey);
   }
   function apply(next: PageSettings) {
     const previous = settings;
     settings = next;
-    update();
+    update(enabled, next.hasApiKey);
     if (!enabled) return;
     if (!next.hasApiKey) return stop();
     overlay?.setMode(next.displayMode);
@@ -79,37 +58,32 @@ export function startSubtitles(signal: AbortSignal) {
     },
     () => {},
   );
-  button.addEventListener(
-    'click',
-    async (event) => {
-      event.stopPropagation();
-      if (!event.isTrusted || !navigator.userActivation.isActive) return;
-      if (enabled) return stop();
-      const version = ++generation;
-      if (!settings) await ready;
-      if (version !== generation || !settings) return;
-      if (!settings.hasApiKey) return requestOpenOptionsPage().catch(() => {});
-      const player = watchPlayer();
-      const video = player && media(player);
-      if (!player?.contains(button) || !video) return;
-      playback = { player, video };
-      enabled = true;
-      update();
-      const result = await bridge.requestEnglishCaptions();
-      if (version !== generation) return;
-      if (!result.cues?.length || result.videoId !== videoId()) return stop();
-      overlay = mountSubtitleOverlay(player, video, result.cues, settings.displayMode);
-      const title = document.title.replace(/\s*-\s*YouTube\s*$/i, '').trim();
-      scheduler = scheduleSubtitles(
-        video,
-        result.cues,
-        title,
-        requestTranslation,
-        overlay.setTranslations,
-      );
-    },
-    { signal },
-  );
+  async function toggle() {
+    if (signal.aborted) return;
+    if (enabled) return stop();
+    const version = ++generation;
+    if (!settings) await ready;
+    if (version !== generation || !settings) return;
+    if (!settings.hasApiKey) return requestOpenOptionsPage().catch(() => {});
+    const player = watchPlayer();
+    const video = player && media(player);
+    if (!player?.contains(button) || !video) return;
+    playback = { player, video };
+    enabled = true;
+    update(enabled, settings.hasApiKey);
+    const result = await bridge.requestEnglishCaptions();
+    if (version !== generation) return;
+    if (!result.cues?.length || result.videoId !== videoId()) return stop();
+    overlay = mountSubtitleOverlay(player, video, result.cues, settings.displayMode);
+    const title = document.title.replace(/\s*-\s*YouTube\s*$/i, '').trim();
+    scheduler = scheduleSubtitles(
+      video,
+      result.cues,
+      title,
+      requestTranslation,
+      overlay.setTranslations,
+    );
+  }
   function watchPlayer() {
     return document.getElementById('movie_player');
   }
@@ -121,16 +95,18 @@ export function startSubtitles(signal: AbortSignal) {
   }
   function mount() {
     const player = watchPlayer();
-    if (playback && (player !== playback.player || media(player) !== playback.video)) {
+    if (
+      playback &&
+      (player !== playback.player ||
+        media(player) !== playback.video ||
+        (overlay && overlay.host.parentElement !== player))
+    ) {
       stop();
-      for (const stale of player?.querySelectorAll('[data-bw-subtitles]') ?? []) stale.remove();
     }
+    if (player) removeCopies(player);
     if (!videoId()) return button.remove();
     const controls = player?.querySelector('.ytp-right-controls');
     if (!controls) return button.remove();
-    for (const copy of controls.querySelectorAll('[data-bw-subtitle-button]')) {
-      if (copy !== button) copy.remove();
-    }
     const cc = controls.querySelector('.ytp-subtitles-button');
     if (cc) {
       if (cc.nextElementSibling !== button) cc.after(button);
@@ -146,7 +122,9 @@ export function startSubtitles(signal: AbortSignal) {
       observer.disconnect();
       stop();
       button.remove();
+      removeCopies(document);
     },
     { once: true },
   );
+  return { toggle };
 }

@@ -24,7 +24,6 @@ function setup() {
 
 it('shows safe English above translations and follows playback and mode immediately', () => {
   const { overlay, video, box, host } = setup();
-  expect(host.style.pointerEvents).toBe('none');
   expect(box.textContent).toBe('<b>Hello</b>');
   overlay.setMode('translationOnly');
   expect(box.textContent).toBe('<b>Hello</b>');

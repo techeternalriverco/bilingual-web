@@ -1,31 +1,67 @@
 <!doctype html>
 <html lang="en">
   <meta charset="utf-8">
-  <title>Subtitle overlay component layout test</title>
-  <div class="html5-video-player" style="position:relative;height:300px"><video></video></div>
-  <output>Running</output>
+  <title>Subtitle control and overlay component test</title>
+  <style>
+    .html5-video-player { position: relative; height: 300px; width: 400px; }
+    video { width: 100%; height: 100%; }
+    button { width: 48px; }
+  </style>
+  <div class="html5-video-player"><video></video></div>
+  <div class="ytp-right-controls"></div>
+  <output>Loading components</output>
   <script type="module">
+    import { createSubtitleButton } from '../youtube-subtitle-button.ts';
     import { mountSubtitleOverlay } from '../youtube-overlay.ts';
 
     const player = document.querySelector('.html5-video-player');
     const video = player.querySelector('video');
-    const overlay = mountSubtitleOverlay(
-      player,
-      video,
-      [{ startMs: 0, endMs: 5000, text: 'English' }],
-      'bilingual',
-    );
-    const line = player.querySelector('[data-bw-subtitles]').shadowRoot.querySelector('div > div');
-    function measure(width) {
-      player.style.width = width + 'px';
-      if (!line.getBoundingClientRect().height) throw new Error('Missing visible cue');
-      return parseFloat(getComputedStyle(line).fontSize);
-    }
-    const compact = measure(400);
-    const wide = measure(1200);
-    const restored = measure(400);
-    overlay.stop();
-    if (!(wide > compact && restored === compact)) throw new Error('Cue did not follow player width');
-    document.querySelector('output').textContent = `PASS: ${compact}px → ${wide}px → ${restored}px`;
+    const controls = document.querySelector('.ytp-right-controls');
+    const output = document.querySelector('output');
+    let overlay;
+    let bubbled = false;
+    let sizes;
+    controls.addEventListener('click', () => { bubbled = true; });
+
+    const control = createSubtitleButton(new AbortController().signal, () => {
+      if (overlay) {
+        overlay.stop();
+        overlay = undefined;
+        control.update(false, true);
+        if (bubbled || !sizes || control.button.getAttribute('aria-pressed') !== 'false') {
+          throw new Error('Invalid toggle or unexpected player click');
+        }
+        output.textContent = 'PASS: trusted activation, click isolation, video hit test, ' + sizes;
+        return;
+      }
+      overlay = mountSubtitleOverlay(
+        player,
+        video,
+        [{ startMs: 0, endMs: 5000, text: 'English' }],
+        'bilingual',
+      );
+      control.update(true, true);
+      const line = overlay.host.shadowRoot.querySelector('div > div');
+      function measure(width) {
+        player.style.width = width + 'px';
+        if (!line.getBoundingClientRect().height) throw new Error('Missing visible cue');
+        return parseFloat(getComputedStyle(line).fontSize);
+      }
+      const compact = measure(400);
+      const wide = measure(1200);
+      const restored = measure(400);
+      if (!(wide > compact && restored === compact)) throw new Error('Cue did not follow player width');
+      const rect = line.getBoundingClientRect();
+      if (document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) !== video) {
+        throw new Error('Visible cue blocked video input');
+      }
+      if (control.button.getAttribute('aria-pressed') !== 'true') throw new Error('Toggle stayed off');
+      sizes = `${compact}px → ${wide}px → ${restored}px`;
+      output.textContent = 'Press Enter on the toggle to turn subtitles off';
+    });
+    controls.append(control.button);
+    control.button.click();
+    if (overlay || bubbled) throw new Error('Scripted click bypassed the control');
+    output.textContent = 'Click Bilingual subtitles to start';
   </script>
 </html>

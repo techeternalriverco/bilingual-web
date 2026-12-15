@@ -107,3 +107,32 @@ it('keeps follow-on work local when seeking just before the first pending cue', 
   await Promise.resolve();
   expect(requests).toHaveLength(2);
 });
+
+it('waits for a revisited pending window before submitting its second batch', async () => {
+  const { requests, batches, move } = setup();
+  move(70, 'seeked');
+  move(0, 'seeked');
+  expect(requests).toHaveLength(2);
+  batches[1]!.resolve({});
+  await Promise.resolve();
+  expect(requests).toHaveLength(2);
+  batches[0]!.resolve({});
+  await Promise.resolve();
+  expect(requests[2]!.paragraphs[0]!.id).toBe('20');
+});
+
+it('prioritizes fresh active speech even when an old overlapping cue is pending', () => {
+  const { requests, move } = setup(1, 0, 0, 120);
+  move(55, 'seeked');
+  expect(requests[1]?.paragraphs[0]?.id).toBe('55');
+  move(55, 'seeked');
+  expect(requests).toHaveLength(2);
+});
+
+it('keeps a revisited batch at the head even if timeupdate precedes seeked after an empty window', () => {
+  const { requests, move } = setup();
+  move(120, 'seeked');
+  move(0);
+  move(0, 'seeked');
+  expect(requests).toHaveLength(1);
+});

@@ -10,25 +10,30 @@ export function scheduleSubtitles(
 ) {
   const cueAt = (i: number) => cues[i] as CaptionCue;
   const submitted = new Set<number>();
-  let active: number[] | undefined;
+  const pending = new Set<number>();
   let translations: TranslateResponse = {};
   async function pump() {
-    if (active) return;
     const now = video.currentTime * 1000;
     const first = cues.findIndex((cue) => cue.endMs > now);
     if (first < 0) return;
     const indices: number[] = [];
     let remaining = 40;
+    let waiting = false;
     for (let i = first; i < cues.length && remaining && indices.length < 20; i++) {
       if (cueAt(i).startMs > now + 180000) break;
       if (cueAt(i).endMs <= now) continue;
       remaining--;
-      if (!submitted.has(i)) indices.push(i);
+      if (!indices.length && pending.has(i)) waiting = true;
+      if (submitted.has(i)) continue;
+      if (!indices.length && waiting && cueAt(i).startMs > now) return;
+      indices.push(i);
     }
     if (!indices.length) return;
-    active = indices;
     const generation = translations;
-    for (const i of indices) submitted.add(i);
+    for (const i of indices) {
+      submitted.add(i);
+      pending.add(i);
+    }
     const context = cues
       .slice(0, indices[0])
       .map((c) => c.text)
@@ -43,37 +48,26 @@ export function scheduleSubtitles(
       });
       if (generation === translations) render(Object.assign(translations, result));
     } catch {}
-    if (active !== indices) return;
-    active = undefined;
-    void pump();
-  }
-  function seek() {
-    const now = video.currentTime * 1000;
-    if (active) {
-      const first = cues.findIndex(
-        (cue, i) => cue.endMs > now && (!submitted.has(i) || active?.includes(i)),
-      );
-      if (active.includes(first)) return;
-    }
-    active = undefined;
+    if (generation !== translations) return;
+    for (const i of indices) pending.delete(i);
     void pump();
   }
   video.addEventListener('timeupdate', pump);
-  video.addEventListener('seeked', seek);
+  video.addEventListener('seeked', pump);
   void pump();
   return {
     reset() {
       translations = {};
       render(translations);
       submitted.clear();
-      active = undefined;
+      pending.clear();
       void pump();
     },
     stop() {
       translations = {};
-      active = undefined;
+      pending.clear();
       video.removeEventListener('timeupdate', pump);
-      video.removeEventListener('seeked', seek);
+      video.removeEventListener('seeked', pump);
     },
   };
 }
