@@ -1,7 +1,7 @@
 import { forceCloseDatabase, IDBFactory } from 'fake-indexeddb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS, type Settings } from './settings';
-import { createIndexedDbTranslationCache } from './translation-cache';
+import { createIndexedDbTranslationCache, translationCacheKey } from './translation-cache';
 import { createTranslationService } from './translation-service';
 import { scheduleSubtitles } from './youtube-scheduler';
 
@@ -71,11 +71,205 @@ describe('translation service', () => {
     expect(system?.content).not.toMatch(
       /Preceding|<\/?aN>|<eN\/>|@mention|#hashtag|\$cashtag|URL|line breaks|blank lines/,
     );
-    expect(system?.content).toMatch(/JSON array of strings.*same order.*exactly as many/);
+    expect(system?.content).toContain(
+      'Reply with only a JSON array of numbered objects [{"n": number, "text": string}]',
+    );
+    expect(system?.content).toContain('only the input numbers');
+    expect(system?.content).toContain('do not translate, number or return it');
     expect(JSON.parse(user!.content)).toEqual([
       { n: 1, text: 'Hello world.' },
       { n: 2, text: 'Borrowing rules.' },
     ]);
+  });
+
+  it('aligns numbered subtitles inside fenced prose by the first valid input number', async () => {
+    const payload = JSON.stringify([
+      { n: 3, text: 'context' },
+      { n: 2, text: '  ' },
+      { n: 2, text: 'Say "]" [now]' },
+      { n: 1, text: 'hello' },
+      { n: 1, text: 'duplicate' },
+    ]);
+    stubFetch(`Here [note]:\n\`\`\`json\n${payload}\n\`\`\`\nDone [ok]`);
+    expect(await service().translate(subtitle)).toEqual({ a: 'hello', b: 'Say "]" [now]' });
+  });
+
+  it('merges hits with valid fresh subtitles and requests only the uncached omissions next time', async () => {
+    stubFetch('["hit"]');
+    await service().translate({ ...subtitle, paragraphs: [request.paragraphs[0]!] });
+    const batch = {
+      ...subtitle,
+      paragraphs: [...request.paragraphs, { id: 'c', text: 'third' }, { id: 'd', text: 'fourth' }],
+    };
+    stubFetch(
+      '[null,{"n":1,"text":3},{"n":"1","text":"wrong"},{"n":1.5,"text":"wrong"},{"n":2,"text":"valid"}]',
+    );
+    expect(await service().translate(batch)).toStrictEqual({ a: 'hit', c: 'valid' });
+    const next = stubFetch('["second","last"]');
+    expect(await service().translate(batch)).toEqual({
+      a: 'hit',
+      b: 'second',
+      c: 'valid',
+      d: 'last',
+    });
+    expect(JSON.parse(sentBody(next).messages[1]!.content)).toEqual([
+      { n: 1, text: 'Borrowing rules.' },
+      { n: 2, text: 'fourth' },
+    ]);
+  });
+
+  it('omits blank positional subtitle translations from prose-wrapped replies', async () => {
+    stubFetch('Translations: [" ","two"] done');
+    expect(await service().translate(subtitle)).toStrictEqual({ b: 'two' });
+    stubFetch('["one"]');
+    expect(await service().translate(subtitle)).toEqual({ a: 'one', b: 'two' });
+  });
+
+  it.each([
+    '[" ",""]',
+    '[]',
+    '{"translations":["one","two"]}',
+    '{"input":["One","Two"],"translations":',
+    '[{"n":0,"text":"extra"},{"n":3,"text":"extra"}]',
+    '[{"n":1,"text":false},{"n":2,"text":" "}]',
+  ])('rejects unusable subtitle output %s without caching', async (content) => {
+    stubFetch(content);
+    await expect(service().translate(subtitle)).rejects.toMatchObject({
+      failure: { type: 'badResponse' },
+    });
+    stubFetch('["fresh","both"]');
+    expect(await service().translate(subtitle)).toEqual({ a: 'fresh', b: 'both' });
+  });
+
+  it('skips numeric annotations before the subtitle payload', async () => {
+    stubFetch('Translation for cue [1]: [{"n":1,"text":"Bonjour"}]');
+    expect(await service().translate(subtitle)).toStrictEqual({ a: 'Bonjour' });
+  });
+
+  it('prefers a fenced subtitle answer over quoted source strings in the introduction', async () => {
+    const fetchMock = stubFetch(
+      'For ["One","Two"] the translations are:\n```json\n[{"n":1,"text":"一"},{"n":2,"text":"二"}]\n```',
+    );
+    expect(await service().translate(subtitle)).toEqual({ a: '一', b: '二' });
+    expect(await service().translate(subtitle)).toEqual({ a: '一', b: '二' });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('recovers after unmatched prose brackets but skips nested arrays in JSON objects', async () => {
+    stubFetch(
+      'I preserved the literal [ character:\n{"example":["a","b"]}\n[{"n":1,"text":"一 ["}]',
+    );
+    expect(await service().translate(subtitle)).toStrictEqual({ a: '一 [' });
+  });
+
+  it('refreshes legacy blank subtitle hits alongside fresh cues and reuses their replacements', async () => {
+    const key = await translationCacheKey(
+      'Hello world.',
+      settings.model,
+      settings.targetLanguage,
+      'subtitle',
+    );
+    await createIndexedDbTranslationCache({ indexedDB }).setMany([[key, '  ']]);
+    const fetchMock = stubFetch('[{"n":1,"text":"hello"},{"n":2,"text":"rules"}]');
+    expect(await service().translate(subtitle)).toEqual({ a: 'hello', b: 'rules' });
+    expect(await service().translate(subtitle)).toEqual({ a: 'hello', b: 'rules' });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('prefers unfenced numbered translations over positional source strings', async () => {
+    const fetchMock = stubFetch(
+      'For ["One","Two"] the translations are: [{"n":1,"text":"一"},{"n":2,"text":"二"}]',
+    );
+    expect(await service().translate(subtitle)).toEqual({ a: '一', b: '二' });
+    expect(await service().translate(subtitle)).toEqual({ a: '一', b: '二' });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('keeps an inline subtitle array after a prose inch mark', async () => {
+    stubFetch('For the 12" screen: [{"n":1,"text":"十二吋螢幕"}]');
+    expect(
+      await service().translate({ ...subtitle, paragraphs: subtitle.paragraphs.slice(0, 1) }),
+    ).toEqual({ a: '十二吋螢幕' });
+  });
+
+  it('recovers inline subtitles after a quoted opening bracket in prose', async () => {
+    stubFetch('I preserved the literal "[" character: [{"n":1,"text":"一 ["}]');
+    expect(await service().translate(subtitle)).toStrictEqual({ a: '一 [' });
+  });
+
+  it('caches the numbered answer instead of an equally ranked source echo', async () => {
+    const single = { ...subtitle, paragraphs: subtitle.paragraphs.slice(0, 1) };
+    const fetchMock = stubFetch(
+      'Source: [{"n":1,"text":"Hello world."}]\nTranslation: [{"n":1,"text":"你好，世界。"}]',
+    );
+    expect(await service().translate(single)).toEqual({ a: '你好，世界。' });
+    expect(await service().translate(single)).toEqual({ a: '你好，世界。' });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('accepts unchanged numbered text when it is the only answer', async () => {
+    stubFetch('[{"n":1,"text":"Hello world."},{"n":2,"text":"Borrowing rules."}]');
+    expect(await service().translate(subtitle)).toEqual({
+      a: 'Hello world.',
+      b: 'Borrowing rules.',
+    });
+  });
+
+  it.each([
+    ['~~~json', '~~~'],
+    ['```json title="answer"', '```'],
+    ['~~~~ json title="answer" `extra`\n~~~\n```\n~~~~ info', '~~~~~'],
+    ['``` json', '```'],
+  ])(
+    'prefers positional subtitles inside a %s fence over surrounding examples',
+    async (open, close) => {
+      stubFetch(
+        [
+          'For ["One"] the translation is:',
+          open,
+          '["一"]',
+          close,
+          'Other: [{"n":1,"text":"example"}]',
+        ].join('\n'),
+      );
+      expect(
+        await service().translate({ ...subtitle, paragraphs: subtitle.paragraphs.slice(0, 1) }),
+      ).toEqual({ a: '一' });
+    },
+  );
+
+  it('keeps a subtitle payload on the same line as its Markdown delimiters', async () => {
+    stubFetch('```json [{"n":1,"text":"一"}]```');
+    expect(await service().translate(subtitle)).toStrictEqual({ a: '一' });
+  });
+
+  it('finds a standalone numbered answer after an invalid prose array prefix', async () => {
+    stubFetch('Translated cue with literal [:\n[{"n":1,"text":"左方括號"}]');
+    expect(await service().translate(subtitle)).toStrictEqual({ a: '左方括號' });
+  });
+
+  it('keeps positional omissions after a quoted prose bracket on the same line', async () => {
+    stubFetch('I kept "[" as requested: ["","右方括號"]');
+    expect(await service().translate(subtitle)).toStrictEqual({ b: '右方括號' });
+  });
+
+  it('prefers a complete translation over a partial numbered source echo', async () => {
+    const fetchMock = stubFetch(
+      'Source for the first cue: [{"n":1,"text":"Hello world."}]\nTranslation: [{"n":1,"text":"你好，世界。"},{"n":2,"text":"借用規則。"}]',
+    );
+    expect(await service().translate(subtitle)).toEqual({ a: '你好，世界。', b: '借用規則。' });
+    expect(await service().translate(subtitle)).toEqual({ a: '你好，世界。', b: '借用規則。' });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('resumes after malformed prose objects without promoting their nested examples', async () => {
+    stubFetch('Example {"input":["source","example"],"note":...} Answer: ["一","二"]');
+    expect(await service().translate(subtitle)).toEqual({ a: '一', b: '二' });
+  });
+
+  it('does not open a Markdown block when a backtick occurs in backtick fence info', async () => {
+    stubFetch('["一","二"]\n```json title=`example`\n["wrong","example"]');
+    expect(await service().translate(subtitle)).toEqual({ a: '一', b: '二' });
   });
 
   it('calls OpenRouter chat completions with the saved key and model', async () => {

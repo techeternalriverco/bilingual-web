@@ -3,7 +3,7 @@ import { chatCompletion } from './openrouter-chat';
 import { hasApiKey, type Settings } from './settings';
 import { type TranslationCache, translationCacheKey } from './translation-cache';
 import { TranslationFailure } from './translation-failure';
-import { buildTranslationPrompt, parseTranslations } from './translation-prompt';
+import { buildTranslationPrompt, parseSubtitles, parseTranslations } from './translation-prompt';
 
 export interface SourceParagraph {
   id: string;
@@ -40,7 +40,9 @@ export function createTranslationService(deps: {
           translationCacheKey(p.text, settings.model, settings.targetLanguage, request.kind),
         ),
       );
-      const cached = await deps.cache.getMany(keys).catch(() => keys.map(() => undefined));
+      const hits = await deps.cache.getMany(keys).catch(() => keys.map(() => undefined));
+      const cached =
+        request.kind === 'subtitle' ? hits.map((text) => (text?.trim() ? text : undefined)) : hits;
       const misses = request.paragraphs.flatMap((p, i) =>
         cached[i] === undefined ? [{ index: i, text: p.text }] : [],
       );
@@ -78,22 +80,34 @@ export function createTranslationService(deps: {
           });
         });
         if (typeof content !== 'string') return content;
-        const translations = parseOrFail(content, texts.length);
-        misses.forEach((m, j) => {
-          result[m.index] = translations[j];
+        const translations = parseOrFail(content, texts, request.kind);
+        const entries: [string, string][] = [];
+        misses.forEach(({ index }, j) => {
+          const translation = translations[j];
+          const key = keys[index];
+          if (translation === undefined || key === undefined) return;
+          result[index] = translation;
+          entries.push([key, translation]);
         });
-        await deps.cache
-          .setMany(misses.map((m, j) => [keys[m.index] as string, translations[j] as string]))
-          .catch(() => {});
+        await deps.cache.setMany(entries).catch(() => {});
       }
-      return Object.fromEntries(request.paragraphs.map((p, i) => [p.id, result[i] as string]));
+      return Object.fromEntries(
+        request.paragraphs.flatMap(({ id }, i) =>
+          result[i] === undefined ? [] : [[id, result[i]]],
+        ),
+      );
     },
   };
 }
 
-function parseOrFail(content: string, expectedLength: number): string[] {
+function parseOrFail(
+  content: string,
+  texts: string[],
+  kind: TranslateRequest['kind'],
+): (string | undefined)[] {
   try {
-    return parseTranslations(content, expectedLength);
+    if (kind === 'subtitle') return parseSubtitles(content, texts);
+    return parseTranslations(content, texts.length);
   } catch {
     throw new TranslationFailure({ type: 'badResponse' });
   }
