@@ -217,6 +217,8 @@ describe('translation service', () => {
 
   it.each([
     ['~~~json', '~~~'],
+    ['```json title="answer"', '```'],
+    ['~~~~ json title="answer" `extra`\n~~~\n```\n~~~~ info', '~~~~~'],
     ['``` json', '```'],
   ])(
     'prefers positional subtitles inside a %s fence over surrounding examples',
@@ -239,6 +241,35 @@ describe('translation service', () => {
   it('keeps a subtitle payload on the same line as its Markdown delimiters', async () => {
     stubFetch('```json [{"n":1,"text":"一"}]```');
     expect(await service().translate(subtitle)).toStrictEqual({ a: '一' });
+  });
+
+  it('finds a standalone numbered answer after an invalid prose array prefix', async () => {
+    stubFetch('Translated cue with literal [:\n[{"n":1,"text":"左方括號"}]');
+    expect(await service().translate(subtitle)).toStrictEqual({ a: '左方括號' });
+  });
+
+  it('keeps positional omissions after a quoted prose bracket on the same line', async () => {
+    stubFetch('I kept "[" as requested: ["","右方括號"]');
+    expect(await service().translate(subtitle)).toStrictEqual({ b: '右方括號' });
+  });
+
+  it('prefers a complete translation over a partial numbered source echo', async () => {
+    const fetchMock = stubFetch(
+      'Source for the first cue: [{"n":1,"text":"Hello world."}]\nTranslation: [{"n":1,"text":"你好，世界。"},{"n":2,"text":"借用規則。"}]',
+    );
+    expect(await service().translate(subtitle)).toEqual({ a: '你好，世界。', b: '借用規則。' });
+    expect(await service().translate(subtitle)).toEqual({ a: '你好，世界。', b: '借用規則。' });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('resumes after malformed prose objects without promoting their nested examples', async () => {
+    stubFetch('Example {"input":["source","example"],"note":...} Answer: ["一","二"]');
+    expect(await service().translate(subtitle)).toEqual({ a: '一', b: '二' });
+  });
+
+  it('does not open a Markdown block when a backtick occurs in backtick fence info', async () => {
+    stubFetch('["一","二"]\n```json title=`example`\n["wrong","example"]');
+    expect(await service().translate(subtitle)).toEqual({ a: '一', b: '二' });
   });
 
   it('calls OpenRouter chat completions with the saved key and model', async () => {

@@ -64,9 +64,12 @@ export function buildTranslationPrompt(options: {
 function* subtitleArrays(content: string) {
   let fence = '';
   let offset = 0;
-  for (const match of content.matchAll(/^[ \t]*(`{3,}|~{3,})[ \t]*([\w+-]*)[ \t]*\r?$/gm)) {
+  for (const match of content.matchAll(/^ {0,3}(`{3,}|~{3,})([^\r\n]*)/gm)) {
     const marker = match[1] as string;
-    if (fence && (!marker.startsWith(fence) || match[2]?.trim())) continue;
+    const info = match[2] ?? '';
+    if (fence) {
+      if (!marker.startsWith(fence) || !/^[ \t]*$/.test(info)) continue;
+    } else if (marker.startsWith('`') && info.includes('`')) continue;
     yield* scanArrays(content.slice(offset, match.index), Boolean(fence));
     fence = fence ? '' : marker;
     offset = match.index + match[0].length;
@@ -74,43 +77,54 @@ function* subtitleArrays(content: string) {
   yield* scanArrays(content.slice(offset), Boolean(fence));
 }
 
+function scanJsonCandidate(content: string, start: number) {
+  const token =
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: JSON strings exclude unescaped U+0000 through U+001F.
+    /[ \t\r\n]*("(?:[^"\\\u0000-\u001f]|\\(?:["\\/bfnrt]|u[\da-fA-F]{4}))*"|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[Ee][+-]?\d+)?|true|false|null|[[\]{}:,])/y;
+  const stack: string[] = [];
+  let expect: 'value' | 'first' | 'key' | 'colon' | 'separator' = 'value';
+  let resume = start + 1;
+  token.lastIndex = start;
+  do {
+    const next = token.exec(content)?.[1];
+    if (!next) return { complete: false, end: resume };
+    const object = stack.at(-1) === '{';
+    if ((expect === 'first' || expect === 'separator') && next === (object ? '}' : ']')) {
+      stack.pop();
+      if (content[start] === '{') resume = token.lastIndex;
+      expect = 'separator';
+    } else if (expect === 'separator') {
+      if (next !== ',') return { complete: false, end: resume };
+      expect = object ? 'key' : 'value';
+    } else if (expect === 'key' || (expect === 'first' && object)) {
+      if (!next.startsWith('"')) return { complete: false, end: resume };
+      expect = 'colon';
+    } else if (expect === 'colon') {
+      if (next !== ':') return { complete: false, end: resume };
+      expect = 'value';
+    } else if (next === '[' || next === '{') {
+      stack.push(next);
+      expect = 'first';
+    } else {
+      if (':,]}'.includes(next)) return { complete: false, end: resume };
+      expect = 'separator';
+    }
+  } while (stack.length);
+  return { complete: true, end: token.lastIndex };
+}
+
 function* scanArrays(content: string, fenced: boolean) {
-  const scalar = /"(?:[^"\\\r\n]|\\.)*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null|[\s,:]+/y;
-  let depth = 0;
-  let start = 0;
-  let lastString = -1;
-  for (let i = 0; i < content.length; i++) {
-    const token = content[i];
-    if (token === '[' || token === '{') {
-      if (depth === 0) start = i;
-      depth++;
-      continue;
-    }
-    if (!depth) continue;
-    if (token !== ']' && token !== '}') {
-      scalar.lastIndex = i;
-      if (scalar.test(content)) {
-        if (token === '"') lastString = i;
-        i = scalar.lastIndex - 1;
-      } else {
-        if (lastString > start) i = lastString;
-        depth = 0;
-      }
-      continue;
-    }
-    depth--;
-    if (depth || token !== ']') continue;
-    let value: unknown;
-    try {
-      value = JSON.parse(content.slice(start, i + 1));
-    } catch {
-      continue;
-    }
-    if (Array.isArray(value))
+  for (let start = 0; start < content.length; start++) {
+    if (content[start] !== '[' && content[start] !== '{') continue;
+    const { complete, end } = scanJsonCandidate(content, start);
+    if (complete && content[start] === '[') {
+      const items: unknown[] = JSON.parse(content.slice(start, end));
       yield {
-        items: value,
+        items,
         fenced: fenced || /(?:`{3,}|~{3,})[ \t]*(?:json)?[ \t]*$/i.test(content.slice(0, start)),
       };
+    }
+    start = end - 1;
   }
 }
 
@@ -120,7 +134,7 @@ export function parseSubtitles(content: string, texts: string[]): (string | unde
     const translations = alignSubtitles(items, texts.length);
     if (!translations.length) continue;
     const numbered = !items.every((item) => typeof item === 'string');
-    const echo = texts.every((text, i) => translations[i] === text);
+    const echo = translations.every((text, i) => text === undefined || text === texts[i]);
     const priority = (fenced ? 4 : 0) + (numbered ? 2 : 0) + (echo ? 0 : 1);
     if (!best || priority > best.priority) best = { priority, translations };
   }
