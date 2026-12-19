@@ -1,4 +1,4 @@
-Status: planned
+Status: completed
 # YouTube subtitle playback-scoped error bar
 
 Issue: `https://github.com/techeternalriverco/bilingual-web/issues/10`

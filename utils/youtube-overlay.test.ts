@@ -94,5 +94,10 @@ it('reports HTTP failures in a polite status', () => {
   const status = host.shadowRoot!.querySelector('[role=status]');
   expect(status?.textContent).toContain('OpenRouter error (HTTP 503).');
   expect(status?.getAttribute('aria-live')).toBe('polite');
+  const observer = new MutationObserver(() => {});
+  observer.observe(host.shadowRoot!, { childList: true, subtree: true, attributes: true });
+  overlay.setFailure({ type: 'http', status: 503 }, false, () => {});
+  expect(observer.takeRecords()).toHaveLength(0);
+  observer.disconnect();
   overlay.stop();
 });

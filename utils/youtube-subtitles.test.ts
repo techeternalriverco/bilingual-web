@@ -690,6 +690,29 @@ it('keeps English on failure and isolates Retry from video playback', async () =
   expect(clicked).not.toHaveBeenCalled();
   expect(calls()).toHaveLength(1);
   expect(retry.disabled).toBe(false);
+
+  const player = document.getElementById('movie_player')!;
+  const video = player.querySelector('video')!;
+  const bar = status()!;
+  const container = bar.parentElement!;
+  expect(getComputedStyle(host).pointerEvents).toBe('none');
+  expect(getComputedStyle(container).pointerEvents).toBe('none');
+  expect(getComputedStyle(bar).pointerEvents).toBe('auto');
+  expect(getComputedStyle(container).bottom).toBe('88px');
+  player.classList.add('ytp-autohide', 'ad-showing');
+  await Promise.resolve();
+  expect(host.hidden).toBe(true);
+  video.currentTime = 5;
+  player.classList.remove('ad-showing');
+  await Promise.resolve();
+  expect(host.hidden).toBe(false);
+  expect(getComputedStyle(container).bottom).toBe('12px');
+  expect(status()).toBeNull();
+  video.currentTime = 0;
+  video.dispatchEvent(new Event('seeked'));
+  expect(status()?.textContent).toContain(messages.failureRateLimited);
+  await session.toggle();
+  expect(host.isConnected).toBe(false);
 });
 
 it('recovers a missing MAIN bridge once before triggering English captions', async () => {

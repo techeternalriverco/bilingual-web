@@ -184,14 +184,117 @@ it('preserves partial translations and retries only missing IDs in playback orde
   });
   batches[1]!.resolve({ 1: 'one' });
   await Promise.resolve();
+  expect(status.mock.lastCall![0]).toBeUndefined();
+  move(150);
   expect(status).toHaveBeenLastCalledWith({ type: 'badResponse' }, false, expect.any(Function));
-  move(0);
-  expect(requests).toHaveLength(2);
   status.mock.lastCall![2]();
-  expect(requests[2]!.paragraphs).toEqual([{ id: '3', text: 'line 3' }]);
+  expect(requests.at(-1)!.paragraphs).toEqual([{ id: '3', text: 'line 3' }]);
 });
 
 const badResponse = new TranslationFailure({ type: 'badResponse' });
+
+it('retries active overlaps and upcoming cues in separate batches ahead of expired cues', async () => {
+  const { batches, requests, status, move, setAd } = setup(1, 0, 0, 100);
+  batches[0]!.reject(new Error());
+  await Promise.resolve();
+  batches[1]!.reject(new Error());
+  await Promise.resolve();
+  move(6);
+  const retry = status.mock.lastCall![2];
+  setAd(true);
+  retry();
+  expect(requests).toHaveLength(3);
+  setAd(false);
+  retry();
+  retry();
+  expect(requests.slice(3).map((r) => r.paragraphs.map((p) => p.id))).toEqual([
+    ['0', '6', '7', '8', '9', '10', '11', '12', '13', '14'],
+    ['15', '16', '17', '18', '19'],
+    ['1', '2', '3', '4', '5'],
+  ]);
+  expect(requests[3]).not.toHaveProperty('context');
+  expect(requests[4]!.context).toEqual(['line 12', 'line 13', 'line 14']);
+  expect(requests[5]!.context).toEqual(['line 0']);
+});
+
+it.each(['invalidKey', 'insufficientCredits'] as const)(
+  'keeps %s global through concurrent failures until retry settles without a blocker',
+  async (type) => {
+    const { batches, status, move, scheduler } = setup(18);
+    batches[0]!.resolve(Object.fromEntries(Array.from({ length: 10 }, (_, i) => [i, 'ok'])));
+    await Promise.resolve();
+    batches[1]!.reject(new TranslationFailure({ type }));
+    await Promise.resolve();
+    expect(status.mock.lastCall![0]).toEqual({ type });
+    move(900, 'seeked');
+    expect(status.mock.lastCall![0]).toEqual({ type });
+    batches[2]!.reject(new Error());
+    await Promise.resolve();
+    move(0);
+    expect(status.mock.lastCall![0]).toEqual({ type });
+    status.mock.lastCall![2]();
+    expect(status).toHaveBeenLastCalledWith({ type }, true, expect.any(Function));
+    batches[4]!.reject(new Error());
+    await Promise.resolve();
+    expect(status.mock.lastCall![0]).toEqual({ type });
+    batches[5]!.reject(new Error());
+    await Promise.resolve();
+    expect(status).toHaveBeenLastCalledWith(undefined, false, expect.any(Function));
+    move(180);
+    expect(status.mock.lastCall![0]).toEqual({ type: 'network' });
+    batches[3]!.reject(new TranslationFailure({ type }));
+    await Promise.resolve();
+    move(0);
+    expect(status.mock.lastCall![0]).toEqual({ type });
+    scheduler.reset();
+    expect(status.mock.lastCall![0]).toBeUndefined();
+  },
+);
+
+it('hides a recovered active cue while other manual retry work continues', async () => {
+  const { batches, status, move } = setup(50);
+  batches[0]!.resolve({});
+  await Promise.resolve();
+  status.mock.lastCall![2]();
+  batches[1]!.reject(badResponse);
+  await Promise.resolve();
+  expect(status).toHaveBeenLastCalledWith({ type: 'badResponse' }, true, expect.any(Function));
+  batches[2]!.resolve({ 0: 'ok', 1: 'ok' });
+  await Promise.resolve();
+  expect(status).toHaveBeenLastCalledWith(undefined, true, expect.any(Function));
+  move(100);
+  expect(status).toHaveBeenLastCalledWith({ type: 'badResponse' }, true, expect.any(Function));
+  move(0);
+  expect(status.mock.lastCall![0]).toBeUndefined();
+});
+
+it.each([
+  { type: 'badResponse' },
+  { type: 'rateLimited' },
+  { type: 'http', status: 503 },
+  { type: 'network' },
+] as const)('scopes $type to active failed cues across seeks and ad resume', async (failure) => {
+  const { batches, move, setAd, status } = setup(18, 0, 0, 10);
+  batches[0]!.resolve(Object.fromEntries(Array.from({ length: 10 }, (_, i) => [i, 'ok'])));
+  await Promise.resolve();
+  batches[1]!.reject(new TranslationFailure(failure));
+  await Promise.resolve();
+  expect(status.mock.lastCall![0]).toBeUndefined();
+  move(180);
+  expect(status).toHaveBeenLastCalledWith(failure, false, expect.any(Function));
+  move(198);
+  expect(status.mock.lastCall![0]).toBeUndefined();
+  move(180, 'seeked');
+  expect(status.mock.lastCall![0]).toEqual(failure);
+  move(0, 'seeked');
+  expect(status.mock.lastCall![0]).toBeUndefined();
+  setAd(true);
+  move(180);
+  setAd(false);
+  expect(status.mock.lastCall![0]).toEqual(failure);
+  move(10);
+  expect(status.mock.lastCall![0]).toBeUndefined();
+});
 
 it('splits ten bad cues once and keeps both halves pending until they settle', async () => {
   const { batches, requests, status, move } = setup(20);
@@ -239,7 +342,7 @@ it('keeps manual Retry busy across both recovery batches without replenishing us
 it('fails omissions during ads without spending recovery on them', async () => {
   const { setAd, batches, requests, status } = setup(50);
   setAd(true);
-  batches[0]!.resolve({ 0: 'ok' });
+  batches[0]!.resolve({ 1: 'ok' });
   await Promise.resolve();
   expect(requests).toHaveLength(1);
   expect(status.mock.lastCall![0]).toEqual({ type: 'badResponse' });
@@ -311,11 +414,11 @@ it('holds Retry until all batches settle, merges new failures and ignores stale 
   await Promise.resolve();
   expect(status).toHaveBeenLastCalledWith({ type: 'network' }, false, expect.any(Function));
   status.mock.lastCall![2]();
-  expect(requests[5]).toEqual(requests[1]);
-  expect(requests[6]).toEqual(requests[4]);
+  expect(requests[5]).toEqual(requests[4]);
+  expect(requests[6]).toEqual(requests[1]);
   scheduler.reset();
-  batches[5]!.reject(new Error());
-  batches[6]!.resolve({ 90: 'late' });
+  batches[6]!.reject(new Error());
+  batches[5]!.resolve({ 90: 'late' });
   await Promise.resolve();
   expect(status).toHaveBeenLastCalledWith(undefined, false, expect.any(Function));
   expect(render).toHaveBeenLastCalledWith({});
