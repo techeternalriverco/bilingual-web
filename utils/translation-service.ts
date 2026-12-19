@@ -80,7 +80,7 @@ export function createTranslationService(deps: {
           });
         });
         if (typeof content !== 'string') return content;
-        const translations = parseOrFail(content, texts.length, request.kind);
+        const translations = parseOrFail(content, texts, request.kind);
         const entries: [string, string][] = [];
         misses.forEach(({ index }, j) => {
           const translation = translations[j];
@@ -102,12 +102,12 @@ export function createTranslationService(deps: {
 
 function parseOrFail(
   content: string,
-  expectedLength: number,
+  texts: string[],
   kind: TranslateRequest['kind'],
 ): (string | undefined)[] {
   try {
-    if (kind === 'subtitle') return parseSubtitles(content, expectedLength);
-    return parseTranslations(content, expectedLength);
+    if (kind === 'subtitle') return parseSubtitles(content, texts);
+    return parseTranslations(content, texts.length);
   } catch {
     throw new TranslationFailure({ type: 'badResponse' });
   }

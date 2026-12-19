@@ -192,6 +192,55 @@ describe('translation service', () => {
     ).toEqual({ a: '十二吋螢幕' });
   });
 
+  it('recovers inline subtitles after a quoted opening bracket in prose', async () => {
+    stubFetch('I preserved the literal "[" character: [{"n":1,"text":"一 ["}]');
+    expect(await service().translate(subtitle)).toStrictEqual({ a: '一 [' });
+  });
+
+  it('caches the numbered answer instead of an equally ranked source echo', async () => {
+    const single = { ...subtitle, paragraphs: subtitle.paragraphs.slice(0, 1) };
+    const fetchMock = stubFetch(
+      'Source: [{"n":1,"text":"Hello world."}]\nTranslation: [{"n":1,"text":"你好，世界。"}]',
+    );
+    expect(await service().translate(single)).toEqual({ a: '你好，世界。' });
+    expect(await service().translate(single)).toEqual({ a: '你好，世界。' });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('accepts unchanged numbered text when it is the only answer', async () => {
+    stubFetch('[{"n":1,"text":"Hello world."},{"n":2,"text":"Borrowing rules."}]');
+    expect(await service().translate(subtitle)).toEqual({
+      a: 'Hello world.',
+      b: 'Borrowing rules.',
+    });
+  });
+
+  it.each([
+    ['~~~json', '~~~'],
+    ['``` json', '```'],
+  ])(
+    'prefers positional subtitles inside a %s fence over surrounding examples',
+    async (open, close) => {
+      stubFetch(
+        [
+          'For ["One"] the translation is:',
+          open,
+          '["一"]',
+          close,
+          'Other: [{"n":1,"text":"example"}]',
+        ].join('\n'),
+      );
+      expect(
+        await service().translate({ ...subtitle, paragraphs: subtitle.paragraphs.slice(0, 1) }),
+      ).toEqual({ a: '一' });
+    },
+  );
+
+  it('keeps a subtitle payload on the same line as its Markdown delimiters', async () => {
+    stubFetch('```json [{"n":1,"text":"一"}]```');
+    expect(await service().translate(subtitle)).toStrictEqual({ a: '一' });
+  });
+
   it('calls OpenRouter chat completions with the saved key and model', async () => {
     const fetchMock = stubFetch('["你好，世界。", "借用規則。"]');
 

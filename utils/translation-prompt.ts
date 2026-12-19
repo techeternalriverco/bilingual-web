@@ -62,9 +62,23 @@ export function buildTranslationPrompt(options: {
 }
 
 function* subtitleArrays(content: string) {
+  let fence = '';
+  let offset = 0;
+  for (const match of content.matchAll(/^[ \t]*(`{3,}|~{3,})[ \t]*([\w+-]*)[ \t]*\r?$/gm)) {
+    const marker = match[1] as string;
+    if (fence && (!marker.startsWith(fence) || match[2]?.trim())) continue;
+    yield* scanArrays(content.slice(offset, match.index), Boolean(fence));
+    fence = fence ? '' : marker;
+    offset = match.index + match[0].length;
+  }
+  yield* scanArrays(content.slice(offset), Boolean(fence));
+}
+
+function* scanArrays(content: string, fenced: boolean) {
   const scalar = /"(?:[^"\\\r\n]|\\.)*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null|[\s,:]+/y;
   let depth = 0;
   let start = 0;
+  let lastString = -1;
   for (let i = 0; i < content.length; i++) {
     const token = content[i];
     if (token === '[' || token === '{') {
@@ -75,8 +89,13 @@ function* subtitleArrays(content: string) {
     if (!depth) continue;
     if (token !== ']' && token !== '}') {
       scalar.lastIndex = i;
-      if (scalar.test(content)) i = scalar.lastIndex - 1;
-      else depth = 0;
+      if (scalar.test(content)) {
+        if (token === '"') lastString = i;
+        i = scalar.lastIndex - 1;
+      } else {
+        if (lastString > start) i = lastString;
+        depth = 0;
+      }
       continue;
     }
     depth--;
@@ -88,20 +107,22 @@ function* subtitleArrays(content: string) {
       continue;
     }
     if (Array.isArray(value))
-      yield { items: value, fenced: /```(?:json)?\s*$/i.test(content.slice(0, start)) };
+      yield {
+        items: value,
+        fenced: fenced || /(?:`{3,}|~{3,})[ \t]*(?:json)?[ \t]*$/i.test(content.slice(0, start)),
+      };
   }
 }
 
-export function parseSubtitles(content: string, count: number): (string | undefined)[] {
-  let best:
-    | { fenced: boolean; numbered: boolean; translations: (string | undefined)[] }
-    | undefined;
+export function parseSubtitles(content: string, texts: string[]): (string | undefined)[] {
+  let best: { priority: number; translations: (string | undefined)[] } | undefined;
   for (const { items, fenced } of subtitleArrays(content)) {
-    const translations = alignSubtitles(items, count);
+    const translations = alignSubtitles(items, texts.length);
     if (!translations.length) continue;
     const numbered = !items.every((item) => typeof item === 'string');
-    if (!best || (fenced && !best.fenced) || (fenced === best.fenced && numbered && !best.numbered))
-      best = { fenced, numbered, translations };
+    const echo = texts.every((text, i) => translations[i] === text);
+    const priority = (fenced ? 4 : 0) + (numbered ? 2 : 0) + (echo ? 0 : 1);
+    if (!best || priority > best.priority) best = { priority, translations };
   }
   if (best) return best.translations;
   throw new Error('Missing subtitle translations');
