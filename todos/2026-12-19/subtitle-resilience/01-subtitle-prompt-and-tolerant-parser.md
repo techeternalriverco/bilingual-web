@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 01: Subtitle prompt and tolerant parser
 
 **What to build:** Switch `subtitle` mode (`kind === 'subtitle'`) translation requests to ask for a JSON array of numbered objects `[{"n": number, "text": string}]` matching only the requested cue numbers, parse `subtitle` replies tolerantly across Markdown code fences and surrounding prose (with backward compatibility for exact-length bare JSON arrays of strings), return and cache partial valid translations while omitting missing or invalid cue IDs, leave `page` mode and cache key derivation completely unchanged, and update the corresponding `Background translation modes` (and `Errors` `badResponse` cross-reference) rules in `docs/behavior.md`.
