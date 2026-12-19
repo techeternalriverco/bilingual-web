@@ -2,6 +2,14 @@
 
 All notable changes to this component, newest first. One release per delivered change; versions are MAJOR.MINOR.PATCH, and each entry says what users can see.
 
+## [0.16.0] - 2026-12-19
+
+### Changed
+
+- The YouTube player bilingual subtitles button now displays a two-tone overlapping bilingual tiles icon ("A" and "文") with a transparent separation cutout, making it easier to distinguish from YouTube's native CC control while keeping the active red underline.
+
+Brief: Update YouTube bilingual subtitle button icon to dual-tile bilingual design
+
 ## [0.15.0] - 2026-12-15
 
 ### Added
