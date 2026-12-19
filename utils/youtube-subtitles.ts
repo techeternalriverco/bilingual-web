@@ -120,7 +120,9 @@ export function startSubtitles(signal: AbortSignal) {
     if (result.reason === 'timeout' || result.reason === 'player-unavailable')
       return showNotice(player, messages.subtitleReloadTab);
     if (!cues?.length) return stop();
-    overlay = mountSubtitleOverlay(player, video, cues, settings.displayMode);
+    overlay = mountSubtitleOverlay(player, video, cues, settings.displayMode, () =>
+      scheduler?.resume(),
+    );
     const title = document.title.replace(/\s*-\s*YouTube\s*$/i, '').trim();
     scheduler = scheduleSubtitles(
       video,
@@ -128,7 +130,7 @@ export function startSubtitles(signal: AbortSignal) {
       title,
       requestTranslation,
       overlay.setTranslations,
-      player,
+      () => player.classList.contains('ad-showing'),
       overlay.setFailure,
     );
   }

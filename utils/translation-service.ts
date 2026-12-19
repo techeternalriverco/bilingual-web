@@ -40,7 +40,9 @@ export function createTranslationService(deps: {
           translationCacheKey(p.text, settings.model, settings.targetLanguage, request.kind),
         ),
       );
-      const cached = await deps.cache.getMany(keys).catch(() => keys.map(() => undefined));
+      const hits = await deps.cache.getMany(keys).catch(() => keys.map(() => undefined));
+      const cached =
+        request.kind === 'subtitle' ? hits.map((text) => (text?.trim() ? text : undefined)) : hits;
       const misses = request.paragraphs.flatMap((p, i) =>
         cached[i] === undefined ? [{ index: i, text: p.text }] : [],
       );

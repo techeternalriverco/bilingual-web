@@ -1,7 +1,7 @@
 import { forceCloseDatabase, IDBFactory } from 'fake-indexeddb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS, type Settings } from './settings';
-import { createIndexedDbTranslationCache } from './translation-cache';
+import { createIndexedDbTranslationCache, translationCacheKey } from './translation-cache';
 import { createTranslationService } from './translation-service';
 import { scheduleSubtitles } from './youtube-scheduler';
 
@@ -138,6 +138,41 @@ describe('translation service', () => {
     });
     stubFetch('["fresh","both"]');
     expect(await service().translate(subtitle)).toEqual({ a: 'fresh', b: 'both' });
+  });
+
+  it('skips numeric annotations before the subtitle payload', async () => {
+    stubFetch('Translation for cue [1]: [{"n":1,"text":"Bonjour"}]');
+    expect(await service().translate(subtitle)).toStrictEqual({ a: 'Bonjour' });
+  });
+
+  it('prefers a fenced subtitle answer over quoted source strings in the introduction', async () => {
+    const fetchMock = stubFetch(
+      'For ["One","Two"] the translations are:\n```json\n[{"n":1,"text":"一"},{"n":2,"text":"二"}]\n```',
+    );
+    expect(await service().translate(subtitle)).toEqual({ a: '一', b: '二' });
+    expect(await service().translate(subtitle)).toEqual({ a: '一', b: '二' });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('recovers after unmatched prose brackets but skips nested arrays in JSON objects', async () => {
+    stubFetch(
+      'I preserved the literal [ character:\n{"example":["a","b"]}\n[{"n":1,"text":"一 ["}]',
+    );
+    expect(await service().translate(subtitle)).toStrictEqual({ a: '一 [' });
+  });
+
+  it('refreshes legacy blank subtitle hits alongside fresh cues and reuses their replacements', async () => {
+    const key = await translationCacheKey(
+      'Hello world.',
+      settings.model,
+      settings.targetLanguage,
+      'subtitle',
+    );
+    await createIndexedDbTranslationCache({ indexedDB }).setMany([[key, '  ']]);
+    const fetchMock = stubFetch('[{"n":1,"text":"hello"},{"n":2,"text":"rules"}]');
+    expect(await service().translate(subtitle)).toEqual({ a: 'hello', b: 'rules' });
+    expect(await service().translate(subtitle)).toEqual({ a: 'hello', b: 'rules' });
+    expect(fetchMock).toHaveBeenCalledOnce();
   });
 
   it('calls OpenRouter chat completions with the saved key and model', async () => {

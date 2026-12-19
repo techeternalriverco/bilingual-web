@@ -50,6 +50,7 @@ export function mountSubtitleOverlay(
   video: HTMLVideoElement,
   cues: CaptionCue[],
   mode: DisplayMode,
+  onAdEnd?: () => void,
 ) {
   for (const stale of player.querySelectorAll('[data-bw-subtitles]')) stale.remove();
   const {
@@ -58,8 +59,12 @@ export function mountSubtitleOverlay(
     syncPlayer,
     observer,
   } = createLayer(player, () => {
+    const wasHidden = host.hidden;
     host.hidden = player.classList.contains('ad-showing');
-    if (!host.hidden) render();
+    if (!host.hidden) {
+      render();
+      if (wasHidden) onAdEnd?.();
+    }
   });
   host.dataset.bwSubtitles = '';
   const box = document.createElement('div');

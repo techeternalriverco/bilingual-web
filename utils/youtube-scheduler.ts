@@ -10,7 +10,7 @@ export function scheduleSubtitles(
   title: string,
   translate: (request: TranslateRequest) => Promise<TranslateResponse>,
   render: (translations: TranslateResponse) => void,
-  player?: HTMLElement,
+  adPlaying: () => boolean = () => false,
   status?: (failure: Failure | undefined, busy: boolean, retry: () => void) => void,
 ) {
   const cueAt = (i: number) => cues[i] as CaptionCue;
@@ -18,16 +18,6 @@ export function scheduleSubtitles(
   const recovered = new Set<number>();
   const pending = new Set<number>();
   let translations: TranslateResponse = {};
-  const adPlaying = () => player?.classList.contains('ad-showing');
-  let paused = adPlaying();
-  const observer =
-    player &&
-    new MutationObserver(() => {
-      const wasPaused = paused;
-      paused = adPlaying();
-      if (wasPaused && !paused) void pump();
-    });
-  if (player) observer?.observe(player, { attributeFilter: ['class'] });
   const failed = new Set<number>();
   let latest: Failure | undefined;
   let retrying = 0;
@@ -132,6 +122,7 @@ export function scheduleSubtitles(
     notify();
   }
   return {
+    resume: pump,
     reset() {
       clearFailures();
       translations = {};
@@ -142,7 +133,6 @@ export function scheduleSubtitles(
     },
     stop() {
       clearFailures();
-      observer?.disconnect();
       translations = {};
       pending.clear();
       video.removeEventListener('timeupdate', pump);

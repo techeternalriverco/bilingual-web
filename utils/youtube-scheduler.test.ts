@@ -14,7 +14,7 @@ function setup(seconds = 1, start = 0, offset = 0, firstDuration = seconds) {
   const batches: PromiseWithResolvers<TranslateResponse>[] = [];
   const render = vi.fn();
   const status = vi.fn();
-  const player = document.createElement('div');
+  let playingAd = false;
   const scheduler = scheduleSubtitles(
     video,
     cues,
@@ -26,14 +26,18 @@ function setup(seconds = 1, start = 0, offset = 0, firstDuration = seconds) {
       return batch.promise;
     },
     render,
-    player,
+    () => playingAd,
     status,
   );
   function move(time: number, type = 'timeupdate') {
     video.currentTime = time;
     video.dispatchEvent(new Event(type));
   }
-  return { player, requests, batches, render, scheduler, move, status };
+  function setAd(active: boolean) {
+    playingAd = active;
+    if (!active) scheduler.resume();
+  }
+  return { setAd, requests, batches, render, scheduler, move, status };
 }
 
 it('slides a serial forty-cue window with preceding context', async () => {
@@ -149,14 +153,14 @@ it('keeps a revisited batch at the head even if timeupdate precedes seeked after
 });
 
 it('holds follow-on work when a batch settles during an ad', async () => {
-  const { player, requests, batches, move } = setup();
-  player.classList.add('ad-showing');
+  const { setAd, requests, batches, move } = setup();
+  setAd(true);
   move(70);
   batches[0]!.resolve({});
   await Promise.resolve();
   expect(requests).toHaveLength(1);
   move(50, 'seeked');
-  player.classList.remove('ad-showing');
+  setAd(false);
   await Promise.resolve();
   expect(requests[1]?.paragraphs[0]?.id).toBe('50');
 });
@@ -233,13 +237,13 @@ it('keeps manual Retry busy across both recovery batches without replenishing us
 });
 
 it('fails omissions during ads without spending recovery on them', async () => {
-  const { player, batches, requests, status } = setup(50);
-  player.classList.add('ad-showing');
+  const { setAd, batches, requests, status } = setup(50);
+  setAd(true);
   batches[0]!.resolve({ 0: 'ok' });
   await Promise.resolve();
   expect(requests).toHaveLength(1);
   expect(status.mock.lastCall![0]).toEqual({ type: 'badResponse' });
-  player.classList.remove('ad-showing');
+  setAd(false);
   status.mock.lastCall![2]();
   batches[1]!.reject(badResponse);
   await Promise.resolve();

@@ -61,35 +61,45 @@ export function buildTranslationPrompt(options: {
   ];
 }
 
-function subtitleArray(content: string): unknown[] {
-  let start = 0;
-  let depth = 0;
-  let quoted = false;
-  for (let i = 0; i < content.length; i++) {
-    const char = content[i];
-    if (quoted) {
-      if (char === '\\') i++;
-      else if (char === '"') quoted = false;
-    } else if (char === '[' || char === '{') {
-      if (depth++ === 0) start = i;
-    } else if (depth > 0 && char === '"') {
-      quoted = true;
-    } else if (depth > 0 && (char === ']' || char === '}')) {
-      if (--depth !== 0) continue;
-      let value: unknown;
-      try {
-        value = JSON.parse(content.slice(start, i + 1));
-      } catch {
-        continue;
-      }
-      if (Array.isArray(value)) return value;
+function* subtitleArrays(content: string) {
+  const stack: number[] = [];
+  const ends = new Map<number, number>();
+  for (const match of content.matchAll(/"(?:[^"\\\r\n]|\\.)*"|[[\]{}]/g)) {
+    const token = match[0];
+    if (token === '[' || token === '{') stack.push(match.index);
+    else if (token === ']' || token === '}') {
+      const start = stack.pop();
+      if (start !== undefined) ends.set(start, match.index + 1);
     }
   }
-  throw new Error('Missing subtitle array');
+  for (let start = 0; start < content.length; start++) {
+    const end = ends.get(start);
+    if (end === undefined) continue;
+    let value: unknown;
+    try {
+      value = JSON.parse(content.slice(start, end));
+    } catch {
+      continue;
+    }
+    if (Array.isArray(value))
+      yield { items: value, fenced: /```(?:json)?\s*$/i.test(content.slice(0, start)) };
+    start = end - 1;
+  }
 }
 
 export function parseSubtitles(content: string, count: number): (string | undefined)[] {
-  const items = subtitleArray(content);
+  let fallback: (string | undefined)[] | undefined;
+  for (const { items, fenced } of subtitleArrays(content)) {
+    const translations = alignSubtitles(items, count);
+    if (!translations.length) continue;
+    if (fenced) return translations;
+    fallback ??= translations;
+  }
+  if (fallback) return fallback;
+  throw new Error('Missing subtitle translations');
+}
+
+function alignSubtitles(items: unknown[], count: number) {
   if (
     items.length === count &&
     items.every((item) => typeof item === 'string') &&
@@ -103,7 +113,6 @@ export function parseSubtitles(content: string, count: number): (string | undefi
     if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > count) continue;
     if (typeof text === 'string' && text.trim()) translations[n - 1] ??= text;
   }
-  if (!translations.length) throw new Error('Missing subtitle translations');
   return translations;
 }
 
