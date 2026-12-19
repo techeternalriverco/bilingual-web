@@ -90,8 +90,9 @@ export function mountSubtitleOverlay(
       button.onclick = null;
       return;
     }
-    label.textContent = failureMessage(failure);
-    button.disabled = busy;
+    const message = failureMessage(failure);
+    if (label.textContent !== message) label.textContent = message;
+    if (button.disabled !== busy) button.disabled = busy;
     button.onclick = (event) => {
       event.stopPropagation();
       if (event.isTrusted && navigator.userActivation.isActive) retry();

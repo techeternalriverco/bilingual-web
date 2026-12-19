@@ -20,18 +20,30 @@ export function scheduleSubtitles(
   let translations: TranslateResponse = {};
   const failed = new Set<number>();
   let latest: Failure | undefined;
-  let retrying = 0;
+  let blocking: Failure | undefined;
+  let retryBlock: Failure | undefined;
+  const retrying = new Set<number>();
   function notify() {
-    status?.(failed.size || retrying ? latest : undefined, retrying > 0, retry);
+    const now = video.currentTime * 1000;
+    function hasActive(indices: Set<number>) {
+      for (const i of indices) {
+        if (cueAt(i).startMs <= now && now < cueAt(i).endMs) return true;
+      }
+      return false;
+    }
+    const visible = hasActive(failed) || hasActive(retrying);
+    status?.(blocking ?? retryBlock ?? (visible ? latest : undefined), retrying.size > 0, retry);
   }
   function retry() {
-    if (retrying || !failed.size || adPlaying()) return;
+    if (retrying.size || !failed.size || adPlaying()) return;
     const indices = [...failed].sort((a, b) => a - b);
     failed.clear();
-    retrying = Math.ceil(indices.length / BATCH_SIZE);
+    retryBlock = blocking;
+    blocking = undefined;
+    for (const i of indices) retrying.add(i);
     notify();
     for (let i = 0; i < indices.length; i += BATCH_SIZE)
-      void send(indices.slice(i, i + BATCH_SIZE), true);
+      void send(indices.slice(i, i + BATCH_SIZE));
   }
   function pump() {
     if (adPlaying()) return;
@@ -51,9 +63,9 @@ export function scheduleSubtitles(
       indices.push(i);
     }
     if (!indices.length) return;
-    void send(indices, false);
+    void send(indices);
   }
-  async function send(indices: number[], isRetry: boolean) {
+  async function send(indices: number[]) {
     const generation = translations;
     for (const i of indices) {
       submitted.add(i);
@@ -77,8 +89,10 @@ export function scheduleSubtitles(
       if (generation !== translations) return;
       for (const i of indices) {
         const text = result[i];
-        if (typeof text === 'string' && text.trim()) translations[i] = text;
-        else missing.push(i);
+        if (typeof text === 'string' && text.trim()) {
+          translations[i] = text;
+          retrying.delete(i);
+        } else missing.push(i);
       }
       render(translations);
     } catch (error) {
@@ -96,7 +110,10 @@ export function scheduleSubtitles(
         recovered.add(i);
         eligible.push(i);
       } else {
-        latest = failure;
+        if (failure.type === 'invalidKey' || failure.type === 'insufficientCredits')
+          blocking = failure;
+        else latest = failure;
+        retrying.delete(i);
         failed.add(i);
       }
     }
@@ -104,25 +121,31 @@ export function scheduleSubtitles(
       const middle = split ? Math.ceil(eligible.length / 2) : eligible.length;
       const batches =
         eligible.length > middle ? [eligible.slice(0, middle), eligible.slice(middle)] : [eligible];
-      if (isRetry) retrying += batches.length;
-      for (const batch of batches) void send(batch, isRetry);
+      for (const batch of batches) void send(batch);
     }
-    if (isRetry) retrying--;
+    if (!retrying.size) retryBlock = undefined;
     notify();
     void pump();
   }
-  video.addEventListener('timeupdate', pump);
-  video.addEventListener('seeked', pump);
+  function updatePlayback() {
+    if (adPlaying()) return;
+    notify();
+    pump();
+  }
+  video.addEventListener('timeupdate', updatePlayback);
+  video.addEventListener('seeked', updatePlayback);
   void pump();
   function clearFailures() {
     recovered.clear();
     failed.clear();
     latest = undefined;
-    retrying = 0;
+    blocking = undefined;
+    retryBlock = undefined;
+    retrying.clear();
     notify();
   }
   return {
-    resume: pump,
+    resume: updatePlayback,
     reset() {
       clearFailures();
       translations = {};
@@ -135,8 +158,8 @@ export function scheduleSubtitles(
       clearFailures();
       translations = {};
       pending.clear();
-      video.removeEventListener('timeupdate', pump);
-      video.removeEventListener('seeked', pump);
+      video.removeEventListener('timeupdate', updatePlayback);
+      video.removeEventListener('seeked', updatePlayback);
     },
   };
 }
