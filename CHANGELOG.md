@@ -2,6 +2,14 @@
 
 All notable changes to this component, newest first. One release per delivered change; versions are MAJOR.MINOR.PATCH, and each entry says what users can see.
 
+## [0.16.1] - 2026-12-19
+
+### Fixed
+
+- YouTube bilingual subtitle translation now splits batches to at most 10 captions, aligns numbered replies tolerantly with partial caching, and automatically performs a one-time split or missing-caption recovery when a model returns an unexpected format, reducing whole-batch translation errors during live playback.
+
+Brief: Make YouTube subtitle batch translation resilient to badResponse failures
+
 ## [0.16.0] - 2026-12-19
 
 ### Changed
