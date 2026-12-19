@@ -1,4 +1,4 @@
-Status: in_progress
+Status: completed
 # 01: Playback-scoped error bar visibility
 
 **What to build:** Scope the YouTube bilingual subtitle error bar and `Retry` button to active playback for per-batch failures (`badResponse`, `rateLimited`, `http`, `network`) while showing account-wide blocking failures (`invalidKey`, `insufficientCredits`) immediately regardless of playback position, re-evaluating visibility live on `timeupdate`, `seeked`, batch settlement, manual `Retry` start, and ad end/resume without redundant status DOM churn.
