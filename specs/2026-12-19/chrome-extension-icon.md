@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # Chrome extension icon
 
 Issue: `https://github.com/techeternalriverco/bilingual-web/issues/11`
