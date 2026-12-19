@@ -21,7 +21,7 @@ export function buildTranslationPrompt(options: {
     ? [
         `Translate spoken video captions into ${languageLabel(options.targetLanguage)}.`,
         'Detect the source language yourself. Translate naturally and concisely for on-screen readability.',
-        'Use the following context to keep terminology and pronouns consistent. It is context only: do not translate or return it.',
+        'Use the following context to keep terminology and pronouns consistent. It is context only: do not translate, number or return it.',
         `Video title: ${JSON.stringify(options.title)}`,
       ]
     : [
@@ -48,7 +48,9 @@ export function buildTranslationPrompt(options: {
   }
   lines.push(
     'The user message is a JSON array of objects {"n": number, "text": string}.',
-    'Reply with only a JSON array of strings: the translation of each item, in the same order, with exactly as many items as the input.',
+    subtitle
+      ? 'Reply with only a JSON array of numbered objects [{"n": number, "text": string}]. Use only the input numbers n, each exactly once, with its translated text. Do not merge captions.'
+      : 'Reply with only a JSON array of strings: the translation of each item, in the same order, with exactly as many items as the input.',
   );
   return [
     { role: 'system', content: lines.join('\n') },
@@ -57,6 +59,52 @@ export function buildTranslationPrompt(options: {
       content: JSON.stringify(options.texts.map((text, index) => ({ n: index + 1, text }))),
     },
   ];
+}
+
+function subtitleArray(content: string): unknown[] {
+  let start = 0;
+  let depth = 0;
+  let quoted = false;
+  for (let i = 0; i < content.length; i++) {
+    const char = content[i];
+    if (quoted) {
+      if (char === '\\') i++;
+      else if (char === '"') quoted = false;
+    } else if (char === '[' || char === '{') {
+      if (depth++ === 0) start = i;
+    } else if (depth > 0 && char === '"') {
+      quoted = true;
+    } else if (depth > 0 && (char === ']' || char === '}')) {
+      if (--depth !== 0) continue;
+      let value: unknown;
+      try {
+        value = JSON.parse(content.slice(start, i + 1));
+      } catch {
+        continue;
+      }
+      if (Array.isArray(value)) return value;
+    }
+  }
+  throw new Error('Missing subtitle array');
+}
+
+export function parseSubtitles(content: string, count: number): (string | undefined)[] {
+  const items = subtitleArray(content);
+  if (
+    items.length === count &&
+    items.every((item) => typeof item === 'string') &&
+    items.some((text) => text.trim())
+  )
+    return items.map((text) => (text.trim() ? text : undefined));
+  const translations: string[] = [];
+  for (const item of items) {
+    if (!item || typeof item !== 'object' || !('n' in item) || !('text' in item)) continue;
+    const { n, text } = item;
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > count) continue;
+    if (typeof text === 'string' && text.trim()) translations[n - 1] ??= text;
+  }
+  if (!translations.length) throw new Error('Missing subtitle translations');
+  return translations;
 }
 
 export function parseTranslations(content: string, expectedLength: number): string[] {

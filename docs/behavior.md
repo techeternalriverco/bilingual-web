@@ -132,7 +132,9 @@ The response echoes the string `requestId`, `source` and `action` with `kind: 'r
 
 - `translateBatch` defaults to `kind: 'page'` (see Prompt below). It ignores `context` in page mode. With `kind: 'subtitle'`, `title` is the video title and `paragraphs` holds ordered subtitle cues with IDs and text.
 - The subtitle prompt asks the model to detect the source language and translate spoken captions naturally and concisely for on-screen readability. It names the target language and, for `zh-TW` only, requests Traditional Chinese with Taiwan vocabulary and punctuation (，。「」). It omits the webpage link and emoji marker rules (`<aN>`, `<eN/>`) and line-break rules.
-- The video title and optional nonblank preceding lines (`context`) guide terminology and pronouns only. Neither is translated or returned. Only cues go into the numbered JSON array; the reply must contain exactly one JSON string per cue, in order, in a single array. Markdown fences are accepted. The service returns translations by cue ID.
+- The video title and optional nonblank preceding lines (`context`) guide terminology and pronouns only. Never translate, number or return this context. Request a JSON array of numbered objects `[{"n": number, "text": string}]`, one per uncached cue using only its input number.
+- For subtitles only, accept Markdown fences and surrounding prose. Match by integer `n` from 1 through the number of misses, keeping the first valid nonblank string for each number. Ignore malformed entries and unknown numbers. Also accept an all-string array of exactly that length by position, skipping blank strings.
+- Cache only valid fresh translations and return them together with cache hits by cue ID, omitting invalid or missing cues. If no requested miss has a valid translation in the model reply, reject with `badResponse` and cache nothing.
 - Both modes use the same background key gate and typed failures (see Errors). A missing or blank key fails as `invalidKey` before any request. Content scripts receive translations or a failure, never the stored key.
 
 ## Page translation
@@ -298,7 +300,7 @@ The response echoes the string `requestId`, `source` and `action` with `kind: 'r
 | `rateLimited` | HTTP 429 | "Rate limited by OpenRouter." |
 | `http` | any other non-2xx status | "OpenRouter error (HTTP <status>)." |
 | `network` | `fetch` rejects, or the request is still pending after 60 s (aborted) | "Network error." |
-| `badResponse` | malformed output: no message content, a body that is not JSON, not a JSON array of strings of the right length, or a paragraph missing from a successful reply | "Unexpected response from the model." |
+| `badResponse` | no message content or non-JSON response body; page: not a JSON array of strings of the right length or a missing paragraph; subtitle: no valid translations or cues still missing after applicable recovery | "Unexpected response from the model." |
 
 #### Retry
 

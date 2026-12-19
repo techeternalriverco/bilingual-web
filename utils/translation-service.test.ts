@@ -71,11 +71,73 @@ describe('translation service', () => {
     expect(system?.content).not.toMatch(
       /Preceding|<\/?aN>|<eN\/>|@mention|#hashtag|\$cashtag|URL|line breaks|blank lines/,
     );
-    expect(system?.content).toMatch(/JSON array of strings.*same order.*exactly as many/);
+    expect(system?.content).toContain(
+      'Reply with only a JSON array of numbered objects [{"n": number, "text": string}]',
+    );
+    expect(system?.content).toContain('only the input numbers');
+    expect(system?.content).toContain('do not translate, number or return it');
     expect(JSON.parse(user!.content)).toEqual([
       { n: 1, text: 'Hello world.' },
       { n: 2, text: 'Borrowing rules.' },
     ]);
+  });
+
+  it('aligns numbered subtitles inside fenced prose by the first valid input number', async () => {
+    const payload = JSON.stringify([
+      { n: 3, text: 'context' },
+      { n: 2, text: '  ' },
+      { n: 2, text: 'Say "]" [now]' },
+      { n: 1, text: 'hello' },
+      { n: 1, text: 'duplicate' },
+    ]);
+    stubFetch(`Here [note]:\n\`\`\`json\n${payload}\n\`\`\`\nDone [ok]`);
+    expect(await service().translate(subtitle)).toEqual({ a: 'hello', b: 'Say "]" [now]' });
+  });
+
+  it('merges hits with valid fresh subtitles and requests only the uncached omissions next time', async () => {
+    stubFetch('["hit"]');
+    await service().translate({ ...subtitle, paragraphs: [request.paragraphs[0]!] });
+    const batch = {
+      ...subtitle,
+      paragraphs: [...request.paragraphs, { id: 'c', text: 'third' }, { id: 'd', text: 'fourth' }],
+    };
+    stubFetch(
+      '[null,{"n":1,"text":3},{"n":"1","text":"wrong"},{"n":1.5,"text":"wrong"},{"n":2,"text":"valid"}]',
+    );
+    expect(await service().translate(batch)).toStrictEqual({ a: 'hit', c: 'valid' });
+    const next = stubFetch('["second","last"]');
+    expect(await service().translate(batch)).toEqual({
+      a: 'hit',
+      b: 'second',
+      c: 'valid',
+      d: 'last',
+    });
+    expect(JSON.parse(sentBody(next).messages[1]!.content)).toEqual([
+      { n: 1, text: 'Borrowing rules.' },
+      { n: 2, text: 'fourth' },
+    ]);
+  });
+
+  it('omits blank positional subtitle translations from prose-wrapped replies', async () => {
+    stubFetch('Translations: [" ","two"] done');
+    expect(await service().translate(subtitle)).toStrictEqual({ b: 'two' });
+    stubFetch('["one"]');
+    expect(await service().translate(subtitle)).toEqual({ a: 'one', b: 'two' });
+  });
+
+  it.each([
+    '[" ",""]',
+    '[]',
+    '{"translations":["one","two"]}',
+    '[{"n":0,"text":"extra"},{"n":3,"text":"extra"}]',
+    '[{"n":1,"text":false},{"n":2,"text":" "}]',
+  ])('rejects unusable subtitle output %s without caching', async (content) => {
+    stubFetch(content);
+    await expect(service().translate(subtitle)).rejects.toMatchObject({
+      failure: { type: 'badResponse' },
+    });
+    stubFetch('["fresh","both"]');
+    expect(await service().translate(subtitle)).toEqual({ a: 'fresh', b: 'both' });
   });
 
   it('calls OpenRouter chat completions with the saved key and model', async () => {
