@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
+import { PNG } from 'pngjs';
 
 const zips = readdirSync('.output').filter((name) => name.endsWith('-chrome.zip'));
 if (zips.length !== 1) {
@@ -32,6 +33,44 @@ if (JSON.stringify(manifest.host_permissions) !== JSON.stringify(['https://openr
 const entries = execFileSync('unzip', ['-Z1', `.output/${zips[0]}`], { encoding: 'utf8' }).split(
   '\n',
 );
+
+function checkIcons(name, icons) {
+  if (
+    !icons ||
+    typeof icons !== 'object' ||
+    Array.isArray(icons) ||
+    ![16, 32, 48, 128].every((size) => icons[size])
+  ) {
+    problems.push(`${name} must declare 16, 32, 48 and 128 pixel icons`);
+    return;
+  }
+  for (const [size, path] of Object.entries(icons)) {
+    if (!entries.includes(path)) {
+      problems.push(`missing ${name}[${size}] file "${path}"`);
+      continue;
+    }
+    try {
+      const literalPattern = path.replace(/[\\*?[]/g, '\\$&');
+      const png = PNG.sync.read(
+        execFileSync('unzip', ['-p', `.output/${zips[0]}`, literalPattern]),
+      );
+      if (png.colorType !== 6 || png.depth !== 8) {
+        problems.push(`${name}[${size}] must be an 8-bit RGBA PNG`);
+      }
+      if (String(png.width) !== size || png.height !== png.width) {
+        problems.push(`${name}[${size}] must be ${size}×${size}`);
+      }
+    } catch {
+      problems.push(`invalid PNG for ${name}[${size}]: "${path}"`);
+    }
+  }
+}
+
+checkIcons('icons', manifest.icons);
+if (manifest.action?.default_icon !== undefined) {
+  checkIcons('action.default_icon', manifest.action.default_icon);
+}
+
 const youtube = 'content-scripts/youtube.js';
 const registrations =
   manifest.content_scripts?.filter((script) => script.js?.includes(youtube)) ?? [];
