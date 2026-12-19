@@ -128,6 +128,55 @@ it('inserts one manual toggle next to late CC and survives controls replacement'
   expect(button()).toBeNull();
 });
 
+it('shows vector A and 文 tiles with a transparent gap on the subtitle toggle', () => {
+  startSubtitles(ctx.signal);
+  expect(button()).toHaveClass('ytp-button');
+  const icon = button().querySelector('svg')!;
+  expect(icon).toHaveAttribute('viewBox', '0 0 36 36');
+  expect(icon).toHaveAttribute('aria-hidden', 'true');
+  expect(icon.querySelector('text')).toBeNull();
+  expect(icon.querySelectorAll('rect')).toHaveLength(4);
+  expect(icon.querySelectorAll('path')).toHaveLength(2);
+
+  function check(selector: string, attributes: Record<string, string>) {
+    const element = icon.querySelector(selector);
+    for (const [name, value] of Object.entries(attributes)) {
+      expect(element).toHaveAttribute(name, value);
+    }
+  }
+
+  const mask = 'defs > mask#bw-v3-cut';
+  check(`${mask} > rect:first-child`, { width: '36', height: '36', fill: '#FFFFFF' });
+  check(`${mask} > rect:last-child`, {
+    x: '13.8',
+    y: '13.3',
+    width: '17.4',
+    height: '17.4',
+    rx: '4.4',
+    fill: '#000000',
+  });
+  const tile = { width: '15', height: '15', rx: '3.2' };
+  const glyph = {
+    fill: 'none',
+    stroke: '#18181B',
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+  };
+  const upper = 'g[mask="url(#bw-v3-cut)"]';
+  check(`${upper} > rect`, { ...tile, x: '5.5', y: '6.5', fill: '#F8FAFC' });
+  check(`${upper} > path`, {
+    ...glyph,
+    'stroke-width': '1.9',
+    d: 'M10.2 17.8 L13 10.2 L15.8 17.8 M11.1 15.6 H14.9',
+  });
+  check('svg > rect', { ...tile, x: '15.5', y: '15', fill: '#F59E0B' });
+  check('svg > path', {
+    ...glyph,
+    'stroke-width': '1.8',
+    d: 'M23 18.2 V19.9 M19.2 20.1 H26.8 M25.1 20.1 Q23.8 24.3 19.4 26.7 M20.9 21.4 Q22.8 24.5 26.6 26.7',
+  });
+});
+
 it('translates on manual toggle even on a never site and restores CC on OFF', async () => {
   const { toggle: activate } = startSubtitles(ctx.signal)!;
   void activate();
@@ -136,8 +185,10 @@ it('translates on manual toggle even on a never site and restores CC on OFF', as
   expect(calls()).toMatchObject([{ kind: 'subtitle', title: 'Film' }]);
   expect(button()).toHaveAttribute('aria-pressed', 'true');
   expect(button().title).toBe('Turn off bilingual subtitles');
+  expect(button()).toHaveStyle({ boxShadow: 'inset 0 -3px #f33' });
   activate();
   expect(button()).toHaveAttribute('aria-pressed', 'false');
+  expect(button().style.boxShadow).toBe('');
   expect(overlay()).toBeUndefined();
   expect(
     getComputedStyle(document.querySelector('.ytp-caption-window-container')!).visibility,
