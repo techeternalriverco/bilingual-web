@@ -1,4 +1,4 @@
-Status: ready_for_planning
+Status: planned
 # YouTube subtitle button icon
 
 Issue: `https://github.com/techeternalriverco/bilingual-web/issues/8`
