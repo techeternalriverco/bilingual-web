@@ -1,4 +1,4 @@
-Status: in_progress
+Status: completed
 # 02: Prioritized retry invariants and docs
 
 **What to build:** Prioritize manual `Retry` so failed cues at or after `video.currentTime` (including any currently active cue) are submitted in ascending batches ahead of older failed cues from earlier segments without resending already-translated or in-flight cues, confirm all overlay and session invariants remain intact, and update `YouTube bilingual subtitles` in `docs/behavior.md`.
