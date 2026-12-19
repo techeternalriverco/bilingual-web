@@ -693,11 +693,12 @@ it('keeps English on failure and isolates Retry from video playback', async () =
 
   const player = document.getElementById('movie_player')!;
   const video = player.querySelector('video')!;
-  const container = host.shadowRoot!.querySelector('section')!;
-  expect(host.style.pointerEvents).toBe('none');
-  expect(container.style.pointerEvents).toBe('none');
-  expect((status() as HTMLElement).style.pointerEvents).toBe('auto');
-  expect(container.style.bottom).toBe('88px');
+  const bar = status()!;
+  const container = bar.parentElement!;
+  expect(getComputedStyle(host).pointerEvents).toBe('none');
+  expect(getComputedStyle(container).pointerEvents).toBe('none');
+  expect(getComputedStyle(bar).pointerEvents).toBe('auto');
+  expect(getComputedStyle(container).bottom).toBe('88px');
   player.classList.add('ytp-autohide', 'ad-showing');
   await Promise.resolve();
   expect(host.hidden).toBe(true);
@@ -705,7 +706,7 @@ it('keeps English on failure and isolates Retry from video playback', async () =
   player.classList.remove('ad-showing');
   await Promise.resolve();
   expect(host.hidden).toBe(false);
-  expect(container.style.bottom).toBe('12px');
+  expect(getComputedStyle(container).bottom).toBe('12px');
   expect(status()).toBeNull();
   video.currentTime = 0;
   video.dispatchEvent(new Event('seeked'));

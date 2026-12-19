@@ -227,6 +227,7 @@ it.each(['invalidKey', 'insufficientCredits'] as const)(
     await Promise.resolve();
     expect(status.mock.lastCall![0]).toEqual({ type });
     move(900, 'seeked');
+    expect(status.mock.lastCall![0]).toEqual({ type });
     batches[2]!.reject(new Error());
     await Promise.resolve();
     move(0);
