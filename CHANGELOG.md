@@ -2,6 +2,15 @@
 
 All notable changes to this component, newest first. One release per delivered change; versions are MAJOR.MINOR.PATCH, and each entry says what users can see.
 
+## [0.16.2] - 2026-12-19
+
+### Fixed
+
+- The YouTube bilingual subtitle error bar no longer stays pinned beneath successfully translated subtitles when a distant lookahead batch or earlier segment fails; per-batch errors now appear only while playing an untranslated failed cue, while invalid API key and exhausted credit errors still appear immediately until resolved.
+- Clicking Retry on the YouTube subtitle error bar now prioritizes failed captions at or after the current playback position before older skipped segments so the subtitle on screen recovers first.
+
+Brief: Scope YouTube subtitle error bar to active playback instead of global lookahead failures
+
 ## [0.16.1] - 2026-12-19
 
 ### Fixed
