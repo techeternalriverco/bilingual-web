@@ -1,4 +1,4 @@
-Status: in_progress
+Status: completed
 # 02: Subtitle batch cap and auto recovery
 
 **What to build:** Cap each submitted YouTube subtitle batch (both forward lookahead and manual `Retry`) at 10 cues within the existing 180-second / 40-cue lookahead window, add bounded one-time automatic recovery per cue per translation generation for multi-cue `badResponse` batches (splitting in half) and partially succeeding batches with omitted cue IDs (resending only omitted cues), keep `invalidKey`/`insufficientCredits`/`rateLimited`/`http`/`network` failures, single-cue `badResponse` batches, and zero-translation skipped replies free of automatic retries, prevent retry loops on repeated `timeupdate`/`seeked` events, preserve ad-pause, generation-reset, and manual `Retry` busy semantics, and update `YouTube bilingual subtitles` in `docs/behavior.md`.
