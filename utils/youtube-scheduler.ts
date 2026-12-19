@@ -2,6 +2,8 @@ import { type Failure, toFailure } from './translation-failure';
 import type { TranslateRequest, TranslateResponse } from './translation-service';
 import type { CaptionCue } from './youtube-captions';
 
+const BATCH_SIZE = 10;
+
 export function scheduleSubtitles(
   video: EventTarget & { readonly currentTime: number },
   cues: CaptionCue[],
@@ -13,6 +15,7 @@ export function scheduleSubtitles(
 ) {
   const cueAt = (i: number) => cues[i] as CaptionCue;
   const submitted = new Set<number>();
+  const recovered = new Set<number>();
   const pending = new Set<number>();
   let translations: TranslateResponse = {};
   const adPlaying = () => player?.classList.contains('ad-showing');
@@ -35,9 +38,10 @@ export function scheduleSubtitles(
     if (retrying || !failed.size || adPlaying()) return;
     const indices = [...failed].sort((a, b) => a - b);
     failed.clear();
-    retrying = Math.ceil(indices.length / 20);
+    retrying = Math.ceil(indices.length / BATCH_SIZE);
     notify();
-    for (let i = 0; i < indices.length; i += 20) void send(indices.slice(i, i + 20), true);
+    for (let i = 0; i < indices.length; i += BATCH_SIZE)
+      void send(indices.slice(i, i + BATCH_SIZE), true);
   }
   function pump() {
     if (adPlaying()) return;
@@ -47,7 +51,7 @@ export function scheduleSubtitles(
     const indices: number[] = [];
     let remaining = 40;
     let waiting = false;
-    for (let i = first; i < cues.length && remaining && indices.length < 20; i++) {
+    for (let i = first; i < cues.length && remaining && indices.length < BATCH_SIZE; i++) {
       if (cueAt(i).startMs > now + 180000) break;
       if (cueAt(i).endMs <= now) continue;
       remaining--;
@@ -70,6 +74,9 @@ export function scheduleSubtitles(
       .map((c) => c.text)
       .filter((text) => text.trim())
       .slice(-3);
+    let missing: number[] = [];
+    let failure: Failure = { type: 'badResponse' };
+    let split = false;
     try {
       const result = await translate({
         kind: 'subtitle',
@@ -80,20 +87,36 @@ export function scheduleSubtitles(
       if (generation !== translations) return;
       for (const i of indices) {
         const text = result[i];
-        if (typeof text === 'string') translations[i] = text;
-        else {
-          latest = { type: 'badResponse' };
-          failed.add(i);
-        }
+        if (typeof text === 'string' && text.trim()) translations[i] = text;
+        else missing.push(i);
       }
       render(translations);
     } catch (error) {
       if (generation !== translations) return;
-      latest = toFailure(error);
-      for (const i of indices) failed.add(i);
+      failure = toFailure(error);
+      missing = indices;
+      split = failure.type === 'badResponse' && indices.length > 1;
     }
     if (generation !== translations) return;
     for (const i of indices) pending.delete(i);
+    const canRecover = !adPlaying() && (split || missing.length < indices.length);
+    const eligible: number[] = [];
+    for (const i of missing) {
+      if (canRecover && !recovered.has(i)) {
+        recovered.add(i);
+        eligible.push(i);
+      } else {
+        latest = failure;
+        failed.add(i);
+      }
+    }
+    if (eligible.length) {
+      const middle = split ? Math.ceil(eligible.length / 2) : eligible.length;
+      const batches =
+        eligible.length > middle ? [eligible.slice(0, middle), eligible.slice(middle)] : [eligible];
+      if (isRetry) retrying += batches.length;
+      for (const batch of batches) void send(batch, isRetry);
+    }
     if (isRetry) retrying--;
     notify();
     void pump();
@@ -102,6 +125,7 @@ export function scheduleSubtitles(
   video.addEventListener('seeked', pump);
   void pump();
   function clearFailures() {
+    recovered.clear();
     failed.clear();
     latest = undefined;
     retrying = 0;

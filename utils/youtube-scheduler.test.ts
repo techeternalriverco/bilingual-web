@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { TranslationFailure } from './translation-failure';
 import type { TranslateRequest, TranslateResponse } from './translation-service';
 import { scheduleSubtitles } from './youtube-scheduler';
 
@@ -41,18 +42,20 @@ it('slides a serial forty-cue window with preceding context', async () => {
   expect(requests[0]).toMatchObject({
     kind: 'subtitle',
     title: 'Film',
-    paragraphs: [...Array.from({ length: 20 }, (_, i) => ({ id: String(i), text: `line ${i}` }))],
+    paragraphs: [...Array.from({ length: 10 }, (_, i) => ({ id: String(i), text: `line ${i}` }))],
   });
   expect(requests[0]).not.toHaveProperty('context');
   batches[0]!.resolve({});
   await Promise.resolve();
-  expect(requests[1]!.context).toEqual(['line 17', 'line 18', 'line 19']);
-  expect(requests[1]!.paragraphs).toHaveLength(20);
-  batches[1]!.resolve({});
-  await Promise.resolve();
-  expect(requests).toHaveLength(2);
+  expect(requests[1]!.context).toEqual(['line 7', 'line 8', 'line 9']);
+  for (let i = 1; i < 4; i++) {
+    expect(requests[i]!.paragraphs).toHaveLength(10);
+    batches[i]!.resolve({});
+    await Promise.resolve();
+  }
+  expect(requests).toHaveLength(4);
   move(1.5);
-  expect(requests[2]!.paragraphs).toEqual([{ id: '40', text: 'line 40' }]);
+  expect(requests[4]!.paragraphs).toEqual([{ id: '40', text: 'line 40' }]);
 });
 
 it('limits sparse cues to three minutes and settles failures until reset', async () => {
@@ -73,20 +76,22 @@ it('seeks immediately past queued work and ignores stale generations', async () 
   expect(requests[1]!.paragraphs[0]!.id).toBe('70');
   batches[0]!.resolve({ '0': 'first' });
   await Promise.resolve();
-  expect(requests).toHaveLength(2);
+  expect(requests).toHaveLength(3);
+  expect(requests[2]!.paragraphs).toEqual(requests[0]!.paragraphs.slice(1));
   expect(render).toHaveBeenCalledWith({ '0': 'first' });
   scheduler.reset();
   expect(render).toHaveBeenLastCalledWith({});
-  expect(requests[2]!.paragraphs[0]!.id).toBe('70');
+  expect(requests[3]!.paragraphs[0]!.id).toBe('70');
+  batches[2]!.reject(badResponse);
   batches[1]!.resolve({ '70': 'old' });
   await Promise.resolve();
   scheduler.stop();
-  batches[2]!.resolve({ '70': 'late' });
+  batches[3]!.resolve({ '70': 'late' });
   await Promise.resolve();
   move(30);
   move(0, 'seeked');
   expect(render).toHaveBeenCalledTimes(2);
-  expect(requests).toHaveLength(3);
+  expect(requests).toHaveLength(4);
 });
 
 it('counts active and upcoming captions, not expired overlaps, toward forty', async () => {
@@ -94,10 +99,12 @@ it('counts active and upcoming captions, not expired overlaps, toward forty', as
   expect(requests[0]!.paragraphs.slice(0, 2).map((p) => p.id)).toEqual(['0', '55']);
   batches[0]!.resolve({});
   await Promise.resolve();
-  expect(requests[1]!.paragraphs.at(-1)?.id).toBe('93');
-  batches[1]!.resolve({});
-  await Promise.resolve();
-  expect(requests).toHaveLength(2);
+  for (let i = 1; i < 4; i++) {
+    batches[i]!.resolve({});
+    await Promise.resolve();
+  }
+  expect(requests[3]!.paragraphs.at(-1)?.id).toBe('93');
+  expect(requests).toHaveLength(4);
 });
 
 it('keeps follow-on work local when seeking just before the first pending cue', async () => {
@@ -122,7 +129,7 @@ it('waits for a revisited pending window before submitting its second batch', as
   expect(requests).toHaveLength(2);
   batches[0]!.resolve({});
   await Promise.resolve();
-  expect(requests[2]!.paragraphs[0]!.id).toBe('20');
+  expect(requests[2]!.paragraphs[0]!.id).toBe('10');
 });
 
 it('prioritizes fresh active speech even when an old overlapping cue is pending', () => {
@@ -158,11 +165,10 @@ it('preserves partial translations and retries only missing IDs in playback orde
   const { status, batches, requests, render, move } = setup(50);
   batches[0]!.resolve({ 0: 'ok', 2: 'ok2' });
   await Promise.resolve();
-  expect(status).toHaveBeenLastCalledWith({ type: 'badResponse' }, false, expect.any(Function));
+  expect(status.mock.lastCall?.[0]).toBeUndefined();
   expect(render).toHaveBeenCalledWith({ 0: 'ok', 2: 'ok2' });
   move(0, 'seeked');
-  expect(requests).toHaveLength(1);
-  status.mock.lastCall![2]();
+  expect(requests).toHaveLength(2);
   expect(requests[1]).toEqual({
     kind: 'subtitle',
     title: 'Film',
@@ -172,10 +178,114 @@ it('preserves partial translations and retries only missing IDs in playback orde
       { id: '3', text: 'line 3' },
     ],
   });
+  batches[1]!.resolve({ 1: 'one' });
+  await Promise.resolve();
+  expect(status).toHaveBeenLastCalledWith({ type: 'badResponse' }, false, expect.any(Function));
+  move(0);
+  expect(requests).toHaveLength(2);
+  status.mock.lastCall![2]();
+  expect(requests[2]!.paragraphs).toEqual([{ id: '3', text: 'line 3' }]);
+});
+
+const badResponse = new TranslationFailure({ type: 'badResponse' });
+
+it('splits ten bad cues once and keeps both halves pending until they settle', async () => {
+  const { batches, requests, status, move } = setup(20);
+  batches[0]!.reject(badResponse);
+  await Promise.resolve();
+  expect(requests.slice(1).map((r) => r.paragraphs.map((p) => p.id))).toEqual([
+    ['0', '1', '2', '3', '4'],
+    ['5', '6', '7', '8', '9'],
+  ]);
+  expect(requests[2]).toMatchObject({ title: 'Film', context: ['line 2', 'line 3', 'line 4'] });
+  expect(status.mock.lastCall?.[0]).toBeUndefined();
+  move(0, 'seeked');
+  batches[1]!.reject(badResponse);
+  batches[2]!.reject(badResponse);
+  await Promise.resolve();
+  expect(status.mock.lastCall?.[0]).toEqual({ type: 'badResponse' });
+  move(0);
+  move(0, 'seeked');
+  expect(requests).toHaveLength(3);
+});
+
+it('keeps manual Retry busy across both recovery batches without replenishing used attempts', async () => {
+  const { batches, requests, status } = setup(50);
+  batches[0]!.resolve({});
+  await Promise.resolve();
+  expect(requests).toHaveLength(1);
+  const retry = status.mock.lastCall![2];
+  retry();
+  batches[1]!.reject(badResponse);
+  await Promise.resolve();
+  expect(status.mock.lastCall![1]).toBe(true);
+  batches[2]!.reject(badResponse);
+  await Promise.resolve();
+  retry();
+  expect(requests).toHaveLength(4);
+  batches[3]!.resolve({ 2: 'two', 3: 'three' });
+  await Promise.resolve();
+  expect(status.mock.lastCall![1]).toBe(false);
+  retry();
+  batches[4]!.reject(badResponse);
+  await Promise.resolve();
+  expect(requests).toHaveLength(5);
+});
+
+it('fails omissions during ads without spending recovery on them', async () => {
+  const { player, batches, requests, status } = setup(50);
+  player.classList.add('ad-showing');
+  batches[0]!.resolve({ 0: 'ok' });
+  await Promise.resolve();
+  expect(requests).toHaveLength(1);
+  expect(status.mock.lastCall![0]).toEqual({ type: 'badResponse' });
+  player.classList.remove('ad-showing');
+  status.mock.lastCall![2]();
+  batches[1]!.reject(badResponse);
+  await Promise.resolve();
+  expect(requests.slice(2).map((r) => r.paragraphs.length)).toEqual([2, 1]);
+});
+
+it('renews recovery after reset and ignores stale recovery replies', async () => {
+  const { scheduler, batches, requests, render, status } = setup(50);
+  batches[0]!.reject(badResponse);
+  await Promise.resolve();
+  scheduler.reset();
+  batches[1]!.resolve({ 0: 'old' });
+  batches[2]!.reject(badResponse);
+  batches[3]!.reject(badResponse);
+  await Promise.resolve();
+  expect(requests).toHaveLength(6);
+  expect(render).toHaveBeenCalledTimes(1);
+  expect(status.mock.lastCall![0]).toBeUndefined();
+});
+
+it.each([
+  { type: 'invalidKey' },
+  { type: 'insufficientCredits' },
+  { type: 'rateLimited' },
+  { type: 'http', status: 500 },
+  { type: 'network' },
+] as const)('does not recover a $type failure on playback events', async (failure) => {
+  const { batches, requests, status, move } = setup(50);
+  batches[0]!.reject(new TranslationFailure(failure));
+  await Promise.resolve();
+  move(0, 'seeked');
+  move(0);
+  expect(requests).toHaveLength(1);
+  expect(status.mock.lastCall![0]).toEqual(failure);
+});
+
+it('fails a single bad cue without resending it', async () => {
+  const { batches, requests, status } = setup(181);
+  batches[0]!.reject(badResponse);
+  await Promise.resolve();
+  expect(requests).toHaveLength(1);
+  expect(status.mock.lastCall![0]).toEqual({ type: 'badResponse' });
 });
 
 it('holds Retry until all batches settle, merges new failures and ignores stale retries', async () => {
-  const { status, batches, requests, move, scheduler, render } = setup();
+  const { status, batches, requests, move, scheduler, render } = setup(9.4);
   batches[0]!.reject(new Error());
   await Promise.resolve();
   batches[1]!.reject(new Error());
@@ -186,7 +296,7 @@ it('holds Retry until all batches settle, merges new failures and ignores stale 
   expect(requests).toHaveLength(4);
   expect(requests[2]).toEqual(requests[0]);
   expect(requests[3]).toEqual(requests[1]);
-  move(80, 'seeked');
+  move(846, 'seeked');
   batches[4]!.resolve({});
   await Promise.resolve();
   expect(status).toHaveBeenLastCalledWith({ type: 'badResponse' }, true, expect.any(Function));
@@ -201,7 +311,7 @@ it('holds Retry until all batches settle, merges new failures and ignores stale 
   expect(requests[6]).toEqual(requests[4]);
   scheduler.reset();
   batches[5]!.reject(new Error());
-  batches[6]!.resolve({ 80: 'late' });
+  batches[6]!.resolve({ 90: 'late' });
   await Promise.resolve();
   expect(status).toHaveBeenLastCalledWith(undefined, false, expect.any(Function));
   expect(render).toHaveBeenLastCalledWith({});
