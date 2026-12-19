@@ -36,14 +36,22 @@ export function scheduleSubtitles(
   }
   function retry() {
     if (retrying.size || !failed.size || adPlaying()) return;
-    const indices = [...failed].sort((a, b) => a - b);
+    const now = video.currentTime * 1000;
+    const upcoming: number[] = [];
+    const expired: number[] = [];
+    for (const i of [...failed].sort((a, b) => a - b)) {
+      if (cueAt(i).endMs > now) upcoming.push(i);
+      else expired.push(i);
+      retrying.add(i);
+    }
     failed.clear();
     retryBlock = blocking;
     blocking = undefined;
-    for (const i of indices) retrying.add(i);
     notify();
-    for (let i = 0; i < indices.length; i += BATCH_SIZE)
-      void send(indices.slice(i, i + BATCH_SIZE));
+    for (const indices of [upcoming, expired]) {
+      for (let i = 0; i < indices.length; i += BATCH_SIZE)
+        void send(indices.slice(i, i + BATCH_SIZE));
+    }
   }
   function pump() {
     if (adPlaying()) return;

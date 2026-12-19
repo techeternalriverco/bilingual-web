@@ -193,6 +193,30 @@ it('preserves partial translations and retries only missing IDs in playback orde
 
 const badResponse = new TranslationFailure({ type: 'badResponse' });
 
+it('retries active overlaps and upcoming cues in separate batches ahead of expired cues', async () => {
+  const { batches, requests, status, move, setAd } = setup(1, 0, 0, 100);
+  batches[0]!.reject(new Error());
+  await Promise.resolve();
+  batches[1]!.reject(new Error());
+  await Promise.resolve();
+  move(6);
+  const retry = status.mock.lastCall![2];
+  setAd(true);
+  retry();
+  expect(requests).toHaveLength(3);
+  setAd(false);
+  retry();
+  retry();
+  expect(requests.slice(3).map((r) => r.paragraphs.map((p) => p.id))).toEqual([
+    ['0', '6', '7', '8', '9', '10', '11', '12', '13', '14'],
+    ['15', '16', '17', '18', '19'],
+    ['1', '2', '3', '4', '5'],
+  ]);
+  expect(requests[3]).not.toHaveProperty('context');
+  expect(requests[4]!.context).toEqual(['line 12', 'line 13', 'line 14']);
+  expect(requests[5]!.context).toEqual(['line 0']);
+});
+
 it.each(['invalidKey', 'insufficientCredits'] as const)(
   'keeps %s global through concurrent failures until retry settles without a blocker',
   async (type) => {
@@ -389,11 +413,11 @@ it('holds Retry until all batches settle, merges new failures and ignores stale 
   await Promise.resolve();
   expect(status).toHaveBeenLastCalledWith({ type: 'network' }, false, expect.any(Function));
   status.mock.lastCall![2]();
-  expect(requests[5]).toEqual(requests[1]);
-  expect(requests[6]).toEqual(requests[4]);
+  expect(requests[5]).toEqual(requests[4]);
+  expect(requests[6]).toEqual(requests[1]);
   scheduler.reset();
-  batches[5]!.reject(new Error());
-  batches[6]!.resolve({ 90: 'late' });
+  batches[6]!.reject(new Error());
+  batches[5]!.resolve({ 90: 'late' });
   await Promise.resolve();
   expect(status).toHaveBeenLastCalledWith(undefined, false, expect.any(Function));
   expect(render).toHaveBeenLastCalledWith({});
