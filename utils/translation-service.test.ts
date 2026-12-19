@@ -129,6 +129,7 @@ describe('translation service', () => {
     '[" ",""]',
     '[]',
     '{"translations":["one","two"]}',
+    '{"input":["One","Two"],"translations":',
     '[{"n":0,"text":"extra"},{"n":3,"text":"extra"}]',
     '[{"n":1,"text":false},{"n":2,"text":" "}]',
   ])('rejects unusable subtitle output %s without caching', async (content) => {
@@ -173,6 +174,22 @@ describe('translation service', () => {
     expect(await service().translate(subtitle)).toEqual({ a: 'hello', b: 'rules' });
     expect(await service().translate(subtitle)).toEqual({ a: 'hello', b: 'rules' });
     expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('prefers unfenced numbered translations over positional source strings', async () => {
+    const fetchMock = stubFetch(
+      'For ["One","Two"] the translations are: [{"n":1,"text":"一"},{"n":2,"text":"二"}]',
+    );
+    expect(await service().translate(subtitle)).toEqual({ a: '一', b: '二' });
+    expect(await service().translate(subtitle)).toEqual({ a: '一', b: '二' });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('keeps an inline subtitle array after a prose inch mark', async () => {
+    stubFetch('For the 12" screen: [{"n":1,"text":"十二吋螢幕"}]');
+    expect(
+      await service().translate({ ...subtitle, paragraphs: subtitle.paragraphs.slice(0, 1) }),
+    ).toEqual({ a: '十二吋螢幕' });
   });
 
   it('calls OpenRouter chat completions with the saved key and model', async () => {

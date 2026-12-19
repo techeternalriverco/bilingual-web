@@ -62,40 +62,48 @@ export function buildTranslationPrompt(options: {
 }
 
 function* subtitleArrays(content: string) {
-  const stack: number[] = [];
-  const ends = new Map<number, number>();
-  for (const match of content.matchAll(/"(?:[^"\\\r\n]|\\.)*"|[[\]{}]/g)) {
-    const token = match[0];
-    if (token === '[' || token === '{') stack.push(match.index);
-    else if (token === ']' || token === '}') {
-      const start = stack.pop();
-      if (start !== undefined) ends.set(start, match.index + 1);
+  const scalar = /"(?:[^"\\\r\n]|\\.)*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null|[\s,:]+/y;
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < content.length; i++) {
+    const token = content[i];
+    if (token === '[' || token === '{') {
+      if (depth === 0) start = i;
+      depth++;
+      continue;
     }
-  }
-  for (let start = 0; start < content.length; start++) {
-    const end = ends.get(start);
-    if (end === undefined) continue;
+    if (!depth) continue;
+    if (token !== ']' && token !== '}') {
+      scalar.lastIndex = i;
+      if (scalar.test(content)) i = scalar.lastIndex - 1;
+      else depth = 0;
+      continue;
+    }
+    depth--;
+    if (depth || token !== ']') continue;
     let value: unknown;
     try {
-      value = JSON.parse(content.slice(start, end));
+      value = JSON.parse(content.slice(start, i + 1));
     } catch {
       continue;
     }
     if (Array.isArray(value))
       yield { items: value, fenced: /```(?:json)?\s*$/i.test(content.slice(0, start)) };
-    start = end - 1;
   }
 }
 
 export function parseSubtitles(content: string, count: number): (string | undefined)[] {
-  let fallback: (string | undefined)[] | undefined;
+  let best:
+    | { fenced: boolean; numbered: boolean; translations: (string | undefined)[] }
+    | undefined;
   for (const { items, fenced } of subtitleArrays(content)) {
     const translations = alignSubtitles(items, count);
     if (!translations.length) continue;
-    if (fenced) return translations;
-    fallback ??= translations;
+    const numbered = !items.every((item) => typeof item === 'string');
+    if (!best || (fenced && !best.fenced) || (fenced === best.fenced && numbered && !best.numbered))
+      best = { fenced, numbered, translations };
   }
-  if (fallback) return fallback;
+  if (best) return best.translations;
   throw new Error('Missing subtitle translations');
 }
 
