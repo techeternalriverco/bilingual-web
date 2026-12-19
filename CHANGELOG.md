@@ -2,6 +2,14 @@
 
 All notable changes to this component, newest first. One release per delivered change; versions are MAJOR.MINOR.PATCH, and each entry says what users can see.
 
+## [0.17.0] - 2026-12-19
+
+### Added
+
+- The extension now displays a custom dual-tile bilingual icon ("A" and "文" inside a dark charcoal squircle on a transparent background) in the Chrome toolbar and on the Chrome extensions page, replacing Chrome's default gray "b" placeholder.
+
+Brief: Add custom E1 dual-tile extension icon for Chrome toolbar and extensions page
+
 ## [0.16.2] - 2026-12-19
 
 ### Fixed
