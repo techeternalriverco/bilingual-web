@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # 01: Dual-tile YouTube subtitle button icon
 
 **What to build:** Replace the YouTube watch-page bilingual subtitle toggle button's monochrome white-outline icon with the approved V3 two-tone overlapping bilingual tiles inline `<svg>` icon (upper-left warm-white `#F8FAFC` tile with dark `#18181B` vector `"A"` and lower-right amber-gold `#F59E0B` tile with dark `#18181B` vector `"文"`, separated by a transparent overlap cutout on a transparent canvas), while preserving the active red underline (`inset 0 -3px #f33`), button placement, accessibility attributes, tooltips, `siteRules` carve-out, and webpage translation exclusions.

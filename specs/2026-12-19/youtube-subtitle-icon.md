@@ -1,4 +1,4 @@
-Status: completed
+Status: merged
 # YouTube subtitle button icon
 
 Issue: `https://github.com/techeternalriverco/bilingual-web/issues/8`
