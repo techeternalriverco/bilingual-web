@@ -1,4 +1,4 @@
-Status: in_progress
+Status: completed
 # 01: E1 Chrome extension icon and zip verification
 
 **What to build:** Package and declare the four approved E1 dual-tile transparent RGBA PNG extension icons (`16×16`, `32×32`, `48×48`, and `128×128`) unchanged in the Chrome Manifest V3 build and distributable zip archive so Chrome displays the branded icon in the toolbar and `chrome://extensions` instead of its default gray `"b"` placeholder, and extend Chrome zip packaging verification (and its test suite) to assert the `16`, `32`, `48`, and `128` manifest icon declarations, archive presence, exact pixel dimensions, and transparent RGBA PNG format while keeping all existing permissions, host permissions, content script registrations, and Lucide ISC license checks intact.
