@@ -50,7 +50,10 @@ function checkIcons(name, icons) {
       continue;
     }
     try {
-      const png = PNG.sync.read(execFileSync('unzip', ['-p', `.output/${zips[0]}`, path]));
+      const literalPattern = path.replace(/[\\*?[]/g, '\\$&');
+      const png = PNG.sync.read(
+        execFileSync('unzip', ['-p', `.output/${zips[0]}`, literalPattern]),
+      );
       if (png.colorType !== 6 || png.depth !== 8) {
         problems.push(`${name}[${size}] must be an 8-bit RGBA PNG`);
       }

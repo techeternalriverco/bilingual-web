@@ -13,13 +13,13 @@ const youtube = {
   js: ['content-scripts/youtube.js'],
 };
 const icons = { 16: 'icon/16.png', 32: 'icon/32.png', 48: 'icon/48.png', 128: 'icon/128.png' };
-function check(overrides, replacementIcon) {
+function check(overrides, replacementIcon, iconPath = icons[16]) {
   const cwd = mkdtempSync(join(tmpdir(), 'caption-archive-'));
   try {
     mkdirSync(join(cwd, '.output'));
     cpSync('public/icon', join(cwd, 'icon'), { recursive: true });
     mkdirSync(join(cwd, 'content-scripts'));
-    if (replacementIcon) writeFileSync(join(cwd, icons[16]), replacementIcon);
+    if (replacementIcon) writeFileSync(join(cwd, iconPath), replacementIcon);
     writeFileSync(join(cwd, 'package.json'), JSON.stringify({ version: '1' }));
     writeFileSync(
       join(cwd, 'manifest.json'),
@@ -67,6 +67,14 @@ it('allows a complete toolbar icon map but not a string or partial map', () => {
 it('requires every declared extension and toolbar icon in the archive', () => {
   expect(check({ icons: { ...icons, 16: 'missing.png' } }).status).toBe(1);
   expect(check({ action: { default_icon: { ...icons, 64: 'missing.png' } } }).status).toBe(1);
+});
+
+it('reads the literal icon path even when it matches another file as a glob', () => {
+  const path = 'icon/[1]6.png';
+  const manifest = { icons: { ...icons, 16: path } };
+  expect(check(manifest, 'not a PNG', path).status).toBe(1);
+  const valid = PNG.sync.write(new PNG({ width: 16, height: 16 }));
+  expect(check(manifest, valid, path).status).toBe(0);
 });
 
 it('rejects non-PNG files and icons with the wrong dimensions', () => {
