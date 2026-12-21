@@ -11,7 +11,7 @@ node_modules/
 # ship-spec pipeline state
 /.pipeline/
 
-# Local agent logs, e.g. tool-failures.jsonl from ~/.claude/hooks/log-tool-failure.sh
+# Local agent logs
 /.logs/
 
 # WXT build output

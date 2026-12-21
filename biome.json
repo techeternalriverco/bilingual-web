@@ -27,7 +27,6 @@
     "includes": [
       "**",
       "!**/.agents",
-      "!**/.claude",
       "!**/.logs",
       "!**/.output",
       "!**/.pipeline",

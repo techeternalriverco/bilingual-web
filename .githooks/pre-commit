@@ -8,7 +8,7 @@ cd "$repo_root"
 
 is_ignored_tool_path() {
   case "$1" in
-    .agents/* | .claude/* | .pipeline/* | .logs/* | .git/* | \
+    .agents/* | .pipeline/* | .logs/* | .git/* | \
     skills-lock.json | */skills-lock.json | \
     package-lock.json | */package-lock.json | \
     pnpm-lock.yaml | */pnpm-lock.yaml)
