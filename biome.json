@@ -38,7 +38,7 @@
       "!**/node_modules",
       "!**/package-lock.json",
       "!**/playwright-report",
-      "!**/pnpm-lock.yaml",
+      "!**/bun.lock",
       "!**/skills-lock.json",
       "!**/test-results",
       "!specs/**/*.fixture.html",

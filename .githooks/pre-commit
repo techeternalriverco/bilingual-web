@@ -11,7 +11,7 @@ is_ignored_tool_path() {
     .agents/* | .pipeline/* | .logs/* | .git/* | \
     skills-lock.json | */skills-lock.json | \
     package-lock.json | */package-lock.json | \
-    pnpm-lock.yaml | */pnpm-lock.yaml)
+    bun.lock | */bun.lock)
       return 0
       ;;
   esac
@@ -94,9 +94,9 @@ check_biome_package() {
 
   if ! (cd "$snapshot" && "$biome_bin" check --no-errors-on-unmatched "${rel_files[@]}"); then
     printf '\npre-commit: Biome lint/format check failed in %s.\n' "$pkg_dir" >&2
-    printf 'pre-commit: run pnpm lint:fix in %s and re-stage the fixes.\n' "$pkg_dir" >&2
+    printf 'pre-commit: run bun run lint:fix in %s and re-stage the fixes.\n' "$pkg_dir" >&2
     return 1
   fi
 }
 
-git diff --cached --name-only --find-renames -z --diff-filter=ACMRT | check_biome_package . "pnpm install"
+git diff --cached --name-only --find-renames -z --diff-filter=ACMRT | check_biome_package . "bun install"

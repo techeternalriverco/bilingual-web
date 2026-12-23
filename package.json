@@ -14,7 +14,7 @@
     "test": "vitest run",
     "postinstall": "wxt prepare",
     "check:zip": "rm -f .output/*-chrome.zip && wxt zip && node scripts/check-zip.mjs",
-    "verify": "pnpm lint && pnpm compile && pnpm test && pnpm check:zip"
+    "verify": "bun run lint && bun run compile && bun run test && bun run check:zip"
   },
   "dependencies": {
     "react": "^19.3.1",

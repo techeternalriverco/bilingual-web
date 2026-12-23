@@ -80,7 +80,7 @@ it('rejects a staged formatting violation without changing the file or index and
 
   expect(rejected.status).not.toBe(0);
   expect(rejected.stderr).toContain(sourceFile);
-  expect(rejected.stderr).toContain('pnpm lint:fix');
+  expect(rejected.stderr).toContain('bun run lint:fix');
   expect(readFileSync(join(worktree, sourceFile), 'utf8')).toBe(validSource);
   expect(git(worktree, 'diff', '--cached')).toBe(stagedDiff);
 
@@ -237,6 +237,8 @@ it('accepts URL strings, shebangs and the allowed linter and compiler directives
 
 it('allows documentation and ignored tool metadata without dependencies', () => {
   stage('notes.md', '# Notes\n');
+  stage('bun.lock', '{"lockfileVersion":2,}\n');
+  stage('bunfig.toml', '[install]\nlinker = "isolated"\n');
   stage('skills-lock.json', '{"lockfile":true}\n');
   stage('.agents/skill.json', '{"metadata":true}\n');
   stage('.agents/skill.js', '// Ignored tool source.\n');
@@ -251,14 +253,14 @@ it.each([
   ['sample.ts', 'oxc-parser'],
   ['sample.css', 'biome'],
   ['sample.jsonc', 'biome'],
-])('requires pnpm install before committing %s without %s', (file, dependency) => {
+])('requires bun install before committing %s without %s', (file, dependency) => {
   stage(file, '');
 
   const result = commit();
 
   expect(result.status).not.toBe(0);
   expect(result.stderr).toContain(dependency);
-  expect(result.stderr).toContain('pnpm install');
+  expect(result.stderr).toContain('bun install');
 });
 
 it('allows CSS and JSONC comments with Biome installed but without oxc-parser', () => {
@@ -288,7 +290,7 @@ it('prints a Node.js install hint when committing staged TypeScript without Node
 
   expect(result.status).not.toBe(0);
   expect(result.stderr).toContain('install Node.js');
-  expect(result.stderr).toContain('pnpm install');
+  expect(result.stderr).toContain('bun install');
 });
 
 it('enforces React-domain lint rules when package.json is in the index but unstaged', () => {

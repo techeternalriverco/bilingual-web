@@ -83,7 +83,7 @@ async function loadParser() {
     return parseSync;
   } catch (error) {
     console.error(`pre-commit: could not load oxc-parser: ${error.message}`);
-    console.error('pre-commit: run pnpm install to check staged JS/TS files.');
+    console.error('pre-commit: run bun install to check staged JS/TS files.');
     process.exit(1);
   }
 }
