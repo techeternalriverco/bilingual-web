@@ -2,6 +2,88 @@
 
 All notable changes to this component, newest first. One release per delivered change; versions are MAJOR.MINOR.PATCH, and each entry says what users can see.
 
+## [0.17.0] - 2026-12-19
+
+### Added
+
+- The extension now displays a custom dual-tile bilingual icon ("A" and "文" inside a dark charcoal squircle on a transparent background) in the Chrome toolbar and on the Chrome extensions page, replacing Chrome's default gray "b" placeholder.
+
+Brief: Add custom E1 dual-tile extension icon for Chrome toolbar and extensions page
+
+## [0.16.2] - 2026-12-19
+
+### Fixed
+
+- The YouTube bilingual subtitle error bar no longer stays pinned beneath successfully translated subtitles when a distant lookahead batch or earlier segment fails; per-batch errors now appear only while playing an untranslated failed cue, while invalid API key and exhausted credit errors still appear immediately until resolved.
+- Clicking Retry on the YouTube subtitle error bar now prioritizes failed captions at or after the current playback position before older skipped segments so the subtitle on screen recovers first.
+
+Brief: Scope YouTube subtitle error bar to active playback instead of global lookahead failures
+
+## [0.16.1] - 2026-12-19
+
+### Fixed
+
+- YouTube bilingual subtitle translation now splits batches to at most 10 captions, aligns numbered replies tolerantly with partial caching, and automatically performs a one-time split or missing-caption recovery when a model returns an unexpected format, reducing whole-batch translation errors during live playback.
+
+Brief: Make YouTube subtitle batch translation resilient to badResponse failures
+
+## [0.16.0] - 2026-12-19
+
+### Changed
+
+- The YouTube player bilingual subtitles button now displays a two-tone overlapping bilingual tiles icon ("A" and "文") with a transparent separation cutout, making it easier to distinguish from YouTube's native CC control while keeping the active red underline.
+
+Brief: Update YouTube bilingual subtitle button icon to dual-tile bilingual design
+
+## [0.15.0] - 2026-12-15
+
+### Added
+
+- YouTube bilingual subtitles now hide automatically during pre-roll and mid-roll ads (leaving native captions visible and pausing lookahead translation) and restore seamlessly when the main video resumes.
+- YouTube bilingual subtitles, notices, and error messages now lift automatically above YouTube's bottom control bar when player controls are visible and settle back down when controls auto-hide.
+- Clicking the YouTube bilingual subtitles button on a video with no English captions, or while the target language is already set to English, now keeps native captions visible without sending translation requests and shows a clear status notice.
+- Failed YouTube subtitle translation batches now keep playing with English cues visible, cache nothing, and show a non-intrusive error bar with a Retry button to retry only the failed cues.
+- Clicking the YouTube bilingual subtitles button on a watch tab left open across an extension install, update, or reload now recovers caption capture automatically when permitted, or shows a clear reload prompt instead of failing silently.
+
+### Changed
+
+- Switching the target language to English while YouTube bilingual subtitles are active now stops subtitles immediately without sending further translation requests and shows a status notice.
+
+Brief: Harden YouTube bilingual subtitle playback states and edge cases
+
+## [0.14.0] - 2026-12-15
+
+### Added
+
+- YouTube watch pages now show a dedicated bilingual subtitles button in the player control bar next to native CC (OFF by default, resetting to OFF whenever you switch videos). Clicking it translates upcoming English captions ahead of playback and shows an in-player overlay with English on top and the translation below across normal, theater, and fullscreen views, following your target language and display mode live while hiding YouTube's native captions until you turn it off.
+- Without an OpenRouter API key, clicking the YouTube subtitles button opens the settings page instead of sending translation requests.
+
+### Changed
+
+- The YouTube player bilingual subtitles button remains available and works on click even when YouTube is set to "Never translate" or the webpage floating button is turned off, while webpage translation, hover translation, and the floating button continue following your site rules and skip the subtitle overlay and player button.
+
+Brief: Add YouTube player bilingual subtitle button, overlay, and lookahead translation
+
+## [0.13.0] - 2026-12-15
+
+### Added
+
+- Background translation now supports a dedicated subtitle mode that translates spoken video captions naturally and concisely using the video title and optional preceding lines for context, with Taiwan vocabulary and punctuation for Traditional Chinese (Taiwan) and an isolated translation cache that never collides with webpage translations.
+
+Brief: Add subtitle translation mode and isolated cache to background translation service
+
+## [0.12.0] - 2026-12-15
+
+### Added
+
+- On YouTube watch pages, the extension passively captures the player's own English captions without adding new Chrome permissions or sending translation requests, prefers manual English tracks over auto-generated English tracks, merges fragmented auto-generated captions into clean sentence-level timestamped cues, and resets captured captions immediately when navigating to another video or reloading the extension.
+
+### Fixed
+
+- Restored the required Lucide ISC license notice in the built content script bundle.
+
+Brief: Capture and parse YouTube English captions with ASR sentence merging
+
 ## [0.11.2] - 2026-12-08
 
 ### Changed

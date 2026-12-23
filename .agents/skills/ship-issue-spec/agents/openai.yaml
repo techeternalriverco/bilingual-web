@@ -1,0 +1,5 @@
+interface:
+  display_name: "Ship Issue Spec"
+  short_description: "Ship a GitHub Issue Spec through Orca workers"
+policy:
+  allow_implicit_invocation: false

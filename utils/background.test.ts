@@ -12,6 +12,63 @@ beforeEach(() => {
 });
 
 describe('background startup', () => {
+  it('injects one MAIN bridge per top-frame YouTube document and rejects other senders', async () => {
+    const pending = Promise.withResolvers<never[]>();
+    const inject = vi
+      .spyOn(browser.scripting, 'executeScript')
+      .mockImplementation(async () => pending.promise);
+    background.main();
+    await fakeBrowser.windows.create({ focused: true });
+    const tab = await fakeBrowser.tabs.create({ url: 'https://www.youtube.com/watch?v=A' });
+    type Sender = Parameters<typeof fakeBrowser.runtime.onMessage.trigger>[1];
+    const sender: Sender = {
+      tab,
+      frameId: 0,
+      documentId: 'original',
+      url: 'https://www.youtube.com/watch?v=A',
+      documentLifecycle: 'active',
+    };
+    const reply = vi.fn();
+    const request = (changes: Partial<typeof sender> = {}) =>
+      fakeBrowser.runtime.onMessage.trigger(
+        { type: 'injectYouTubeBridge' },
+        { ...sender, ...changes },
+        reply,
+      );
+    for (const changes of [
+      { frameId: 2 },
+      { documentId: undefined },
+      { documentId: '' },
+      { documentId: '   ' },
+      { url: 'https://www.youtube.com.evil.test' },
+      { url: 'invalid' },
+      { documentLifecycle: 'cached' as const },
+      { tab: undefined },
+    ])
+      await request(changes);
+    expect(inject).not.toHaveBeenCalled();
+    expect(reply.mock.calls).toEqual(Array(8).fill([false]));
+    reply.mockClear();
+    await request();
+    await request();
+    expect(inject).toHaveBeenCalledExactlyOnceWith({
+      world: 'MAIN',
+      target: { tabId: tab.id, documentIds: ['original'] },
+      files: ['content-scripts/youtube.js'],
+    });
+    await request({ documentId: 'replacement' });
+    expect(inject).toHaveBeenCalledTimes(2);
+    expect(inject).toHaveBeenLastCalledWith({
+      world: 'MAIN',
+      target: { tabId: tab.id, documentIds: ['replacement'] },
+      files: ['content-scripts/youtube.js'],
+    });
+    pending.resolve([]);
+    await vi.waitFor(() => expect(reply.mock.calls).toEqual([[true], [true], [true]]));
+    inject.mockRejectedValueOnce(new Error('denied'));
+    await request();
+    await vi.waitFor(() => expect(reply).toHaveBeenLastCalledWith(false));
+  });
   it('persists a page-originated position and pushes it to every tab without changing other settings', async () => {
     await saveSettings({ apiKey: 'sk-or-secret', targetLanguage: 'de' });
     await fakeBrowser.windows.create({ focused: true });
@@ -109,6 +166,54 @@ describe('background startup', () => {
     ).rejects.toMatchObject({ failure: { type: 'invalidKey' } });
     expect(browser.commands.onCommand.addListener).toHaveBeenCalledOnce();
   });
+
+  it('forwards nonblank subtitle context to OpenRouter and returns only cue translations', async () => {
+    await saveSettings({ apiKey: 'sk-or-secret', targetLanguage: 'de' });
+    background.main();
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+      Response.json({ choices: [{ message: { content: '["Hallo!"]' } }] }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const send = vi.spyOn(browser.runtime, 'sendMessage');
+    const request = {
+      kind: 'subtitle' as const,
+      title: 'An interview',
+      context: ['Meet Jane.', '  ', 'She smiles.'],
+      paragraphs: [{ id: 'c', text: 'Hello!' }],
+    };
+    expect(await requestTranslation(request)).toEqual({ c: 'Hallo!' });
+    expect(send).toHaveBeenCalledWith({ type: 'translateBatch', request });
+    const { messages } = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(messages[0].content).toContain('German (de)');
+    expect(messages[0].content).not.toContain('Taiwan');
+    expect(messages[0].content).toContain('Preceding captions: ["Meet Jane.","She smiles."]');
+    expect(JSON.parse(messages[1].content)).toEqual([{ n: 1, text: 'Hello!' }]);
+  });
+
+  it.each(['page', 'subtitle'] as const)(
+    'returns only translations or a typed failure in raw %s replies',
+    async (kind) => {
+      await saveSettings({ apiKey: 'sk-or-secret' });
+      background.main();
+      const fetchMock = vi.fn(async () =>
+        Response.json({ choices: [{ message: { content: '["你好！"]' } }] }),
+      );
+      fetchMock.mockResolvedValueOnce(new Response('sk-or-secret', { status: 401 }));
+      vi.stubGlobal('fetch', fetchMock);
+      const message = {
+        type: 'translateBatch',
+        request: { kind, title: 'Welcome', paragraphs: [{ id: 'a', text: 'Hello!' }] },
+      };
+      expect(await browser.runtime.sendMessage(message)).toStrictEqual({
+        ok: false,
+        failure: { type: 'invalidKey' },
+      });
+      expect(await browser.runtime.sendMessage(message)).toStrictEqual({
+        ok: true,
+        translations: { a: '你好！' },
+      });
+    },
+  );
 
   it('serves key-free settings to content scripts', async () => {
     await saveSettings({ apiKey: 'sk-or-secret' });

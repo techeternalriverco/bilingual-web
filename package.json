@@ -1,7 +1,7 @@
 {
   "name": "bilingual-web",
   "description": "Bilingual webpage translation in Chrome, powered by your own OpenRouter key.",
-  "version": "0.11.2",
+  "version": "0.17.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -14,7 +14,7 @@
     "test": "vitest run",
     "postinstall": "wxt prepare",
     "check:zip": "rm -f .output/*-chrome.zip && wxt zip && node scripts/check-zip.mjs",
-    "verify": "pnpm lint && pnpm compile && pnpm test && pnpm check:zip"
+    "verify": "bun run lint && bun run compile && bun run test && bun run check:zip"
   },
   "dependencies": {
     "react": "^19.3.1",
@@ -31,6 +31,7 @@
     "fake-indexeddb": "^6.2.7",
     "jsdom": "^31.0.0",
     "oxc-parser": "^0.162.0",
+    "pngjs": "^7.0.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.0",
     "wxt": "^0.21.5"

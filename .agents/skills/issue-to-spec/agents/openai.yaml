@@ -1,0 +1,3 @@
+interface:
+  display_name: "Issue to Spec"
+  short_description: "Plan Specs from one approved GitHub issue"

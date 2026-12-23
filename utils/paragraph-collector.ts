@@ -92,6 +92,9 @@ export const POST_COPY_ATTRIBUTE = 'data-bilingual-web-post-copy';
 
 export const EXCLUDED_SELECTOR = [
   'bilingual-web-floating-button',
+  '[data-bw-subtitle-button]',
+  '[data-bw-subtitles]',
+  '[data-bw-subtitle-notice]',
   'code',
   'pre',
   'script',

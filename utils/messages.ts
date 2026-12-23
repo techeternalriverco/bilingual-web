@@ -9,6 +9,12 @@ import type {
 import type { Failure } from './translation-failure';
 
 export const messages = {
+  subtitleNoEnglishCaptions: 'No English captions available for this video.',
+  subtitleTargetAlreadyEnglish: 'Target language is already English.',
+  subtitleReloadTab: 'Reload this YouTube tab to enable bilingual subtitles.',
+  subtitleLabel: 'Bilingual subtitles',
+  subtitleOn: 'Turn on bilingual subtitles',
+  subtitleOff: 'Turn off bilingual subtitles',
   extensionName: 'bilingual-web',
   extensionDescription: 'Bilingual webpage translation, powered by your own OpenRouter key.',
   settingsLink: 'Settings',

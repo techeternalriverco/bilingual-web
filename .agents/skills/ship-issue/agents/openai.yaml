@@ -1,0 +1,5 @@
+interface:
+  display_name: "Ship Issue"
+  short_description: "Deliver one approved GitHub Issue through Specs and report back"
+policy:
+  allow_implicit_invocation: false

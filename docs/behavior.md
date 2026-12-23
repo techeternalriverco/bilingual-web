@@ -72,8 +72,74 @@ The options page offers a fixed list, each shown as its name followed by its cod
 - Permissions: `storage` for local settings and session-only tab translation marks, and the unchanged host permission `https://openrouter.ai/*` for background translation requests; `scripting` to inject the content script on demand; `activeTab` to grant access to the active tab after the user opens the popup or invokes the keyboard command. The new `scripting` and `activeTab` permissions add no install-time warning and do not broaden host permissions.
 - The content script runs on `http://*/*` and `https://*/*` at `document_idle`, so Chrome's install prompt warns that the extension can read and change data on all websites. Content scripts never call OpenRouter; the background service worker sends every request.
 - Opening the popup, clicking its translate button, or pressing `Alt+A` can inject `content-scripts/content.js` on demand into a tab opened before an install, update, or extension reload; no page reload is needed. Injection is only attempted when the active tab's first message rejects or returns an invalid page status. The retry policy is described in Toggle below; it does not inject into every open tab.
-- Only one content script instance stays live in a tab. WXT's `ContentScriptContext` invalidates the older instance when a newer one starts. Invalidation restores the page (every translation, error, spinner, wrapper, extension attribute, and stylesheet), disconnects observers, cancels timers, and removes runtime-message, settings-push, keyboard, and pointer listeners, including the floating button and its listeners. Work already in flight, including settings reads, automatic translation startup (from `always` or a tab mark), hover, and batch replies, starts nothing and inserts nothing afterwards. Accepted page-message requests settle as unavailable immediately on invalidation, without waiting for their pending settings read or toggle.
+- On `https://www.youtube.com/*`, a separate top-frame `MAIN` script starts at `document_start` without new install-time or host permissions. Invalidation of the isolated script disconnects both sides of caption capture. On-demand isolated script injection restores webpage translation and the watch-page button, not the early hook. A trusted subtitle activation can separately recover the missing bridge as described in [YouTube bilingual subtitles](#youtube-bilingual-subtitles). Direct caption requests do not inject scripts.
+- Only one isolated content script instance stays live in a tab. WXT's `ContentScriptContext` invalidates the older instance when a newer one starts. Invalidation restores the page (every translation, error, spinner, wrapper, extension attribute, and stylesheet), disconnects observers, cancels timers, and removes runtime-message, settings-push, keyboard, and pointer listeners, including the floating button and its listeners. Work already in flight, including settings reads, automatic translation startup (from `always` or a tab mark), hover, and batch replies, starts nothing and inserts nothing afterwards. Accepted page-message requests settle as unavailable immediately on invalidation, without waiting for their pending settings read or toggle.
 - One-time upgrade limit: the version shipped before this invalidation cleanup keeps its old translations and listeners once after upgrading to this version; reload that tab to clear them. Later updates clean up on their own when the new instance starts.
+
+## YouTube English caption capture
+
+- Only top-frame `https://www.youtube.com/watch?v=<videoId>` pages capture captions. Other top-frame YouTube pages, including Shorts, report `unsupported-page` with a null video ID. Embedded frames have no responder.
+- The early script observes the player's own authenticated `fetch` and `XMLHttpRequest` responses at `/api/timedtext` without consuming the player's body. It keeps the latest successful (2xx) English `json3` object with an `events` array in memory per active video, kind and case-insensitive language code, even before the isolated script starts at `document_idle`. Empty or malformed bodies, mismatched `v`, non-English `lang` and translated `tlang` requests are ignored. A case-insensitive `kind=asr` means automatic captions; otherwise the payload is manual. Capture never fetches a track URL itself, requests translation or accesses extension storage.
+- On demand, inspect the active player's source tracks. Prefer manual English over ASR English, and within each group prefer exact `en` over `en-*`. Never substitute a different variant or kind. Reuse a matching buffer or ask the player to select the track and wait up to five seconds for its response.
+- Parsing drops empty events and normalizes whitespace and line breaks. Manual cues keep their natural boundaries, start times and durations. ASR joins adjacent fragments until terminal punctuation (`.`, `?`, `!`), a speech pause of at least 800 ms, or adding the next fragment would exceed 120 characters or 8 seconds. Keep all words, including in an oversized single fragment. Preserve monotonic start times and use the last merged fragment's end, trimming overlap with the next sentence.
+- Every `yt-navigate-finish` clears raw payloads, parsed cues and the selected track, even if the watch ID is unchanged. History API and back/forward navigation also reset capture as soon as the video ID changes or the tab leaves the watch page. Pending requests abort; late responses from the old visit are discarded even after returning to the same video. Invalidation also cancels timers, removes listeners and restores or deactivates the network and history hooks.
+
+### Caption trigger
+
+From the YouTube page, send a same-window, same-origin `window.postMessage` request. This DevTools example logs one matching response; run it with either action:
+
+```js
+function captions(action) {
+  const source = 'bilingual-web-youtube-captions';
+  const requestId = crypto.randomUUID();
+  function receive(event) {
+    if (event.source !== window || event.origin !== location.origin) return;
+    const data = event.data;
+    if (data?.source !== source || data.kind !== 'response' ||
+        data.requestId !== requestId || data.action !== action) return;
+    window.removeEventListener('message', receive);
+    console.log(data.result);
+  }
+  window.addEventListener('message', receive);
+  window.postMessage({ source, kind: 'request', requestId, action }, location.origin);
+}
+captions('requestEnglishCaptions');
+```
+
+The response echoes the string `requestId`, `source` and `action` with `kind: 'response'` and a `result`. The isolated script's programmatic controller exposes the same two actions:
+
+- `requestEnglishCaptions` returns `{ status: 'ready', videoId, track, cues }` or `{ status: 'unavailable', videoId, reason }`. Reasons are `unsupported-page`, `player-unavailable` (missing bridge or unavailable player controls), `no-english-track`, `timeout` and `aborted`.
+- `getCaptionState` returns `{ videoId, hasBufferedPayload, track, cues }` without selecting a track or starting a load. The flag covers any buffered English payload; the last parsed `track` is `{ languageCode, kind }` with kind `manual` or `asr`. Each cue is `{ startMs, endMs, text }`. After reset, the flag is false, track is null and cues are empty.
+
+## YouTube bilingual subtitles
+
+- On top-frame `https://www.youtube.com/watch?v=<videoId>` pages, a plain TypeScript button appears in `.ytp-right-controls` next to native CC when present. It starts OFF. Only a trusted user click (including keyboard activation) enables subtitles, never a scripted click, an `always` rule or a tab translation mark. This button is an exception to `siteRules`: it remains available and translates on click even when `www.youtube.com` is set to `never` or the floating button is disabled.
+- The English accessible label is "Bilingual subtitles". The tooltips are "Turn on bilingual subtitles" (OFF or settings unknown), "Turn off bilingual subtitles" (ON), and "Set your OpenRouter API key to start translating." (no key), all in `utils/messages.ts`. Clicks wait for page settings. A failed read leaves subtitles OFF; a missing key opens options through the background without requesting captions or translation. Removing the key turns subtitles OFF.
+- After the key check, a target of `en` skips capture and translation and shows "Target language is already English." Switching to `en` while ON stops subtitles immediately and shows the same notice without sending another request. The background checks the subtitle target, model and API key on receipt and again as each network slot opens. Skip OpenRouter and cache writes if the target is English or any of those settings changed while waiting. Return no translations for a superseded target, model or removed key. On key replacement alone, return only cache hits. An all-miss skipped batch fails for explicit Retry. In a mixed batch, display the hits and apply the one-time missing-cue recovery to eligible misses with the replacement key, never the old key. This covers queued lookahead and Retry batches even before the tab receives the settings update.
+- For other targets, the button calls `requestEnglishCaptions` on the shared bridge. If no MAIN script confirms inspection before the one-second timeout, ask the background once to inject `content-scripts/youtube.js` in `MAIN`, targeting the sender's exact document with `documentIds: [sender.documentId]`. Require a sender tab ID, frame 0, a non-empty document ID, origin `https://www.youtube.com` and an active document lifecycle when provided. Reject missing IDs and never fall back to the tab’s current frame if the document has gone away. Concurrent requests share one injection per document, not across reloads in the same tab. Do not stack MAIN hooks. Verify that each history, fetch and XHR hook was installed. If startup fails, including when a page silently rejects an assignment, remove the bridge registration and roll back partial hooks so a later activation can try again. After the early loading phase, install hooks only when a live isolated controller confirms ownership synchronously, so a delayed injection cannot leave hooks behind after invalidation. Ignore an older disconnect when another controller is active. On success retry capture once if the same activation, player, video and content script are still current. Never inject again for a confirmed inspection.
+- A player with controls but no video, injection failure (including rejected messaging), `player-unavailable` or `timeout` shows "Reload this YouTube tab to enable bilingual subtitles." An aborted or unsupported request stops silently. A missing English track or no displayable cues shows "No English captions available for this video." Ignore cues whose end time is at or before their start time. All these outcomes leave the button OFF, native CC unhidden and send no translation request.
+- Notices use a separate pointer-transparent Shadow DOM status pill inside the player and temporarily replace the tooltip. Restore the normal title after five seconds or immediately on the next click, navigation, player replacement, invalidation, key removal or target change. Notices remain visible during ads.
+- With displayable cues, starting at the current playback time, schedule the active and upcoming cues within 180 seconds, up to 40 cues. Send at most 10 cues per batch (lookahead, automatic recovery and manual Retry) through background `translateBatch` in `subtitle` mode with the video title and up to three preceding nonblank English lines as context. Advance the window on `timeupdate`. On `seeked`, discard unsent work and prioritize the new playback position. If a batch for that position is still pending, wait before submitting its follow-on work, but do not delay newly active speech behind a longer overlapping cue. Playback events never resubmit pending, translated or failed cues. Changing `targetLanguage` (default `zh-TW`) or `model`, or toggling OFF and back ON, starts fresh and ignores old replies.
+- A pointer-transparent Shadow DOM overlay inside `.html5-video-player` shows active cues near bottom center in normal, theater and fullscreen views. White text scales with player width on a translucent dark background. In `bilingual`, English appears above the translation. In `translationOnly`, the translation replaces English as soon as it arrives. Both modes retain English for pending or failed cues. Mode changes redraw immediately without another request. Hide the box between cues. Visually hide native `.ytp-caption-window-container` during active main playback without disabling the caption stream.
+- While `.html5-video-player.ad-showing` is present, including at mount, keep the toggle ON but hide the whole overlay including errors, leave native CC unhidden and pause lookahead (including seeks, settings resets and follow-on batches). On removal immediately restore the overlay, error state and native CC hiding, redraw and resume from current playback time. OFF still cleans up during ads.
+- Position subtitles, errors and notices 88 px above the player bottom when controls are visible and 12 px above it with `.ytp-autohide`. Animate changes over 180 ms unless reduced motion is requested.
+- Allow one automatic recovery per cue per translation generation, including across manual retries. Reset the allowance when the scheduler resets or stops. On a multi-cue `badResponse`, split eligible cues into two consecutive halves, or send the sole eligible cue alone. On a partial reply, render valid translations immediately and resend only eligible missing cues together in playback order. Keep recovering cues pending. Mark exhausted or still-missing cues failed; never start recovery during an ad.
+- Single-cue `badResponse`, replies with no requested translations, and omissions during ads fail immediately as `badResponse`. Never automatically retry `invalidKey`, `insufficientCredits`, `rateLimited`, `http` or `network`.
+- For all six [Errors](#errors), failed batches write nothing to cache. Keep playing and displaying English in either mode. Show errors with "Retry" in a polite status bar inside the overlay. Only the bar accepts pointer input; Retry clicks never propagate to the player. Only trusted user activation may trigger manual Retry, never a scripted click. Both notices and errors use `role="status"`, `aria-live="polite"` and DOM text APIs (see [UI text](#ui-text)).
+- For per-batch failures (`badResponse`, `rateLimited`, `http`, `network`), show the latest failure message only while at least one active cue is failed or undergoing manual Retry (including its automatic recovery). A cue is active when `startMs <= video.currentTime * 1000 < endMs`. Recheck on `timeupdate`, `seeked`, batch settlement, Retry and ad end. Hide the bar in gaps and as soon as no active cue is failed or retrying, even if other retries are pending.
+- Account-wide failures (`invalidKey`, `insufficientCredits`) show immediately even over translated cues or gaps. The latest blocking message takes precedence over per-batch errors across playback and seeks. When a manual Retry finishes without another blocking failure, return to playback-scoped errors. Session teardown or target/model changes clear all errors and discard late replies.
+- Retry only failed cues, never translated or in-flight cues. Submit active and upcoming cues (`endMs > video.currentTime * 1000`) first, then expired cues. Batch each group separately in ascending playback order with the same subtitle batch size, title and context rules. Disable Retry until all retry batches and any automatic recovery they start settle. Render each success immediately. Continue normal lookahead; merge concurrent failures and failed retries, keeping the latest message even when other batches succeed.
+- Turning OFF, losing the overlay, replacing the watch player or its video element, switching videos in the same tab or leaving the watch page stops scheduling, ignores late captions and translations, removes the overlay and restores native CC visibility. Navigation resets the toggle to OFF; leaving the watch page also removes it. Content script invalidation performs the same cleanup and detaches listeners and observers.
+- Page translation (floating button, `Alt+A`, popup and hover) skips the player button, subtitle overlay, notice and all their descendants. Restoring webpage text leaves them intact. Remove stale and cloned subtitle UI on mount, navigation and invalidation.
+
+## Background translation modes
+
+- `translateBatch` defaults to `kind: 'page'` (see Prompt below). It ignores `context` in page mode. With `kind: 'subtitle'`, `title` is the video title and `paragraphs` holds ordered subtitle cues with IDs and text.
+- The subtitle prompt asks the model to detect the source language and translate spoken captions naturally and concisely for on-screen readability. It names the target language and, for `zh-TW` only, requests Traditional Chinese with Taiwan vocabulary and punctuation (，。「」). It omits the webpage link and emoji marker rules (`<aN>`, `<eN/>`) and line-break rules.
+- The video title and optional nonblank preceding lines (`context`) guide terminology and pronouns only. Never translate, number or return this context. Request a JSON array of numbered objects `[{"n": number, "text": string}]`, one per uncached cue using only its input number.
+- For subtitles only, accept Markdown fences and surrounding prose. Check each candidate independently so stray or quoted brackets in prose do not hide a later standalone array. Ignore arrays nested in objects, even truncated ones. Prefer answers inside Markdown backtick or tilde fences, then numbered translations over positional strings at the same fence priority. Opening fences allow multiword info strings (no backticks for a backtick opener); closing fences use the same marker at least as many times with no info string. Break ties in favor of a translation over an echo: compare only the valid entries present with their corresponding inputs. Accept unchanged text when it is the only answer. Match by integer `n` from 1 through the number of misses, keeping the first valid nonblank string for each number. Ignore malformed entries and unknown numbers. Also accept an all-string array of exactly that length by position, skipping blank strings.
+- Treat blank legacy subtitle cache entries as misses. Cache only valid fresh translations and return them together with cache hits by cue ID, omitting invalid or missing cues. If no requested miss has a valid translation in the model reply, reject with `badResponse` and cache nothing.
+- Both modes use the same background key gate and typed failures (see Errors). A missing or blank key fails as `invalidKey` before any request. Content scripts receive translations or a failure, never the stored key.
 
 ## Page translation
 
@@ -128,7 +194,7 @@ The options page offers a fixed list, each shown as its name followed by its cod
 ### Batches and concurrency
 
 - Paragraphs to translate are grouped, in the order they become visible, into batches of at most 20 paragraphs and at most 2,000 characters of sent source text, including inline markers. A single paragraph longer than 2,000 characters is sent alone.
-- Each batch is one OpenRouter request. At most 4 requests run at once across all tabs: the background service worker holds one shared limiter, and queued batches start as earlier ones settle.
+- Each batch with cache misses sends one OpenRouter request. Page and subtitle batches share a single background limit of 4 requests across all tabs. Queued batches start as earlier ones settle, including failures. Fully cached batches bypass the limiter.
 - A failed batch shows an inline error on its own paragraphs only (see Errors) and frees its slot; other batches still insert their translations.
 
 ### Pending spinner
@@ -146,8 +212,9 @@ The options page offers a fixed list, each shown as its name followed by its cod
 ### Translation cache
 
 - The background Translation service owns the cache. It lives in IndexedDB at the extension origin (database `bilingual-web`, store `translations`), so it survives page reloads and browser restarts and never touches the host page's storage.
-- Key: a SHA-256 hash of the source text + model + target language. Switching model or target language gets fresh translations.
-- The cache is looked up for every paragraph of a batch before the OpenRouter request. Cached paragraphs are answered from it and only the misses are sent; a batch that is fully cached sends no request and takes no concurrency slot.
+- Page mode keeps the original SHA-256 key over source text, model, and target language. Subtitle mode includes the mode in its SHA-256 key, so identical text never hits the other mode's entries. Switching model or target language gets fresh translations.
+- Repeated subtitle cues reuse translations across videos and preceding contexts. Neither the title nor preceding lines are cached or used as keys.
+- The service looks up each paragraph or cue before sending a batch. It sends only misses, with the current title and any subtitle context, then combines hits and fresh translations by ID. A fully cached batch sends no request and takes no concurrency slot.
 - Translations from a successful request are written after that batch. A failed batch writes nothing.
 - If the cache cannot be read or written, translation still works: a read failure counts as all misses, a write failure is ignored, and a failed or closed connection is reopened on next use.
 - Paragraphs with displayed line breaks now carry those breaks in their source text, so they miss the previous whitespace-collapsed cache entries once and are translated afresh. Existing cache entries are not cleared or migrated.
@@ -225,6 +292,7 @@ The options page offers a fixed list, each shown as its name followed by its cod
 ### Errors
 
 - The Translation service rejects a failed batch with a typed failure, and the type (plus the status for `http`) travels with the reply from the background to the content script. A reply that is missing or unrecognised, or an error that is not a typed failure, counts as `network`.
+- [YouTube bilingual subtitles](#youtube-bilingual-subtitles) use the same messages below but a shared player status and failed-cue Retry rather than inline paragraph errors.
 - Each paragraph of the failed batch gets an inline error in place of its translation, as the last child of the paragraph or of the segment group inside an X post copy: a `span` with `display: block` and the attribute `data-bilingual-web-error`, holding the message and a "Retry" button. Like translations, error elements are never collected as paragraphs and their text is never sent.
 - An error for a translation run that was already restored is dropped. A failed batch writes nothing to the cache.
 - A paragraph missing from an otherwise successful reply shows a `badResponse` error.
@@ -236,11 +304,11 @@ The options page offers a fixed list, each shown as its name followed by its cod
 | `rateLimited` | HTTP 429 | "Rate limited by OpenRouter." |
 | `http` | any other non-2xx status | "OpenRouter error (HTTP <status>)." |
 | `network` | `fetch` rejects, or the request is still pending after 60 s (aborted) | "Network error." |
-| `badResponse` | malformed output: no message content, a body that is not JSON, not a JSON array of strings of the right length, or a paragraph missing from a successful reply | "Unexpected response from the model." |
+| `badResponse` | no message content or non-JSON response body; page: not a JSON array of strings of the right length or a missing paragraph; subtitle: no valid translations or cues still missing after applicable recovery | "Unexpected response from the model." |
 
 #### Retry
 
-- Pressing Retry re-sends only that paragraph, or only the failed segment for an error inside a segmented X post copy. It goes through the same batcher as viewport-gated paragraphs, so paragraphs retried within the 100 ms debounce share one request. Paragraphs that already succeeded are never re-sent, except changed X unit text (post text or article blocks).
+- For webpage translation, pressing Retry re-sends only that paragraph, or only the failed segment for an error inside a segmented X post copy. It goes through the same batcher as viewport-gated paragraphs, so paragraphs retried within the 100 ms debounce share one request. Paragraphs that already succeeded are never re-sent, except changed X unit text (post text or article blocks).
 - On Retry the error stays and its button is disabled, so a second press sends nothing. If the retried paragraph still has no result after 300 ms from hand-off to the batcher, the pending spinner replaces the error.
 - On success the spinner, or the error if no spinner showed yet, is replaced by the translation unless it is returned unchanged; an unchanged result removes the spinner or error without inserting anything and keeps the original visible. On failure it is replaced by a fresh error with the new failure's message and a working Retry. A result before 300 ms clears or replaces the error directly without a spinner.
 - Retry belongs to the current translation run: a retry that answers after restore inserts nothing.
@@ -283,6 +351,8 @@ The options page offers a fixed list, each shown as its name followed by its cod
 
 ### Site rules
 
+- These rules govern webpage translation, hover and the floating button. [YouTube bilingual subtitles](#youtube-bilingual-subtitles) are independent: even under `never`, the player button still appears and can translate on click with a key.
+
 - A site rule is keyed by the page's `location.hostname` (for example `news.example.com`), so the same site rule applies to every page on that hostname. A hostname with no entry in `siteRules` follows the default behaviour unless a tab mark resumes translation. Rules live in `chrome.storage.local` with the other settings, so they survive browser restarts.
 - The content script reads the rule for its hostname once, when it starts on a page:
   - `always`: the page enters the translated state automatically, exactly as if the toggle had been pressed, subject to the same key gate: with no key, nothing is sent and the page stays original.
@@ -294,7 +364,7 @@ The options page offers a fixed list, each shown as its name followed by its cod
 
 ### Prompt
 
-- One fixed system prompt. It names the target language (name and code, for example "German (de)") and tells the model to detect each paragraph's source language itself; the user never picks a source language.
+- Page mode uses a fixed system prompt. It names the target language (name and code, for example "German (de)") and tells the model to detect each paragraph's source language itself; the user never picks a source language.
 - When the target is `zh-TW`, it asks for Traditional Chinese in Taiwan usage: Taiwan vocabulary and Taiwan punctuation.
 - It asks the model to keep each paragraph's line breaks (`\n`) and blank lines in the same places. A different returned line count is accepted as returned, with no retry or error; only the reply's paragraph count and format are validated.
 - It explains `<aN>…</aN>` link markers and `<eN/>` emoji markers: keep every marker exactly once, put link markers around their translated words and emoji markers at the matching place, and leave @mention, #hashtag, $cashtag, and URL link text unchanged.
@@ -304,4 +374,4 @@ The options page offers a fixed list, each shown as its name followed by its cod
 
 ## UI text
 
-All extension UI text is English and lives in `utils/messages.ts`, including the extension name and description in the manifest and the page titles.
+All extension UI text is English and lives in `utils/messages.ts`, including the extension name and description in the manifest, page titles, [YouTube player labels and notices](#youtube-bilingual-subtitles), [failure messages](#errors) and "Retry".
