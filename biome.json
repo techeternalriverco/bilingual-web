@@ -41,7 +41,6 @@
       "!**/bun.lock",
       "!**/skills-lock.json",
       "!**/test-results",
-      "!specs/**/*.fixture.html",
       "!utils/testing/*.html"
     ]
   },
